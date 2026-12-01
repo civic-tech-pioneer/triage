@@ -25,14 +25,15 @@ What triage does, without technology. The terms of
 
 - **F-RAT-1** A board rates its items on importance and urgency by default, with rating's Eisenhower preset. The person can add dimensions.
 - **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) and score.
-- **F-RNK-1** The person and the comparer role can compare two items; the board's order uses the comparisons and the scores.
+- **F-RNK-1** The person and the comparer role can compare two items. The board's ranking takes each item's rating score as its prior, so the order uses both.
 - **F-RNK-2** The order shows, per item, how sure it is of its place.
 
 ### 2.3 The top
 
 - **F-TOP-1** When the top changes, triage opens a deliberation on each new top item, with the question "is this among the most important work now?".
-- **F-TOP-2** A deliberation's credence enters the order as an input. An item the deliberation doubts can drop out of the top.
+- **F-TOP-2** A deliberation's answer enters the order as a rating on the dimension "holds up". An item the deliberation doubts can drop out of the top, and the item that enters gets its own deliberation.
 - **F-TOP-3** An item leaving the top keeps its deliberation and its history.
+- **F-TOP-4** Every value triage carries from one capability to another is stated in triage's own agent voice, labelled with where it came from, so the person can open it in that capability's page.
 
 ### 2.4 People and agents
 
@@ -54,5 +55,5 @@ then compares the four closest pairs it offers.
 
 **The top is tested.** The top three each get a deliberation. The proposer
 finds a strong con for item 2: it depends on an unanswered question. Its
-credence drops to 0.4, item 2 falls to fifth, item 4 enters the top and
+answer drops to 0.4, item 2 falls to fifth, item 4 enters the top and
 gets its own deliberation. Alice copies the order into the plan.

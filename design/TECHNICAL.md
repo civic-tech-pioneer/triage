@@ -1,8 +1,8 @@
 # Triage: technical
 
 How triage does what `FUNCTIONAL.md` says. It calls `../attitudes` and
-three capabilities through their interfaces; it computes one aggregate of
-its own.
+three capabilities through their interfaces, carries values between them
+(section 2), and computes one aggregate of its own.
 
 ## 1. What it owns and what it calls
 
@@ -11,30 +11,44 @@ its own.
 | items as subjects of type `item`, from a source | triage |
 | the board's settings (source, dimensions, roles, lens) | triage, private storage |
 | scores, splits, quadrants, the rating worklist | `../rating` |
-| the order from comparisons with the score as prior, the comparison worklist | `../ranking` |
-| credence and cruxes of the top items | `../deliberation` |
-| the merged worklist and the top's feedback | triage's aggregate below |
+| the order from comparisons and the stated prior, the comparison worklist | `../ranking` |
+| the answer and cruxes of the top items | `../deliberation` |
+| the score-to-prior and answer-to-rating attitudes, the merged worklist | triage (section 2, section 3) |
 
 ## 2. The flow
 
 ```
-source ─► items ─► rating scale (importance, urgency) ─► score₀ ─► ranking prior ─► order₀
-                                                                                    │ top 3
-                       deliberation per top item ◄──────────────────────────────────┘
-                                │ answer (per mille)
-                                ▼
-          rating input dimension "holds up" ─► score ─► ranking prior ─► order (final)
+source ─► items ─► rating scale (importance, urgency, holds up) ─► scores
+                                                                     │ triage states
+                                                                     ▼
+              ranking (comparisons + prior) ◄──── ranking.prior per item
+                    │ top 3
+                    ▼
+              deliberation per top item ─► answer ─► triage states
+                                                     rating "holds up"
 ```
 
-The credence reaches the order through rating's input dimension
-(`../rating/design/TECHNICAL.md`, `rating.dim` with `input`), not as an
-attitude, so the feedback is an edge of the aggregate DAG
-(`../attitudes/design/TECHNICAL.md` section 4). It is not a cycle: the
-deliberations open on `top3(order₀)`, where `order₀` is ranking over the
-scale without the input dimension; the final order uses the full scale.
-Items without a deliberation leave the input unset, which rating treats as
-unrated on that dimension. An item can leave the final top while its
-deliberation stays open on `order₀`'s top.
+The capabilities never read each other; triage carries two values between
+them, each as an attitude in its own voice `agent:triage/bridge`, with
+basis `assessment` and provenance naming the source object and aggregate
+version (`../attitudes` F-AGG-4):
+
+- **Score to prior.** On rating's `scores-changed`, triage reads the
+  scale's scores under the board's lens and states, through ranking's
+  interface, `ranking.prior` for each item: per-mille `1000 · score / 9`,
+  or the override when the scale has one. An item without a score gets no
+  prior.
+- **Answer to rating.** On deliberation's `changed`, triage reads the
+  question's answer and rates the item on "holds up" (VALUE, weight 1;
+  the board's scale names the bridge voice judge of that dimension),
+  milli `1000 + 8 · p` for an answer of `p` per mille. Items never put to a
+  deliberation stay unrated on "holds up", which rating leaves out of
+  their score (its F-RAT-2).
+
+This settles without a fixed point: an item gets at most one deliberation,
+opened when it first enters the top (F-TOP-1), and its "holds up" rating
+moves only when that deliberation's answer does. The set of deliberated
+items only grows, so the top settles after at most one pass per item.
 
 ## 3. Its aggregate
 
@@ -58,7 +72,7 @@ An item's subject key is a hash of the source and the entry's stable id
 
 - Logic: sources, the board, `triage.worklist`.
 - Page: built from the attitudes UI kit (`../attitudes/design/TECHNICAL.md`
-  section 6): the board (quadrants, order with certainty, top with credence),
+  section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the lens switch.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`; their
   events; private storage; later the network grant above.
@@ -66,15 +80,14 @@ An item's subject key is a hash of the source and the entry's stable id
 ## 6. Tests
 
 Contract tests fake the three capabilities: a reload keeps attitudes, a top
-change opens exactly the new deliberations, a low credence drops an item
-out of the final top, the merged worklist order.
+change opens exactly the new deliberations, a score change restates the
+priors, a low answer drops an item out of the top and its successor gets a
+deliberation, the merged worklist order.
 
 ## 7. Open questions
 
-- **Q1** Is `order₀`-then-final the right feedback, or should the top be
-  recomputed until it is stable? Default: one pass; stable top is the
-  incremental engine's job, if ever.
-- **Q2** Rating's spec does not yet say how a score treats an input
-  dimension with no value (items outside the top). Triage assumes
-  "unrated on that dimension"; rating must confirm it, or triage maps a
-  missing answer to a neutral ½.
+- **Q1 Bridge voice under a lens.** The bridge states in an agent voice, so
+  the lens "people only" hides both carried values, even where the person's
+  own ratings made the score. Default: accept, and show the board's order
+  under "both" until the person has rated. Alternative: state the bridge's
+  attitudes as drafts the person confirms.

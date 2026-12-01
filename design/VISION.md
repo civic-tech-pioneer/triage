@@ -12,9 +12,11 @@ picks the next items by habit or by whoever spoke last. Triage lets a
 person and their agents, and later a team, decide together what matters
 most, and be sure of the top before committing to it.
 
-It is also the proof that capabilities compose. Triage owns almost
-nothing: it brings work items in as subjects, and asks three capabilities
-to do the rest. ComputeNet already ran this on its own backlog
+It is also the proof that capabilities combine. Rating, ranking and
+deliberation know nothing of each other; triage is where they meet. It
+brings work items in as subjects, asks each capability through its
+interface, and carries results from one to the next as attitudes it states
+in its own labelled voice. ComputeNet already ran this on its own backlog
 (`../computenet` `demo/alignment/TRIAGE.md`): Eisenhower axes, a heuristic
 machine rater, a coding agent comparing pairs, a bias-safe worklist.
 
@@ -27,8 +29,9 @@ machine rater, a coding agent comparing pairs, a bias-safe worklist.
 - **T3 Sure of the top.** The top three each go into a deliberation ("is
   this among the most important work now?"); its answer feeds back into
   the order.
-- **T4 Composes, never re-implements.** Rating, ranking and deliberation
-  come from their capabilities, unchanged.
+- **T4 Combines, never re-implements.** Rating, ranking and deliberation
+  come from their capabilities, unchanged, through their interfaces. Every
+  value triage carries between them is an attitude anyone can inspect.
 
 ## Order of work
 
@@ -38,7 +41,7 @@ Matches the foundation's stages 2 to 5.
    urgency by the person and rater roles; quadrants and a score.
 2. Ranking: pairwise comparisons by the person and a comparer role; one
    order from ratings and comparisons.
-3. Deliberation on the top three, its credence fed back as an input.
+3. Deliberation on the top three, its answer fed back as a rating.
 4. Items from GitHub issues (a network grant to `api.github.com`).
 5. A team triages one shared space (foundation stage 5).
 

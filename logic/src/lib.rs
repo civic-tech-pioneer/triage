@@ -15,7 +15,7 @@ use mods::ranking::api as ranking;
 use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use watane::host::state;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -54,6 +54,10 @@ struct Board {
     /// Each tested item's deliberation question; an entry is never removed (F-TOP-3).
     #[serde(default)]
     questions: BTreeMap<String, String>,
+    /// The items whose question is open but whose roles C4 has not yet accepted; each test-top
+    /// retries them (F-TOP-1).
+    #[serde(default)]
+    ungoverned: BTreeSet<String>,
     #[serde(default)]
     answers: BTreeMap<String, u16>,
     /// The "holds up" milli last drafted per item (TECHNICAL 2).
@@ -385,7 +389,8 @@ fn open_and_bridge(board: &mut Board) -> Result<(), String> {
     }
     Ok(())
 }
-/// Opens a question for each item entering the top and sets its roles (F-TOP-1); the calls are
+/// Opens a question for each item entering the top and sets its roles (F-TOP-1); a question whose
+/// govern was refused stays in `ungoverned` and is governed again on the next run. The calls are
 /// passed in, so a unit test can stand in for C4.
 fn open_and_govern(
     board: &mut Board,
@@ -396,9 +401,16 @@ fn open_and_govern(
 ) -> Result<(), String> {
     for subject in entering_top(order, &board.questions) {
         let question = open(&subject)?;
-        board.questions.insert(subject, question.clone());
+        board.questions.insert(subject.clone(), question);
+        board.ungoverned.insert(subject);
         save(board)?;
-        govern(&question)?;
+    }
+    for subject in board.ungoverned.clone() {
+        if let Some(question) = board.questions.get(&subject) {
+            govern(question)?;
+        }
+        board.ungoverned.remove(&subject);
+        save(board)?;
     }
     Ok(())
 }
@@ -602,7 +614,9 @@ impl deliberation_changes::Guest for Mod {
                     }
                 }
                 if let Ok(mut saved) = self::board(&board.id) {
-                    saved.test_issue = issue;
+                    if issue.is_some() || saved.ungoverned.is_empty() {
+                        saved.test_issue = issue;
+                    }
                     let _ = update(saved);
                 }
                 triage_changes::board_changed(&board.id);
@@ -714,6 +728,7 @@ impl api::Guest for Mod {
             active_keys: Vec::new(),
             deliberation_roles,
             questions: BTreeMap::new(),
+            ungoverned: BTreeSet::new(),
             answers: BTreeMap::new(),
             held: BTreeMap::new(),
             holds_up: None,

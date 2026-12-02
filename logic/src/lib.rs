@@ -264,7 +264,14 @@ impl api::Guest for Mod {
             archived: false,
             muted: vec![],
         };
-        let scale = rating::open_scale(&space, &frame, &[])?;
+        let scale = rating::scales(&space, false)
+            .ok()
+            .and_then(|scales| {
+                scales
+                    .into_iter()
+                    .find(|row| row.frame.title == frame.title)
+            })
+            .map_or_else(|| rating::open_scale(&space, &frame, &[]), |row| Ok(row.id))?;
         rating::allow_kind(&scale, ITEM_KIND)?;
         if let Some(profile) = &rater_profile {
             for dimension in rating::get(&scale)?.dimensions {

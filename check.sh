@@ -14,6 +14,8 @@ if [ -f logic/Cargo.toml ]; then
   else echo "== cargo-deny not installed: skipped"; fi
 fi
 if [ -f wit/world.wit ]; then
+  # watane-dev treats dependency symlinks as mod content; npm ci below restores them.
+  rm -rf ui-src/node_modules
   WATANE_HOME=$(mktemp -d); export WATANE_HOME; trap 'rm -rf "$WATANE_HOME"' EXIT  # never the real home
   step watane-dev doctor --json
   step watane-dev test --json

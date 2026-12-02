@@ -1,7 +1,8 @@
 //! Markdown plan entry extraction, owned by design/TECHNICAL.md section 4.
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub key: String,
     pub title: String,

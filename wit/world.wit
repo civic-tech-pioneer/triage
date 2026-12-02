@@ -9,9 +9,10 @@ interface api {
   record rating { subject: string, score: option<f64>, quadrant: option<string> }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string> }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32 }
   open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>) -> result<string, string>;
   reload: func(board: string, markdown: string) -> result<_, string>;
+  continue-import: func(board: string) -> result<bool, string>;
   get: func(board: string, lens: lens) -> result<board-view, string>;
   set-lens: func(board: string, lens: lens) -> result<_, string>;
   bridge: func(board: string, lens: lens) -> result<_, string>;

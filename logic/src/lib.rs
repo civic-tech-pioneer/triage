@@ -198,8 +198,7 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     }) {
         let next = reconcile(&board.items, entries, |_| Err("allocation_missing".into()))?;
         if !next.added.is_empty() {
-            ranking_adapter::add(&board.ranking, &next.added)?;
-            rating::add(&board.scale, &next.added)?;
+            add_to_providers(board, &next.added)?;
         }
         remove_from_providers(board, &next.removed)?;
         board.items = next.items;
@@ -271,15 +270,13 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
         .map(|item| item.subject.clone())
         .collect();
     if !to_register.is_empty() {
-        ranking_adapter::add(&board.ranking, &to_register)?;
-        rating::add(&board.scale, &to_register)?;
+        add_to_providers(board, &to_register)?;
         board.registered.extend(to_register.iter().cloned());
     }
     for entry in &entries {
         if let Some(item) = known.iter_mut().find(|item| item.key == entry.key) {
             if item.gone {
-                ranking_adapter::add(&board.ranking, std::slice::from_ref(&item.subject))?;
-                rating::add(&board.scale, std::slice::from_ref(&item.subject))?;
+                add_to_providers(board, std::slice::from_ref(&item.subject))?;
             }
             item.title = entry.title.clone();
             item.body = entry.body.clone();
@@ -557,6 +554,77 @@ fn markdown_label(title: &str) -> String {
 fn normalize_ranking_priority(priority: u32) -> u32 {
     (priority.saturating_add(5) / 10).min(1000)
 }
+/// Rating's Eisenhower scale for a board, reused when an earlier attempt opened it, with the item
+/// kind allowed and a rater role per dimension (TECHNICAL 4).
+fn open_scale(space: &str, source: &str, rater_profile: Option<&str>) -> Result<String, String> {
+    let frame = rating::Frame {
+        title: format!("Triage: {source}"),
+        purpose: "Rate work by importance and urgency".into(),
+        open_entries: true,
+        preset: Some("eisenhower".into()),
+        archived: false,
+        muted: vec![],
+    };
+    let existing_scale = rating::scales(space, false).ok().and_then(|scales| {
+        scales
+            .into_iter()
+            .find(|row| row.frame.title == frame.title)
+    });
+    let scale = if let Some(row) = existing_scale {
+        let scale = row.id;
+        // A retry can reuse a scale whose preset write stopped at a grant.
+        let dimensions = rating::get(&scale)?.dimensions;
+        for name in ["importance", "urgency"] {
+            if !dimensions
+                .iter()
+                .any(|dim| dim.name == name && !dim.dropped)
+            {
+                rating::set_dim(
+                    &scale,
+                    &rating::Dimension {
+                        id: String::new(),
+                        name: name.into(),
+                        description: String::new(),
+                        low: "low".into(),
+                        high: "high".into(),
+                        direction: rating::Direction::Value,
+                        weight: 1000,
+                        dropped: false,
+                    },
+                )?;
+            }
+        }
+        scale
+    } else {
+        rating::open_scale(space, &frame, &[])?
+    };
+    rating::allow_kind(&scale, ITEM_KIND)?;
+    if let Some(profile) = rater_profile {
+        for dimension in rating::get(&scale)?.dimensions {
+            let name = rater_role(&dimension.name);
+            rating::configure_role(&scale, &name, profile, &dimension.id, false)?;
+        }
+    }
+    Ok(scale)
+}
+/// Runs both provider steps even when the first is refused, so each provider declares its kinds in
+/// the same attempt and one approval round covers both; returns the first error (TECHNICAL 4).
+fn both<A, B>(
+    first: impl FnOnce() -> Result<A, String>,
+    second: impl FnOnce() -> Result<B, String>,
+) -> Result<(A, B), String> {
+    let first = first();
+    let second = second();
+    Ok((first?, second?))
+}
+/// Registers subjects with ranking and rating, both asked even when one refuses.
+fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
+    both(
+        || ranking_adapter::add(&board.ranking, subjects),
+        || rating::add(&board.scale, subjects),
+    )?;
+    Ok(())
+}
 fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     match override_value {
         Some(value) => ((value.saturating_add(4)) / 9).min(1000),
@@ -658,58 +726,15 @@ impl api::Guest for Mod {
             return Ok(id);
         }
         attitudes::declare(&[], &[ITEM_KIND.into()])?;
-        let frame = rating::Frame {
-            title: format!("Triage: {source}"),
-            purpose: "Rate work by importance and urgency".into(),
-            open_entries: true,
-            preset: Some("eisenhower".into()),
-            archived: false,
-            muted: vec![],
-        };
-        let existing_scale = rating::scales(&space, false).ok().and_then(|scales| {
-            scales
-                .into_iter()
-                .find(|row| row.frame.title == frame.title)
-        });
-        let scale = if let Some(row) = existing_scale {
-            let scale = row.id;
-            // A retry can reuse a scale whose preset write stopped at a grant.
-            let dimensions = rating::get(&scale)?.dimensions;
-            for name in ["importance", "urgency"] {
-                if !dimensions
-                    .iter()
-                    .any(|dim| dim.name == name && !dim.dropped)
-                {
-                    rating::set_dim(
-                        &scale,
-                        &rating::Dimension {
-                            id: String::new(),
-                            name: name.into(),
-                            description: String::new(),
-                            low: "low".into(),
-                            high: "high".into(),
-                            direction: rating::Direction::Value,
-                            weight: 1000,
-                            dropped: false,
-                        },
-                    )?;
-                }
-            }
-            scale
-        } else {
-            rating::open_scale(&space, &frame, &[])?
-        };
-        rating::allow_kind(&scale, ITEM_KIND)?;
-        if let Some(profile) = &rater_profile {
-            for dimension in rating::get(&scale)?.dimensions {
-                let name = rater_role(&dimension.name);
-                rating::configure_role(&scale, &name, profile, &dimension.id, false)?;
-            }
-        }
-        let ranking = ranking_adapter::open(
-            &space,
-            &format!("Triage: {source}"),
-            comparer_profile.as_deref(),
+        let (scale, ranking) = both(
+            || open_scale(&space, &source, rater_profile.as_deref()),
+            || {
+                ranking_adapter::open(
+                    &space,
+                    &format!("Triage: {source}"),
+                    comparer_profile.as_deref(),
+                )
+            },
         )?;
         let mut board = Board {
             id: id.clone(),
@@ -1223,5 +1248,40 @@ mod bridge_tests {
         assert_eq!(prior_milli(9.0, None), 1000);
         assert_eq!(prior_milli(4.5, None), 500);
         assert_eq!(prior_milli(2.0, Some(8000)), 889);
+    }
+}
+
+#[cfg(test)]
+mod s294_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn s294_1_ac1_second_set_up_runs_after_the_first_is_refused() {
+        let ranked = Cell::new(false);
+        let result: Result<(String, String), String> = both(
+            || Err("not_granted".into()),
+            || {
+                ranked.set(true);
+                Ok("ranking:1".into())
+            },
+        );
+        assert_eq!(result, Err("not_granted".into()));
+        assert!(ranked.get(), "ranking must be called so it declares");
+    }
+    #[test]
+    fn s294_1_ac2_first_error_wins_when_both_refuse() {
+        let result: Result<((), ()), String> =
+            both(|| Err("not_granted".into()), || Err("entry_missing".into()));
+        assert_eq!(result, Err("not_granted".into()));
+        let result: Result<((), ()), String> = both(|| Ok(()), || Err("not_granted".into()));
+        assert_eq!(result, Err("not_granted".into()));
+    }
+    #[test]
+    fn s294_1_ac3_both_values_when_both_succeed() {
+        assert_eq!(
+            both(|| Ok::<_, String>(1), || Ok::<_, String>(2)),
+            Ok((1, 2))
+        );
     }
 }

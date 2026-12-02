@@ -92,10 +92,10 @@ items only grows, so the top settles after at most one pass per item.
 `triage.worklist` v1: the union of the three capabilities' worklists for
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
-is divided by 10000), emitted as per-mille. Rows are ordered in F-AGT-3's
-groups first: rating's splits and divergences, then ranking's close pairs, then
-cruxes, and last the coverage rows (rating's `rate`, ranking's `cover`); within a
-group by priority, with ties broken by item position in the order. Ranking offers
+is divided by 10000), emitted as per-mille. F-AGT-3's rows come first: rating's
+splits and divergences, ranking's close pairs and deliberation's cruxes, ordered by
+priority; the coverage rows (rating's `rate`, ranking's `cover`) follow, by priority.
+Ties are broken by item position in the order. Ranking offers
 close pairs only once each item has two of the person's own comparisons, so until
 then its rows are all `cover`. A rating row's reason starts with
 its dimension's name (`importance: …`), so one item's rows per dimension differ.
@@ -151,6 +151,13 @@ page tries a refused Create board again when the person comes back to it (sectio
   pairs per board in the browser's storage, and a rater run refused with
   `already_claimed` counts as pending: after a reload both can still be
   completed.
+  The batch runs show their progress (n of N) and end with what they did, or
+  that no pairs are left; "Complete all raters" completes every pending rater.
+  The order lists every active item: the placed ones as ranking gives them, then
+  the items not placed yet, with a note on how they get placed. A loaded board
+  sets the form's space and source label. A Create board refused with
+  `not_granted` names the space to approve and is tried again, without a click,
+  when the person comes back to the page.
 
 ## 6. Tests
 

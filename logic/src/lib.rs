@@ -522,13 +522,12 @@ fn merged_work(
     sort_work(&mut work, places);
     Ok(work)
 }
-/// The group of a work row in F-AGT-3's order: disagreements, close pairs, cruxes, then coverage.
+/// The group of a work row: the disagreements, close pairs and cruxes of F-AGT-3 first (0), then
+/// the coverage rows of rating (`rate`) and ranking (`cover`) (1).
 fn work_group(row: &api::Work) -> u8 {
     match (row.source.as_str(), row.need.as_str()) {
-        ("rating" | "ranking", "rate" | "cover") => 3,
-        ("rating", _) => 0,
-        ("ranking", _) => 1,
-        _ => 2,
+        ("rating", "rate") | ("ranking", "cover") => 1,
+        _ => 0,
     }
 }
 /// Orders the merged worklist by group, then priority, then place in the order (TECHNICAL 3).
@@ -1325,21 +1324,23 @@ mod s294_worklist_tests {
         assert_eq!(needs(&work)[0], "split:item:c");
     }
     #[test]
-    fn s294_2_ac2_close_pair_between_split_and_crux() {
+    fn s294_2_ac2_close_pairs_and_cruxes_by_priority_before_cover() {
         let mut work = vec![
-            row("item:a", "crux", 1000, "deliberation"),
+            row("item:a", "crux", 600, "deliberation"),
             row("item:b", "compare", 100, "ranking"),
             row("item:c", "cover", 1000, "ranking"),
             row("item:d", "divergence", 600, "rating"),
+            row("item:e", "rate", 500, "rating"),
         ];
         sort_work(&mut work, &BTreeMap::new());
         assert_eq!(
             needs(&work),
             [
+                "crux:item:a",
                 "divergence:item:d",
                 "compare:item:b",
-                "crux:item:a",
-                "cover:item:c"
+                "cover:item:c",
+                "rate:item:e"
             ]
         );
     }

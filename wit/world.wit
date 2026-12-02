@@ -1,0 +1,34 @@
+package mods:triage@0.1.0;
+
+/// The board composes rating and ranking without computing their aggregates.
+interface api {
+  enum population { people, agents, both }
+  record lens { population: population }
+  record item { subject: string, title: string, body: string, link: string, gone: bool }
+  record dimension { id: string, name: string }
+  record rating { subject: string, score: option<f64>, quadrant: option<string> }
+  record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
+  record work { subject: string, need: string, reason: string, priority: u32, source: string }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string> }
+  open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>) -> result<string, string>;
+  reload: func(board: string, markdown: string) -> result<_, string>;
+  get: func(board: string, lens: lens) -> result<board-view, string>;
+  bridge: func(board: string, lens: lens) -> result<_, string>;
+  rate: func(board: string, subject: string, dimension: string, milli: u32) -> result<_, string>;
+  prefer: func(board: string, a: string, b: string, choice: string) -> result<_, string>;
+  add-dimension: func(board: string, name: string, direction: string, weight: u32) -> result<string, string>;
+  run-rater: func(board: string, subject: string, dimension: string) -> result<string, string>;
+  complete-rater: func(board: string, subject: string, dimension: string) -> result<string, string>;
+  run-comparer: func(board: string, lens: lens) -> result<string, string>;
+  complete-comparer: func(board: string, pair: string) -> result<string, string>;
+  copy-order: func(board: string, lens: lens) -> result<string, string>;
+}
+world triage {
+  import watane:host/state@0.1.0;
+  import watane:host/caller@0.1.0;
+  import mods:attitudes/api@0.1.0;
+  import mods:rating/api@0.1.0;
+  export mods:rating/changes@0.1.0;
+  import mods:ranking/api@0.1.0;
+  export api;
+}

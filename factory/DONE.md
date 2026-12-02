@@ -62,3 +62,17 @@ Constraints: compose, never re-implement (T4): the answer, cruxes and their VoI 
 
 Initiative part: collective-stack / P8: done (S289, triage#25, rebase c3312715, 2026-12-02 21:16).
 Digest: each item entering the top three opens one deliberation; its answer drafts the item's "holds up" rating, which once confirmed moves the order; a refused govern is retried by the next test-top (the ungoverned set). Builder Claude, reviewer Codex; rounds r1 1/1 (user-sim ACCEPTED), r2 2/0 stalled -> deputy ruling (F2.1 accepted: TECHNICAL 2 known limit; F2.2 fixed), r3 0/0 approve. In flight ~19:20-21:16.
+
+### S294: triage upkeep after S285 and S289 (board polish)
+
+Sketched 2026-12-02 21:30 UTC by Deputy Rock. Upkeep lane. Builder claude, reviewer codex. Exempt from the size rule (upkeep). spec-check: not rerun (polish on the page and its worklist order, no spec text changes; last 22274e4).
+Issues: #18 (a fresh space needs up to three Create board attempts), #11 (worklist: splits and close pairs come after cover rows), #22 (after one comparison the order lists only the compared items), #19 (Run raters for all items shows no progress), #21 (Run up to 20 pairs says nothing when no pairs are left), #20 (no Complete all for raters), #17 (the open P3.7 items: a loaded board vs the form's space, raw subject ids). Not #3 (C2 interim: waits on the D-AUTH signature design).
+Outcomes (user-sim, on the real programs with attitudes, rating, ranking and deliberation from main):
+1. On a fresh space, one Create board click makes the board (#18).
+2. The merged worklist puts splits and close pairs before cover rows, as triage FUNCTIONAL's worklist order says (#11).
+3. After one comparison the order still lists every item of the board (#22).
+4. Running raters for all items, and up to 20 pairs, shows progress and says plainly when nothing is left to do; raters can be completed for all items at once (#19, #20, #21).
+5. A loaded board sets the form's space, and titles show without raw subject ids (#17). The PR body lists `Fixes #n` per issue closed, and names any item left open.
+Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `factory/tasks/`. Interfaces: none created or changed; consumes C1 to C4 as on their main.
+Constraints: no edits outside triage. D-SBR and the S289 F2.1 known limit stand. `deputy compares`: none (no design for the triage page beyond the UI kit).
+Digest: making a board needs one Create click (one approval round on a used home, two on a fresh one, a provider limit in TECHNICAL 7); coverage rows follow splits, close pairs and cruxes; the order lists every item; batch runs show n of N; a loaded board fills its form. Builder Claude, reviewer Codex, 1 round (0/3; user-sim rerun after an SSL routing block). Fixes #11 #17-#22; polish -> #28-#30. Merged triage#27 (rebase 4e435e2d) 2026-12-02 23:40, ~2.4 h in flight.

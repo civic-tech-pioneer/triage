@@ -1170,6 +1170,39 @@ mod bridge_tests {
         assert!(!held.contains_key("e") && !held.contains_key("f"));
         assert!(entering_top(&order(&held), &questions).is_empty());
     }
+    /// Regression from review r1 F1.1: a refused govern is retried by the next test-top for the
+    /// same question, and only its success clears the issue; the question is opened once.
+    #[test]
+    fn regress_s289_r1_refused_govern_is_retried() {
+        let mut board = Board::default();
+        let order = subjects(&["a"]);
+        let mut opened = Vec::new();
+        let mut governed = Vec::new();
+        let mut run = |board: &mut Board, granted: bool| {
+            open_and_govern(
+                board,
+                &order,
+                |subject| {
+                    opened.push(subject.to_string());
+                    Ok(format!("q-{subject}"))
+                },
+                |question| {
+                    governed.push(question.to_string());
+                    if granted {
+                        Ok(())
+                    } else {
+                        Err("not_granted".to_string())
+                    }
+                },
+                |_| Ok(()),
+            )
+        };
+        assert_eq!(run(&mut board, false), Err("not_granted".to_string()));
+        assert_eq!(run(&mut board, true), Ok(()));
+        assert_eq!(run(&mut board, true), Ok(()));
+        assert_eq!(opened, subjects(&["a"]));
+        assert_eq!(governed, subjects(&["q-a", "q-a"]));
+    }
     #[test]
     fn ac3_rating_score_and_override_map_to_prior_per_mille() {
         assert_eq!(prior_milli(9.0, None), 1000);

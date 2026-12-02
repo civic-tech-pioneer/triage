@@ -219,6 +219,18 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
     });
     Ok(work)
 }
+fn rater_role(name: &str) -> String {
+    let candidate = format!("rater-{name}");
+    if candidate.len() <= 64
+        && candidate
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
+    {
+        candidate
+    } else {
+        format!("rater-{}", source::hash(name))
+    }
+}
 fn markdown_label(title: &str) -> String {
     title
         .replace('\\', "\\\\")
@@ -298,7 +310,7 @@ impl api::Guest for Mod {
         rating::allow_kind(&scale, ITEM_KIND)?;
         if let Some(profile) = &rater_profile {
             for dimension in rating::get(&scale)?.dimensions {
-                let name = format!("rater-{}", dimension.name);
+                let name = rater_role(&dimension.name);
                 rating::configure_role(&scale, &name, profile, &dimension.id, false)?;
             }
         }
@@ -454,7 +466,7 @@ impl api::Guest for Mod {
             },
         )?;
         if let Some(profile) = board.rater_profile {
-            rating::configure_role(&board.scale, &format!("rater-{name}"), &profile, &id, false)?;
+            rating::configure_role(&board.scale, &rater_role(&name), &profile, &id, false)?;
         }
         Ok(id)
     }
@@ -467,12 +479,7 @@ impl api::Guest for Mod {
             .iter()
             .find(|item| item.id == dimension)
             .ok_or("dimension_missing")?;
-        rating::run_role(
-            &board.scale,
-            &format!("rater-{}", dim.name),
-            &subject,
-            &dimension,
-        )
+        rating::run_role(&board.scale, &rater_role(&dim.name), &subject, &dimension)
     }
     fn complete_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
         let board = self::board(&board)?;
@@ -483,12 +490,7 @@ impl api::Guest for Mod {
             .iter()
             .find(|item| item.id == dimension)
             .ok_or("dimension_missing")?;
-        rating::complete_role(
-            &board.scale,
-            &format!("rater-{}", dim.name),
-            &subject,
-            &dimension,
-        )
+        rating::complete_role(&board.scale, &rater_role(&dim.name), &subject, &dimension)
     }
     fn run_comparer(board: String, lens: api::Lens) -> Result<String, String> {
         let board = self::board(&board)?;
@@ -577,6 +579,12 @@ mod bridge_tests {
         assert_eq!(back.items[0].subject, "item:1");
         assert_eq!(back.added, vec!["item:1"]);
         assert!(!back.items[0].gone);
+    }
+    #[test]
+    fn ac2_rater_role_names_accept_new_dimension_words() {
+        assert_eq!(rater_role("importance"), "rater-importance");
+        assert!(rater_role("user impact").starts_with("rater-"));
+        assert!(!rater_role("user impact").contains(' '));
     }
     #[test]
     fn ac5_copy_label_escapes_markdown_delimiters() {

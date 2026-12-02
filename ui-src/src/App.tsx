@@ -103,7 +103,6 @@ export default function App() {
       let pair: string;
       try { pair = await call<string>('run-comparer', { board: boardId(), lens: lens() }); }
       catch (reason) {
-        if (count === 0 && String(reason).includes('already_claimed')) throw new Error('A comparer started elsewhere still holds its pair; it is released within a minute. Try again then.');
         if (/no_pair|already_claimed/.test(String(reason))) break;
         throw reason;
       }

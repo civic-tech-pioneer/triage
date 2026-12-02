@@ -8,7 +8,7 @@ interface api {
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string> }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
-  record work { subject: string, need: string, reason: string, priority: u32, source: string }
+  record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string> }
   open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>) -> result<string, string>;
   reload: func(board: string, markdown: string) -> result<_, string>;

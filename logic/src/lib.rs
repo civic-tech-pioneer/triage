@@ -33,6 +33,25 @@ struct Board {
     items: Vec<Item>,
     rater_profile: Option<String>,
     comparer_profile: Option<String>,
+    #[serde(default = "default_population")]
+    population: String,
+}
+fn default_population() -> String {
+    "both".into()
+}
+fn population(name: &str) -> api::Population {
+    match name {
+        "people" => api::Population::People,
+        "agents" => api::Population::Agents,
+        _ => api::Population::Both,
+    }
+}
+fn population_name(value: &api::Population) -> &'static str {
+    match value {
+        api::Population::People => "people",
+        api::Population::Agents => "agents",
+        api::Population::Both => "both",
+    }
 }
 fn boards() -> Result<Vec<Board>, String> {
     state::get("boards").map_or(Ok(Vec::new()), |bytes| {
@@ -152,7 +171,7 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     <Mod as api::Guest>::bridge(
         board.id.clone(),
         api::Lens {
-            population: api::Population::Both,
+            population: population(&board.population),
         },
     )
 }
@@ -212,7 +231,7 @@ impl changes::Guest for Mod {
                 let _ = <Mod as api::Guest>::bridge(
                     board.id,
                     api::Lens {
-                        population: api::Population::Both,
+                        population: population(&board.population),
                     },
                 );
             }
@@ -267,6 +286,7 @@ impl api::Guest for Mod {
             items: vec![],
             rater_profile,
             comparer_profile,
+            population: "both".into(),
         };
         import_entries(&mut board, &markdown)?;
         Ok(id)
@@ -292,6 +312,10 @@ impl api::Guest for Mod {
                 quadrant: row.quadrant,
             })
             .collect();
+        let certainty: BTreeMap<_, _> = ranking::top(&board.ranking, &ranking_lens(&lens), 3)?
+            .into_iter()
+            .map(|row| (row.subject, row.certainty))
+            .collect();
         let order = ranking::order(&board.ranking, &ranking_lens(&lens))?
             .into_iter()
             .map(|row| {
@@ -300,11 +324,15 @@ impl api::Guest for Mod {
                     .iter()
                     .find(|item| item.subject == row.subject)
                     .map_or(row.title, |item| item.title.clone());
+                let certainty = certainty
+                    .get(&row.subject)
+                    .cloned()
+                    .unwrap_or(row.certainty);
                 api::Ordered {
                     subject: row.subject,
                     title,
                     score_milli: row.score_milli,
-                    certainty: row.certainty,
+                    certainty,
                     comparisons: row.comparisons,
                 }
             })
@@ -334,6 +362,12 @@ impl api::Guest for Mod {
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
         })
+    }
+    fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
+        let mut board = self::board(&board)?;
+        board.population = population_name(&lens.population).into();
+        update(board.clone())?;
+        Self::bridge(board.id, lens)
     }
     fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
         let board = self::board(&board)?;

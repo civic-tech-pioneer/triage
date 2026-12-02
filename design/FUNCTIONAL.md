@@ -33,9 +33,11 @@ What triage does, without technology. The terms of
 - **F-TOP-1** When the top changes, triage opens a deliberation on each new top item, with the question "is this among the most important work now?".
 - **F-TOP-2** A deliberation's answer enters the order as a rating on the dimension "holds up". An item the deliberation doubts can drop out of the top, and the item that enters gets its own deliberation.
 - **F-TOP-3** An item leaving the top keeps its deliberation and its history.
-- **F-TOP-4** Every value triage carries from one capability to another is stated in triage's own agent voice, labelled with where it came from, so the person can open it in that capability's page. Until the bridge
-  can use its own agent voice, a score-to-prior value is a draft the person
-  confirms in Attitudes (D-SBR).
+- **F-TOP-4** Every value triage carries from one capability to another is
+  labelled with where it came from, so the person can open it in that
+  capability's page. Until interaction signatures permit triage's own agent
+  voice, the score-to-prior value is a draft the person confirms in Attitudes
+  (D-SBR). Thereafter triage states carried values in its own agent voice.
 
 ### 2.4 People and agents
 

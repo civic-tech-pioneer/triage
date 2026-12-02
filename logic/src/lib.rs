@@ -216,6 +216,12 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
     });
     Ok(work)
 }
+fn markdown_label(title: &str) -> String {
+    title
+        .replace('\\', "\\\\")
+        .replace('[', "\\[")
+        .replace(']', "\\]")
+}
 fn normalize_ranking_priority(priority: u32) -> u32 {
     (priority.saturating_add(5) / 10).min(1000)
 }
@@ -253,6 +259,13 @@ impl api::Guest for Mod {
     ) -> Result<String, String> {
         if source.trim().is_empty() || space.trim().is_empty() {
             return Err("source_required".into());
+        }
+        if source.chars().any(char::is_control)
+            || (source.contains(':')
+                && !source.starts_with("https://")
+                && !source.starts_with("http://"))
+        {
+            return Err("invalid_source".into());
         }
         let _ = source::parse(&source, &markdown)?;
         let id = format!("board:{}", source::hash(&format!("{space}:{source}")));
@@ -505,7 +518,7 @@ impl api::Guest for Mod {
                 format!(
                     "{}. [{}]({})",
                     index + 1,
-                    item.title,
+                    markdown_label(&item.title),
                     links.get(&item.subject).map_or("", |link| link.as_str())
                 )
             })
@@ -533,6 +546,10 @@ mod bridge_tests {
         assert_eq!(result.items[0].subject, initial[0].subject);
         assert_eq!(result.items[0].body, "new");
         assert!(result.items[2].gone);
+    }
+    #[test]
+    fn ac5_copy_label_escapes_markdown_delimiters() {
+        assert_eq!(markdown_label("[A]"), "\\[A\\]");
     }
     #[test]
     fn ac4_ranking_work_priority_is_normalized_to_per_mille() {

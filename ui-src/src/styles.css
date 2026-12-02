@@ -21,6 +21,7 @@ input, select { border: 1px solid #b8c8bf; border-radius: .4rem; padding: .5rem;
 .order { padding-left: 1.5rem; }
 .order li { margin: .9rem 0; }
 .order small { display: block; color: #64736a; }
+.order li.unplaced { color: #64736a; }
 .tag { display: inline-block; background: #e2eee8; padding: .15rem .5rem; border-radius: 2rem; margin-left: .5rem; }
 .items { display: grid; gap: 1rem; }
 .items article { border-top: 1px solid #d5ded8; padding-top: 1rem; }

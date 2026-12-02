@@ -92,8 +92,12 @@ items only grows, so the top settles after at most one pass per item.
 `triage.worklist` v1: the union of the three capabilities' worklists for
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
-is divided by 10000), emitted as per-mille, ordered by priority, with
-ties broken by item position in the order. A rating row's reason starts with
+is divided by 10000), emitted as per-mille. Rows are ordered in F-AGT-3's
+groups first: rating's splits and divergences, then ranking's close pairs, then
+cruxes, and last the coverage rows (rating's `rate`, ranking's `cover`); within a
+group by priority, with ties broken by item position in the order. Ranking offers
+close pairs only once each item has two of the person's own comparisons, so until
+then its rows are all `cover`. A rating row's reason starts with
 its dimension's name (`importance: …`), so one item's rows per dimension differ.
 Rating's rows for "holds up" are left out: the deliberation stands for that
 dimension. Deliberation's part is each tested item's cruxes (C4 `cruxes`,

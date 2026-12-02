@@ -61,7 +61,7 @@ export default function App() {
   });
   onMount(() => {
     void refresh().catch(reason => setError(String(reason)));
-    window.watane.on(event => { if (event.function === 'scores-changed' || event.type === 'changed') void refresh().catch(reason => setError(String(reason))); });
+    window.watane.on(event => { if ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed') void refresh().catch(reason => setError(String(reason))); });
   });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
   const item = (subject: string) => board()?.items.find(entry => entry.subject === subject);

@@ -24,6 +24,7 @@ interface api {
   complete-comparer: func(board: string, pair: string) -> result<string, string>;
   copy-order: func(board: string, lens: lens) -> result<string, string>;
 }
+interface changes { board-changed: func(board: string); }
 world triage {
   import watane:host/state@0.1.0;
   import watane:host/caller@0.1.0;
@@ -31,5 +32,7 @@ world triage {
   import mods:rating/api@0.1.0;
   export mods:rating/changes@0.1.0;
   import mods:ranking/api@0.1.0;
+  export mods:ranking/changes@0.1.0;
+  import changes;
   export api;
 }

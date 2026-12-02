@@ -440,11 +440,11 @@ impl api::Guest for Mod {
             "factor" => rating::Direction::Factor,
             _ => return Err("invalid_direction".into()),
         };
-        rating::set_dim(
+        let id = rating::set_dim(
             &board.scale,
             &rating::Dimension {
                 id: String::new(),
-                name,
+                name: name.clone(),
                 description: String::new(),
                 low: "low".into(),
                 high: "high".into(),
@@ -452,7 +452,11 @@ impl api::Guest for Mod {
                 weight,
                 dropped: false,
             },
-        )
+        )?;
+        if let Some(profile) = board.rater_profile {
+            rating::configure_role(&board.scale, &format!("rater-{name}"), &profile, &id, false)?;
+        }
+        Ok(id)
     }
     fn run_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
         let board = self::board(&board)?;

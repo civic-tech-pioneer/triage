@@ -13,6 +13,7 @@ interface api {
   open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>) -> result<string, string>;
   reload: func(board: string, markdown: string) -> result<_, string>;
   get: func(board: string, lens: lens) -> result<board-view, string>;
+  set-lens: func(board: string, lens: lens) -> result<_, string>;
   bridge: func(board: string, lens: lens) -> result<_, string>;
   rate: func(board: string, subject: string, dimension: string, milli: u32) -> result<_, string>;
   prefer: func(board: string, a: string, b: string, choice: string) -> result<_, string>;

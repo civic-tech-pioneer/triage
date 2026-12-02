@@ -1,0 +1,81 @@
+/** Picked markdown plans and the composed board, owned by design/TECHNICAL.md section 5. */
+import { createSignal, For, Show, onMount } from 'solid-js';
+import { Subject, Worklist } from './kit';
+
+type Result<T> = { ok: T } | { err: string };
+type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { scale?: string } }) => void) => void };
+declare global { interface Window { watane: Watane } }
+type Population = 'people' | 'agents' | 'both';
+type Item = { subject: string; title: string; body: string; link: string; gone: boolean };
+type Dimension = { id: string; name: string };
+type Rating = { subject: string; score: number | null; quadrant: string | null };
+type Ordered = { subject: string; title: string; 'score-milli': number; certainty: string; comparisons: number };
+type Work = { subject: string; need: string; reason: string; priority: number; source: string };
+export type Board = { id: string; source: string; space: string; scale: string; ranking: string; items: Item[]; dimensions: Dimension[]; ratings: Rating[]; order: Ordered[]; work: Work[]; 'rater-profile': string | null; 'comparer-profile': string | null };
+const call = async <T,>(name: string, args: unknown): Promise<T> => {
+  const result = await window.watane.call(`api.${name}`, args);
+  if ('err' in result) throw new Error(result.err);
+  return result.ok as T;
+};
+export const readMarkdown = async (file: File): Promise<string> => {
+  if (file.size > 1_048_576) throw new Error('Markdown file exceeds 1 MiB');
+  return file.text();
+};
+export const linkedOrder = (board: Board): string => {
+  const links = new Map(board.items.map(item => [item.subject, item.link]));
+  return board.order.map((item, index) => `${index + 1}. [${item.title.replaceAll('[', '\\[').replaceAll(']', '\\]')}](${links.get(item.subject) ?? ''})`).join('\n');
+};
+export default function App() {
+  const [board, setBoard] = createSignal<Board | null>(null);
+  const [boardId, setBoardId] = createSignal(localStorage.getItem('triage-board') ?? '');
+  const [space, setSpace] = createSignal('default');
+  const [file, setFile] = createSignal<File | null>(null);
+  const [population, setPopulation] = createSignal<Population>('both');
+  const [rater, setRater] = createSignal('');
+  const [comparer, setComparer] = createSignal('');
+  const [dimensionName, setDimensionName] = createSignal('');
+  const [error, setError] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [pendingRaters, setPendingRaters] = createSignal<{ subject: string; dimension: string }[]>([]);
+  const [pendingPairs, setPendingPairs] = createSignal<string[]>([]);
+  const attitudesUrl = () => { const url = new URL(window.location.href); url.hostname = url.hostname.replace(/^[^.]+/, 'attitudes'); url.pathname = '/'; url.search = ''; url.hash = ''; return url.toString(); };
+  const lens = () => ({ population: population() });
+  const refresh = async (id = boardId()) => { if (id) setBoard(await call<Board>('get', { board: id, lens: lens() })); };
+  const run = async (action: () => Promise<void>) => { setBusy(true); try { await action(); setError(''); } catch (reason) { setError(String(reason)); } finally { setBusy(false); } };
+  const importFile = () => run(async () => {
+    const picked = file(); if (!picked) throw new Error('Choose a markdown file');
+    const markdown = await readMarkdown(picked);
+    if (board()?.source === picked.name) {
+      await call<null>('reload', { board: boardId(), markdown });
+    } else {
+      const id = await call<string>('open-board', { space: space(), source: picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null });
+      setBoardId(id); localStorage.setItem('triage-board', id);
+    }
+    await refresh();
+  });
+  const rate = (subject: string, dimension: string, milli: number) => run(async () => { await call<string>('rate', { board: boardId(), subject, dimension, milli }); await refresh(); });
+  const compare = (a: string, b: string, choice: string) => run(async () => { await call<string>('prefer', { board: boardId(), a, b, choice }); await refresh(); });
+  const copy = () => run(async () => {
+    const text = await call<string>('copy-order', { board: boardId(), lens: lens() });
+    await navigator.clipboard.writeText(text);
+  });
+  onMount(() => {
+    void refresh().catch(reason => setError(String(reason)));
+    window.watane.on(event => { if (event.function === 'scores-changed' || event.type === 'changed') void refresh().catch(reason => setError(String(reason))); });
+  });
+  const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
+  const item = (subject: string) => board()?.items.find(entry => entry.subject === subject);
+  const rating = (subject: string) => board()?.ratings.find(entry => entry.subject === subject);
+  return <main class="shell">
+    <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
+    <section class="panel" aria-label="Source"><h2>Source</h2><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input type="file" accept=".md,text/markdown,text/plain" onChange={event => setFile(event.currentTarget.files?.[0] ?? null)} /></label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
+    <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
+    <Show when={board()}>{current => <>
+      <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); void refresh().catch(reason => setError(String(reason))); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>
+      <section class="grid"><div class="panel"><h2>Order</h2><p class="hint">Rating scores become draft priors. Confirm them in Attitudes to affect the order.</p><ol class="order"><For each={current().order}>{row => <li><a href={item(row.subject)?.link}><Subject id={row.subject} title={row.title} /></a><span class="tag">{row.certainty}</span><small>{row.comparisons} comparisons</small></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { const pair = await call<string>('run-comparer', { board: boardId(), lens: lens() }); setPendingPairs([...pendingPairs(), pair]); await refresh(); })}>Run comparer</button><For each={pendingPairs()}>{pair => <button disabled={busy()} onClick={() => run(async () => { await call<string>('complete-comparer', { board: boardId(), pair }); setPendingPairs(pendingPairs().filter(id => id !== pair)); await refresh(); })}>Complete comparer: {pair}</button>}</For></Show><Show when={current().order.length > 1}><div class="compare"><h3>Compare the first two</h3><button disabled={busy()} onClick={() => compare(current().order[0].subject, current().order[1].subject, 'a')}>Prefer first</button><button disabled={busy()} onClick={() => compare(current().order[0].subject, current().order[1].subject, 'b')}>Prefer second</button><button disabled={busy()} onClick={() => compare(current().order[0].subject, current().order[1].subject, 'equal')}>Equal</button></div></Show></div>
+      <div class="panel"><h2>Rating</h2><label>Add dimension <input value={dimensionName()} onInput={event => setDimensionName(event.currentTarget.value)} /></label><button disabled={busy() || !dimensionName().trim()} onClick={() => run(async () => { await call<string>('add-dimension', { board: boardId(), name: dimensionName(), direction: 'value', weight: 1000 }); setDimensionName(''); await refresh(); })}>Add</button><div class="items"><For each={activeItems()}>{entry => <article id={`item-${entry.subject}`}><a href={entry.link}><Subject id={entry.subject} title={entry.title} /></a><p>{entry.body}</p><p><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong> · Score {rating(entry.subject)?.score?.toFixed(2) ?? '—'}</p><For each={current().dimensions}>{dimension => <label>{dimension.name} <select aria-label={`${entry.title}: ${dimension.name}`} onChange={event => { if (event.currentTarget.value) void rate(entry.subject, dimension.id, Number(event.currentTarget.value)); }}><option value="">Rate…</option><For each={[1,2,3,4,5,6,7,8,9]}>{value => <option value={value * 1000}>{value}</option>}</For></select></label>}</For><Show when={current()['rater-profile']}><button disabled={busy()} onClick={() => run(async () => { for (const dimension of current().dimensions) { await call<string>('run-rater', { board: boardId(), subject: entry.subject, dimension: dimension.id }); setPendingRaters([...pendingRaters(), { subject: entry.subject, dimension: dimension.id }]); } await refresh(); })}>Run rater</button><Show when={pendingRaters().some(item => item.subject === entry.subject)}><button disabled={busy()} onClick={() => run(async () => { for (const pending of pendingRaters().filter(item => item.subject === entry.subject)) await call<string>('complete-rater', { board: boardId(), subject: pending.subject, dimension: pending.dimension }); setPendingRaters(pendingRaters().filter(item => item.subject !== entry.subject)); await refresh(); })}>Complete rater</button></Show></Show></article>}</For></div><Show when={current().items.some(entry => entry.gone)}><h3>Gone from source</h3><ul><For each={current().items.filter(entry => entry.gone)}>{entry => <li>{entry.title}</li>}</For></ul></Show></div></section>
+      <Worklist items={current().work} onTake={work => { const target = document.getElementById(`item-${work.subject}`); target?.scrollIntoView(); }} />
+      <p class="hint">Your ratings and comparisons are drafts until confirmed in <a href={attitudesUrl()}>Attitudes</a>. Enable chosen roles there before running them.</p>
+    </>}</Show>
+  </main>;
+}

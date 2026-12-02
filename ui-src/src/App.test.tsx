@@ -241,6 +241,43 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: sample.id }));
     dispose();
   });
+  it('ac1_open_board_sends_both_roles_by_default', async () => {
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.open-board' ? 'board:1' : name === 'api.continue-import' ? true : sample }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = new File(['# x'], 'plan.md'); Object.defineProperty(picked, 'text', { value: async () => '# x' });
+    Object.defineProperty(file, 'files', { value: [picked] });
+    file.dispatchEvent(new Event('change', { bubbles: true }));
+    const create = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+    create.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-board', expect.objectContaining({ 'deliberation-roles': ['proposer', 'judge'] })));
+    dispose();
+  });
+  it('ac2_ac5_tested_rows_name_and_link_each_item_and_test_top_refreshes', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const two = { ...sample, 'rater-profile': 'rater', items: [...sample.items, { subject: 'item:2', title: 'Fix benches', body: '', link: 'plan.md#L5', gone: false }], tested: [{ subject: 'item:1', question: 'q:9', answer: 400, 'holds-up': 4200 }, { subject: 'item:2', question: 'q:10', answer: null, 'holds-up': null }] };
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.test-top' ? null : two }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const panel = () => host.querySelector('section[aria-label="Top, tested"]')!;
+    await vi.waitFor(() => expect(panel().querySelectorAll('li').length).toBe(2));
+    const rows = [...panel().querySelectorAll('li')];
+    expect(rows.map(row => row.querySelector('strong')?.textContent)).toEqual(['Repair lights', 'Fix benches']);
+    expect(rows.every(row => row.querySelector('a')?.textContent === 'Open in Deliberation')).toBe(true);
+    for (const subject of ['item:1', 'item:2']) {
+      const item = host.querySelector(`[id="item-${subject}"]`)!;
+      expect([...item.querySelectorAll('button')].some(button => button.textContent === 'Run rater')).toBe(true);
+    }
+    [...panel().querySelectorAll('button')].find(button => button.textContent === 'Test the top again')!.click();
+    await vi.waitFor(() => expect(call.mock.calls.findIndex(([name]) => name === 'api.test-top')).toBeGreaterThan(-1));
+    const at = call.mock.calls.findIndex(([name]) => name === 'api.test-top');
+    await vi.waitFor(() => expect(call.mock.calls.slice(at + 1).some(([name]) => name === 'api.get')).toBe(true));
+    dispose();
+  });
   it('ac3_ac4_crux_rows_lead_to_deliberation_and_holds_up_is_not_rated_by_hand', async () => {
     localStorage.setItem('triage-board', sample.id);
     const crux = { ...sample, dimensions: [...sample.dimensions, { id: 'dim:2', name: 'holds up' }], 'rater-profile': 'rater', work: [{ subject: 'item:1', other: 'item:2', need: 'crux', reason: 'Judges disagree', priority: 900, source: 'deliberation' }] };

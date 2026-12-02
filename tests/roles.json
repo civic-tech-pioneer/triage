@@ -84,6 +84,9 @@
       },
       "configure-role": {
         "ok": null
+      },
+      "rate": {
+        "ok": "rating:1"
       }
     },
     "mods:ranking/api": {
@@ -110,6 +113,55 @@
             "priority": 900
           }
         ]
+      },
+      "standings": {
+        "ok": []
+      }
+    },
+    "mods:deliberation/api": {
+      "open": {
+        "ok": "deliberation.question:1"
+      },
+      "govern": {
+        "ok": null
+      },
+      "answer": {
+        "ok": [
+          {
+            "root": "deliberation.claim:root",
+            "per-mille": 400,
+            "semantics": "dfquad-1",
+            "settled": true,
+            "judge-disagrees": false
+          }
+        ]
+      },
+      "cruxes": {
+        "ok": [
+          {
+            "node": "deliberation.claim:9",
+            "voi": 1.2,
+            "sway": -0.6
+          }
+        ]
+      },
+      "map": {
+        "ok": {
+          "question": "deliberation.question:1",
+          "nodes": [
+            {
+              "id": "deliberation.claim:9",
+              "text": "It depends on an unanswered question.",
+              "kind": "claim",
+              "polarity": "attack",
+              "source": null,
+              "target": null,
+              "credence": 700,
+              "settled": true,
+              "raised": true
+            }
+          ]
+        }
       }
     }
   },
@@ -121,7 +173,8 @@
         "source": "plan.md",
         "markdown": "# Alpha\nbody",
         "rater-profile": "careful",
-        "comparer-profile": null
+        "comparer-profile": null,
+        "deliberation-roles": []
       },
       "returns": {
         "ok": "board:7785a7ea461677a6"

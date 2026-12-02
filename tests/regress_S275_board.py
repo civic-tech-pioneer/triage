@@ -47,7 +47,7 @@ def main():
         preview = json.loads(out.splitlines()[-1])['result']
         failures = []
         try:
-            warm = {'space': 'warm', 'source': 'warm-up.md', 'markdown': '# Warm up\n', 'rater-profile': None, 'comparer-profile': None}
+            warm = {'space': 'warm', 'source': 'warm-up.md', 'markdown': '# Warm up\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             opened = {}
             for _ in range(5):
                 opened = page(preview, 'triage', 'api.open-board', warm)
@@ -57,7 +57,7 @@ def main():
             assert 'ok' in opened, opened
             # regress_S275_failed_open_leaves_orphans
             approve_all(preview, 'carol', skip=('local/ranking', 'local/triage#triage.item'))
-            small = {'space': 'carol', 'source': 'plan.md', 'markdown': '- Alpha\n- Beta\n- Gamma\n', 'rater-profile': None, 'comparer-profile': None}
+            small = {'space': 'carol', 'source': 'plan.md', 'markdown': '- Alpha\n- Beta\n- Gamma\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             first = page(preview, 'triage', 'api.open-board', small)
             assert 'err' in first, first
             approve_all(preview, 'carol')
@@ -70,7 +70,7 @@ def main():
                 failures.append(('regress_S275_failed_open_leaves_orphans', len(ratings), 'rated subjects for 3 items'))
             # F2.4: a failed registration must not try to remove its allocated subject.
             approve_all(preview, 'dana', skip=('local/ranking', 'local/triage#triage.item'))
-            edited = {'space': 'dana', 'source': 'edited.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None}
+            edited = {'space': 'dana', 'source': 'edited.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             failed = page(preview, 'triage', 'api.open-board', edited)
             assert 'err' in failed, failed
             approve_all(preview, 'dana')
@@ -79,7 +79,7 @@ def main():
                 failures.append(('regress_S275_edited_file_after_failed_open', failed, changed))
             # F2.3: a reused scale left empty by partial grants gets its preset dimensions.
             held = {f'local/rating#rating.{kind}' for kind in ['cell', 'dim', 'dimension', 'entry', 'frame', 'include', 'item']}
-            partial = {'space': 'erin', 'source': 'partial.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None}
+            partial = {'space': 'erin', 'source': 'partial.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             for _ in range(4):
                 attempt = page(preview, 'triage', 'api.open-board', partial)
                 if 'ok' in attempt: break

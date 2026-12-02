@@ -69,9 +69,9 @@ Claims (`F-WRK-3`) are the foundation's.
 | a markdown file | one item per top-level list entry or heading | a file the person picks |
 | GitHub issues (stage 4) | one item per open issue | network: `api.github.com` |
 
-An item's subject key is a hash of the source and the entry's stable id
-(heading text, issue number), so a reload maps onto the same subjects
-(F-ITM-2).
+Triage hashes the source and entry's stable id (heading text or issue
+number) into a private key-to-subject map. C1 allocates the subject id; a
+reload uses the map to keep that id and every attitude on it (F-ITM-2).
 
 ## 5. Parts
 

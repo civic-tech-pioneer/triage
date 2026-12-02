@@ -196,17 +196,17 @@
           "work": [
             {
               "subject": "item:1",
-              "need": "close pair",
-              "reason": "uncertain",
-              "priority": 900,
-              "source": "ranking"
-            },
-            {
-              "subject": "item:1",
               "need": "split",
               "reason": "disagreement",
               "priority": 700,
               "source": "rating"
+            },
+            {
+              "subject": "item:1",
+              "need": "close pair",
+              "reason": "uncertain",
+              "priority": 90,
+              "source": "ranking"
             }
           ],
           "rater-profile": null,

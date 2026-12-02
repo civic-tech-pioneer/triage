@@ -18,6 +18,18 @@ pub fn hash(text: &str) -> String {
     format!("{value:016x}")
 }
 
+pub fn link(source: &str, line: usize) -> String {
+    let mut encoded = String::new();
+    for ch in source.chars() {
+        if matches!(ch, ' ' | '<' | '>' | '(' | ')' | '[' | ']' | '#' | '\\') {
+            encoded.push_str(&format!("%{:02X}", ch as u32));
+        } else {
+            encoded.push(ch);
+        }
+    }
+    format!("{encoded}#L{line}")
+}
+
 pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
     if markdown.len() > 1_048_576 {
         return Err("source_too_large".into());
@@ -62,7 +74,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
                 key,
                 title: title.into(),
                 body: String::new(),
-                link: format!("{source}#L{}", line_number + 1),
+                link: link(source, line_number + 1),
             });
         } else if let Some(last) = entries.last_mut()
             && !trimmed.trim().is_empty()
@@ -94,6 +106,10 @@ mod tests {
         let entries =
             parse("plan.md", "- Top\n  - Nested\n```\n- Code\n```\n## Section").expect("source");
         assert_eq!(entries.len(), 2);
+    }
+    #[test]
+    fn ac1_encodes_source_path_in_link() {
+        assert_eq!(link("factory/My Plan.md", 3), "factory/My%20Plan.md#L3");
     }
     #[test]
     fn ac1_rejects_large_source() {

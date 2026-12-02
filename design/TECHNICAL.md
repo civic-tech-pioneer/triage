@@ -46,7 +46,36 @@ naming the source object and aggregate version (`../attitudes` F-AGG-4):
   the board's scale names the bridge voice judge of that dimension),
   milli `1000 + 8 · p` for an answer of `p` per mille. Items never put to a
   deliberation stay unrated on "holds up", which rating leaves out of
-  their score (its F-RAT-2).
+  their score (its F-RAT-2). Until interaction signatures (D-AUTH), this
+  bridge too drafts through rating's interface (`rate(..., draft, source)`,
+  basis `assessment`, source `<triage identity>: deliberation answer@1
+  <question>`), the person confirms it on Attitudes, and a confirmed value
+  counts as theirs; triage re-drafts only when the value moves. It reads the
+  answer, and the cruxes of section 3, under deliberation's full lens (both
+  voices, both bases, nobody dropped): the draft carries the deliberation's
+  whole answer to the person, who decides whether it is theirs. The
+  dimension "holds up" is added to the scale when the first answer arrives;
+  no rater role is configured for it.
+
+**Opening.** After an import, on ranking's `order-changed`, and on
+`test-top`, triage takes the first three items of the order under the
+board's lens and opens a deliberation on each that has none: C4's
+`open(space, item, none, ["This is among the most important work now."])`,
+the item as subject (so deliberation needs the participant's read grant on
+triage's item kind) and that one position as the root whose credence is
+`p`. Right after, it `govern`s the question with the roles the board names
+(`proposer`, and `judge` as `jev`; F-AGT-1). The question is kept per item
+and never removed, so an item that leaves the top keeps its deliberation
+(F-TOP-3) and one that comes back re-enters its own, never a second one;
+C4's `open` is idempotent per subject as well. A refused `open` or `govern`
+never fails the import: the board keeps it as `test-issue`, and `test-top`
+retries.
+
+**Drafts and the order.** An unconfirmed draft, a prior or a "holds up"
+rating, does not enter the order until the person confirms it (D-SBR):
+rating and ranking count only stated values. The journey's "draft order"
+is the order without them; a confirmed "holds up" moves the score, which
+re-drafts the prior, which once confirmed moves the order.
 
 This settles without a fixed point: an item gets at most one deliberation,
 opened when it first enters the top (F-TOP-1), and its "holds up" rating
@@ -61,6 +90,10 @@ the board, each item's priority normalized to [0, 1] by its own capability
 is divided by 10000), emitted as per-mille, ordered by priority, with
 ties broken by item position in the order. A rating row's reason starts with
 its dimension's name (`importance: …`), so one item's rows per dimension differ.
+Rating's rows for "holds up" are left out: the deliberation stands for that
+dimension. Deliberation's part is each tested item's cruxes (C4 `cruxes`,
+the lens of section 2): need `crux`, reason the node's text, priority its
+value of information divided by 2 (at most 2 for one root), so in [0, 1].
 Claims (`F-WRK-3`) are the foundation's.
 
 ## 4. Sources
@@ -93,7 +126,8 @@ a failed grant resumes the same item on retry.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`; their
   events; private storage; later the network grant above. For steps 1 and 2,
   triage subscribes to rating's `scores-changed` and ranking's `order-changed`
-  and emits `board-changed` for its page after recomputing the bridge.
+  and emits `board-changed` for its page after recomputing the bridge; for
+  step 3, to deliberation's `changed`, after which it bridges the answer.
   Ranking holds one comparer claim per role until it is completed, so the
   page's batch run completes each pair it claims before it claims the next,
   and stops on `no_pair` or `already_claimed`. An agent answers seconds after
@@ -122,10 +156,11 @@ deliberation, the merged worklist order.
   `api.rate`, since it receives no event for a rating made on rating's own page.
   Chosen by the S275 build team (r2), merged with S275, recorded in S285 (`LOG.md`);
   the person can still switch the lens.
-- **R3.1 (fixed in S285).** A first open that ranking accepted and rating refused
-  left a subject in ranking only, and its removal from the file skipped it. Removal
-  now goes subject by subject to both providers, and `entry_missing` counts as
-  already absent.
+- **Deliberation needs a read grant on items.** C4 opens an outside subject only
+  once the participant approved deliberation's read of its kind (deliberation
+  S269.3); until then the board shows `not_granted` and "Test the top again".
+- **The page cannot open one question.** Deliberation's page has no deep link,
+  so the triage page links to it and shows the question id.
 
 ## 8. Open questions
 

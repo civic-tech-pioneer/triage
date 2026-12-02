@@ -7,7 +7,7 @@ const board: Board = {
   id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'ranking:1',
   items: [{ subject: 'item:1', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false }],
   dimensions: [{ id: 'dim:1', name: 'importance' }], ratings: [], order: [], work: [],
-  'rater-profile': 'rater', 'comparer-profile': null, population: 'both', 'import-pending': 0,
+  'rater-profile': 'rater', 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
 
 // Rating holds a rater's claim until it is completed: a second run is refused.

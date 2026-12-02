@@ -18,8 +18,11 @@ const call = async <T,>(name: string, args: unknown): Promise<T> => {
   return result.ok as T;
 };
 export const readMarkdown = async (file: File): Promise<string> => {
-  if (file.size > 1_048_576) throw new Error('Markdown file exceeds 1 MiB');
+  if (file.size > 1_000_000) throw new Error('Markdown file exceeds the 1,000,000 byte call limit');
   return file.text();
+};
+export const checkSourceCallSize = (args: unknown): void => {
+  if (new TextEncoder().encode(JSON.stringify(args)).length > 1_000_000) throw new Error('Markdown call exceeds the 1,000,000 byte call limit');
 };
 export default function App() {
   const [board, setBoard] = createSignal<Board | null>(null);
@@ -43,9 +46,9 @@ export default function App() {
     const picked = file(); if (!picked) throw new Error('Choose a markdown file');
     const markdown = await readMarkdown(picked);
     if (board()?.source === (sourceLabel() || picked.name)) {
-      await call<null>('reload', { board: boardId(), markdown });
+      const args = { board: boardId(), markdown }; checkSourceCallSize(args); await call<null>('reload', args);
     } else {
-      const id = await call<string>('open-board', { space: space(), source: sourceLabel() || picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null });
+      const args = { space: space(), source: sourceLabel() || picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null }; checkSourceCallSize(args); const id = await call<string>('open-board', args);
       setBoardId(id); localStorage.setItem('triage-board', id);
     }
     await refresh();

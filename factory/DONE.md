@@ -26,3 +26,16 @@ Constraints: compose, never re-implement (T4): scores, splits, orders and their 
 First task: write D-SBR into design/TECHNICAL.md section 2 and Q1, and F-TOP-4's interim, with the spec-change skill.
 
 Digest: S275 merged 2026-12-02 11:32 UTC (triage#5, rebase 1689559a). Alice picks a markdown plan and gets a triage board: items with links back, Eisenhower quadrants and scores from rating, one ranking order with certainty per place fed by the scores as drafted priors, roles and lens, one merged worklist, copy-out. Builder codex, reviewer claude; rounds r1 4/10, r2 5/7 (cut F2.1: fuel known limit until attitudes#35), r3 0/7 approve. Cut at r3: batch comparer button (#6); accepted R3.1 (#7); polish #8. In flight 05:40-11:32 UTC (~6 h).
+
+### S285: triage upkeep after S275 (batch comparer, R3.1, polish)
+
+Sketched 2026-12-02 11:40 UTC by Deputy Rock. Upkeep lane. Builder claude, reviewer codex. Exempt from the size rule (upkeep). spec-check: not rerun (docs-only records into design/TECHNICAL.md 7; last a91fa2d).
+Issues, guards first: #6 (core: "Run up to 20 pairs" stops with already_claimed after the first pair; the review's red test `regress_S275_batch_comparer.test.tsx` is in triage#5's r3 comment), #7 (record accepted R3.1 in TECHNICAL 7; the cheap fix there is welcome), #8 (polish P3.1 to P3.5, and of P3.7 what is cheap: import progress and a disabled Create board while importing, a readable not_granted with the Attitudes path, absolute links back, plain titles, the dimension named on duplicate worklist rows).
+Outcomes (user-sim, on the real programs with attitudes, rating and ranking from main):
+1. On a board, "Run up to 20 pairs" runs up to 20 comparer pairs in a row with no error (#6).
+2. design/TECHNICAL.md 7 records R3.1 (or it is fixed and tested), and the lens note moves there with its decision (#7, P3.1).
+3. Each other item of #8 taken is checked by a test or on the page; the PR body lists `Fixes #n` per issue closed and names what of P3.7 stays open.
+Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `design/`, `factory/tasks/`. Interfaces: none created or changed; consumes C1, C2, C3 as on their main.
+Constraints: no edits outside triage. The 30-item fuel limit stays the known limit until attitudes#35 (attitudes S282 in flight).
+
+Digest: S285 merged 2026-12-02 ~19:30 UTC (triage#10, rebase fcd46751). "Run up to 20 pairs" runs 20 pairs with slow comparers and stops quietly when claimed; pending raters and pairs survive a reload; R3.1 fixed; the #8 polish. ST3 checked by the r2 user-sim: 30 items from intake to a ranked list in one app, no fuel or limit error. Builder claude, reviewer codex (+ Claude user-sim beside each Codex review: Codex env has no agent provider); rounds r1 2/2 + user-sim 2, r2 1/0 + user-sim ACCEPTED, r3 0/0 approve. Polish #17-#22. In flight ~11:37-19:30 UTC (~8 h).

@@ -121,6 +121,10 @@ The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
 board. Each allocated key and subject is saved before provider registration so
 a failed grant resumes the same item on retry.
+Opening a board sets up rating's scale and ranking's ranking, and registers an item with
+both, even when one of them refuses: each provider declares its kinds on that call, so one
+approval round in Attitudes covers all of them, and the call returns the first refusal. The
+page tries a refused Create board again when the person comes back to it (section 5).
 
 ## 5. Parts
 
@@ -164,6 +168,10 @@ deliberation, the merged worklist order.
 - **Deliberation needs a read grant on items.** C4 opens an outside subject only
   once the participant approved deliberation's read of its kind (deliberation
   S269.3); until then the board shows `not_granted` and "Test the top again".
+- **A home's first board needs two approval rounds.** Rating and ranking declare their read
+  of triage's item kind only once their scale and ranking exist, so on a home where no board
+  was made before, the second attempt asks for those reads (S294 spike: three attempts, down
+  from four). A new space on a used home needs one round.
 - **The page cannot open one question.** Deliberation's page has no deep link,
   so the triage page links to it and shows the question id.
 

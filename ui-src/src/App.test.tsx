@@ -9,7 +9,7 @@ const sample: Board = {
   dimensions: [{ id: 'dim:1', name: 'importance' }],
   ratings: [{ subject: 'item:1', score: 7.5, quadrant: 'do' }],
   order: [{ subject: 'item:1', title: 'Repair lights', 'score-milli': 833, certainty: 'likely', comparisons: 2 }],
-  work: [{ subject: 'item:1', need: 'split', reason: 'Different ratings', priority: 900, source: 'rating' }],
+  work: [{ subject: 'item:1', other: null, need: 'split', reason: 'Different ratings', priority: 900, source: 'rating' }],
   'rater-profile': null, 'comparer-profile': null,
 };
 

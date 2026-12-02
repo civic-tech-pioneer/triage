@@ -180,6 +180,7 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
     for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
         work.push(api::Work {
             subject: item.subject,
+            other: None,
             need: item.need,
             reason: item.reason,
             priority: item.priority,
@@ -189,6 +190,7 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
     for pair in ranking::next_pairs(&board.ranking, &ranking_lens(lens), "self", 100)? {
         work.push(api::Work {
             subject: pair.a,
+            other: Some(pair.b),
             need: pair.need,
             reason: pair.reason,
             priority: normalize_ranking_priority(pair.priority),

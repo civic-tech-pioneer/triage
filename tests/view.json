@@ -199,14 +199,16 @@
               "need": "split",
               "reason": "disagreement",
               "priority": 700,
-              "source": "rating"
+              "source": "rating",
+              "other": null
             },
             {
               "subject": "item:1",
               "need": "close pair",
               "reason": "uncertain",
               "priority": 90,
-              "source": "ranking"
+              "source": "ranking",
+              "other": "item:2"
             }
           ],
           "rater-profile": null,

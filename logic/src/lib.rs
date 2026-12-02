@@ -115,6 +115,9 @@ fn reconcile(
     for entry in entries {
         if let Some(item) = by_key.get(&entry.key) {
             let mut item = (*item).clone();
+            if item.gone {
+                added.push(item.subject.clone());
+            }
             item.title = entry.title;
             item.body = entry.body;
             item.link = entry.link;
@@ -546,6 +549,28 @@ mod bridge_tests {
         assert_eq!(result.items[0].subject, initial[0].subject);
         assert_eq!(result.items[0].body, "new");
         assert!(result.items[2].gone);
+    }
+    #[test]
+    fn ac1_reappearing_item_keeps_subject_and_rejoins_capabilities() {
+        let first = source::parse("plan.md", "# Alpha").expect("first");
+        let initial = reconcile(&[], first, |_| Ok("item:1".into()))
+            .expect("initial")
+            .items;
+        let removed = reconcile(
+            &initial,
+            source::parse("plan.md", "# Beta").expect("second"),
+            |_| Ok("item:2".into()),
+        )
+        .expect("removed");
+        let back = reconcile(
+            &removed.items,
+            source::parse("plan.md", "# Alpha").expect("third"),
+            |_| Ok("unused".into()),
+        )
+        .expect("back");
+        assert_eq!(back.items[0].subject, "item:1");
+        assert_eq!(back.added, vec!["item:1"]);
+        assert!(!back.items[0].gone);
     }
     #[test]
     fn ac5_copy_label_escapes_markdown_delimiters() {

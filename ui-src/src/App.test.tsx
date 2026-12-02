@@ -27,6 +27,18 @@ describe('triage page', () => {
     expect(host.querySelector('a[href="plan.md#L2"]')).not.toBeNull();
     dispose();
   });
+  it('ac2_refreshes_after_a_composed_board_event', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const call = vi.fn(async () => ({ ok: sample }));
+    let handler: ((event: { type: string; function?: string }) => void) | undefined;
+    window.watane = { call, on: next => { handler = next; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    handler?.({ type: 'event', function: 'board-changed' });
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    dispose();
+  });
   it('ac3_switches_lens_and_reloads_board', async () => {
     localStorage.setItem('triage-board', sample.id);
     const call = vi.fn(async () => ({ ok: sample }));

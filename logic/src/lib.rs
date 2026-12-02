@@ -5,11 +5,13 @@ wit_bindgen::generate!({ path: "../wit", world: "triage", generate_all });
 mod ranking_adapter;
 mod source;
 
+use exports::mods::ranking::changes as ranking_changes;
 use exports::mods::rating::changes;
 use exports::mods::triage::api;
 use mods::attitudes::api as attitudes;
 use mods::ranking::api as ranking;
 use mods::rating::api as rating;
+use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use watane::host::state;
@@ -255,11 +257,21 @@ impl changes::Guest for Mod {
         if let Ok(boards) = boards() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
                 let _ = <Mod as api::Guest>::bridge(
-                    board.id,
+                    board.id.clone(),
                     api::Lens {
                         population: population(&board.population),
                     },
                 );
+                triage_changes::board_changed(&board.id);
+            }
+        }
+    }
+}
+impl ranking_changes::Guest for Mod {
+    fn order_changed(ranking: String) {
+        if let Ok(boards) = boards() {
+            for board in boards.into_iter().filter(|board| board.ranking == ranking) {
+                triage_changes::board_changed(&board.id);
             }
         }
     }

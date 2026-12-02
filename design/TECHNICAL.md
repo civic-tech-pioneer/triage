@@ -80,7 +80,9 @@ reload uses the map to keep that id and every attitude on it (F-ITM-2).
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the lens switch.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`; their
-  events; private storage; later the network grant above.
+  events; private storage; later the network grant above. For steps 1 and 2,
+  triage subscribes to rating's `scores-changed` and ranking's `order-changed`
+  and emits `board-changed` for its page after recomputing the bridge.
 
 ## 6. Tests
 

@@ -519,19 +519,28 @@ fn merged_work(
             });
         }
     }
+    sort_work(&mut work, places);
+    Ok(work)
+}
+/// The group of a work row in F-AGT-3's order: disagreements, close pairs, cruxes, then coverage.
+fn work_group(row: &api::Work) -> u8 {
+    match (row.source.as_str(), row.need.as_str()) {
+        ("rating" | "ranking", "rate" | "cover") => 3,
+        ("rating", _) => 0,
+        ("ranking", _) => 1,
+        _ => 2,
+    }
+}
+/// Orders the merged worklist by group, then priority, then place in the order (TECHNICAL 3).
+fn sort_work(work: &mut [api::Work], places: &BTreeMap<String, usize>) {
+    let place = |subject: &str| places.get(subject).copied().unwrap_or(usize::MAX);
     work.sort_by(|a, b| {
-        b.priority
-            .cmp(&a.priority)
-            .then_with(|| {
-                places
-                    .get(&a.subject)
-                    .copied()
-                    .unwrap_or(usize::MAX)
-                    .cmp(&places.get(&b.subject).copied().unwrap_or(usize::MAX))
-            })
+        work_group(a)
+            .cmp(&work_group(b))
+            .then(b.priority.cmp(&a.priority))
+            .then_with(|| place(&a.subject).cmp(&place(&b.subject)))
             .then(a.subject.cmp(&b.subject))
     });
-    Ok(work)
 }
 fn rater_role(name: &str) -> String {
     let candidate = format!("rater-{name}");
@@ -1282,6 +1291,76 @@ mod s294_tests {
         assert_eq!(
             both(|| Ok::<_, String>(1), || Ok::<_, String>(2)),
             Ok((1, 2))
+        );
+    }
+}
+
+#[cfg(test)]
+mod s294_worklist_tests {
+    use super::*;
+
+    fn row(subject: &str, need: &str, priority: u32, source: &str) -> api::Work {
+        api::Work {
+            subject: subject.into(),
+            other: (source == "ranking").then(|| "item:z".into()),
+            need: need.into(),
+            reason: String::new(),
+            priority,
+            source: source.into(),
+        }
+    }
+    fn needs(work: &[api::Work]) -> Vec<String> {
+        work.iter()
+            .map(|row| format!("{}:{}", row.need, row.subject))
+            .collect()
+    }
+    #[test]
+    fn s294_2_ac1_split_comes_before_cover_rows() {
+        let mut work = vec![
+            row("item:a", "rate", 1000, "rating"),
+            row("item:b", "cover", 1000, "ranking"),
+            row("item:c", "split", 700, "rating"),
+        ];
+        sort_work(&mut work, &BTreeMap::new());
+        assert_eq!(needs(&work)[0], "split:item:c");
+    }
+    #[test]
+    fn s294_2_ac2_close_pair_between_split_and_crux() {
+        let mut work = vec![
+            row("item:a", "crux", 1000, "deliberation"),
+            row("item:b", "compare", 100, "ranking"),
+            row("item:c", "cover", 1000, "ranking"),
+            row("item:d", "divergence", 600, "rating"),
+        ];
+        sort_work(&mut work, &BTreeMap::new());
+        assert_eq!(
+            needs(&work),
+            [
+                "divergence:item:d",
+                "compare:item:b",
+                "crux:item:a",
+                "cover:item:c"
+            ]
+        );
+    }
+    #[test]
+    fn s294_2_ac3_within_a_group_priority_then_place_then_subject() {
+        let places = BTreeMap::from([("item:b".to_string(), 0), ("item:a".to_string(), 1)]);
+        let mut work = vec![
+            row("item:c", "split", 700, "rating"),
+            row("item:a", "split", 700, "rating"),
+            row("item:b", "split", 700, "rating"),
+            row("item:d", "split", 800, "rating"),
+        ];
+        sort_work(&mut work, &places);
+        assert_eq!(
+            needs(&work),
+            [
+                "split:item:d",
+                "split:item:b",
+                "split:item:a",
+                "split:item:c"
+            ]
         );
     }
 }

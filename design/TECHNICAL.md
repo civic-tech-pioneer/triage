@@ -28,13 +28,16 @@ source ─► items ─► rating scale (importance, urgency, holds up) ─► s
                                                      rating "holds up"
 ```
 
-The capabilities never read each other; triage carries two values between
-them, each as an attitude in its own voice `agent:triage/bridge`, with
-basis `assessment` and provenance naming the source object and aggregate
-version (`../attitudes` F-AGG-4):
+The capabilities never read each other. Until interaction signatures let triage
+state in its own voice, its score-to-prior bridge writes drafts through ranking.
+The person confirms these on Attitudes into `self`; a score change re-drafts.
+The draft source is `<triage identity>: rating scores@1 <scale>`. A confirmed
+prior stays visible under the people-only lens (D-SBR). Later the bridge
+can state in `agent:triage/bridge` with basis `assessment` and provenance
+naming the source object and aggregate version (`../attitudes` F-AGG-4):
 
 - **Score to prior.** On rating's `scores-changed`, triage reads the
-  scale's scores under the board's lens and states, through ranking's
+  scale's scores under the board's lens and drafts, through ranking's
   interface, `ranking.prior` for each item: per-mille `1000 · score / 9`,
   or the override when the scale has one. An item without a score gets no
   prior.
@@ -86,8 +89,7 @@ deliberation, the merged worklist order.
 
 ## 7. Open questions
 
-- **Q1 Bridge voice under a lens.** The bridge states in an agent voice, so
-  the lens "people only" hides both carried values, even where the person's
-  own ratings made the score. Default: accept, and show the board's order
-  under "both" until the person has rated. Alternative: state the bridge's
-  attitudes as drafts the person confirms.
+- **Q1 Bridge voice under a lens (settled for the interim by D-SBR).**
+  Draft the score-to-prior bridge through ranking for confirmation into
+  `self`; a confirmed prior remains under people only. Keep both as the
+  initial lens. The agent voice awaits interaction signatures.

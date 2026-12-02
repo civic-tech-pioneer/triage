@@ -68,6 +68,35 @@ def main():
             ratings = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']['ratings']
             if len(ratings) != 3:
                 failures.append(('regress_S275_failed_open_leaves_orphans', len(ratings), 'rated subjects for 3 items'))
+            # F2.4: a failed registration must not try to remove its allocated subject.
+            approve_all(preview, 'dana', skip=('local/ranking', 'local/triage#triage.item'))
+            edited = {'space': 'dana', 'source': 'edited.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None}
+            failed = page(preview, 'triage', 'api.open-board', edited)
+            assert 'err' in failed, failed
+            approve_all(preview, 'dana')
+            changed = page(preview, 'triage', 'api.open-board', {**edited, 'markdown': '- Beta\n'})
+            if 'ok' not in changed:
+                failures.append(('regress_S275_edited_file_after_failed_open', failed, changed))
+            # F2.3: a reused scale left empty by partial grants gets its preset dimensions.
+            held = {f'local/rating#rating.{kind}' for kind in ['cell', 'dim', 'dimension', 'entry', 'frame', 'include', 'item']}
+            partial = {'space': 'erin', 'source': 'partial.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None}
+            for _ in range(4):
+                attempt = page(preview, 'triage', 'api.open-board', partial)
+                if 'ok' in attempt: break
+                for row in page(preview, 'attitudes', 'owner.access', {'space': 'erin'})['ok']:
+                    reads = [kind for kind in row['declared-reads'] if kind not in held]
+                    page(preview, 'attitudes', 'owner.approve', {'space': 'erin', 'identity': row['identity'], 'reads': reads, 'writes': row['declared-writes']})
+            approve_all(preview, 'erin')
+            for _ in range(4):
+                attempt = page(preview, 'triage', 'api.open-board', partial)
+                if 'ok' in attempt: break
+                approve_all(preview, 'erin')
+            if 'ok' not in attempt:
+                failures.append(('regress_S275_partial_grants_keep_preset', attempt))
+            else:
+                dimensions = page(preview, 'triage', 'api.get', {'board': attempt['ok'], 'lens': {'population': 'both'}})['ok']['dimensions']
+                if sorted(d['name'] for d in dimensions) != ['importance', 'urgency']:
+                    failures.append(('regress_S275_partial_grants_keep_preset', dimensions))
             # regress_S275_open_thirty_items
             approve_all(preview, SPACE)
             opened = page(preview, 'triage', 'api.open-board', {**small, 'space': SPACE, 'source': 'factory/PLAN.md', 'markdown': PLAN})

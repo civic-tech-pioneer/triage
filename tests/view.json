@@ -114,6 +114,19 @@
             "priority": 900
           }
         ]
+      },
+      "top": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "title": "Alpha",
+            "strength-milli": 500,
+            "score-milli": 667,
+            "comparisons": 2,
+            "split": false,
+            "certainty": "likely"
+          }
+        ]
       }
     }
   },
@@ -196,6 +209,36 @@
           "rater-profile": null,
           "comparer-profile": null
         }
+      }
+    },
+    {
+      "call": "api.copy-order",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "both"
+        }
+      },
+      "returns": {
+        "ok": "1. [Alpha](plan.md#L1)"
+      }
+    },
+    {
+      "call": "api.set-lens",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "people"
+        }
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "deliver": "changes.scores-changed",
+      "args": {
+        "scale": "scale:1"
       }
     }
   ]

@@ -36,12 +36,18 @@ export default function App() {
   const [dimensionName, setDimensionName] = createSignal('');
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
+  const [importing, setImporting] = createSignal(false);
   const [pendingRaters, setPendingRaters] = createSignal<{ subject: string; dimension: string }[]>([]);
   const [pendingPairs, setPendingPairs] = createSignal<string[]>([]);
   const attitudesUrl = () => { const url = new URL(window.location.href); url.hostname = url.hostname.replace(/^[^.]+/, 'attitudes'); url.pathname = '/'; url.search = ''; url.hash = ''; return url.toString(); };
   const lens = () => ({ population: population() });
   const refresh = async (id = boardId()) => { if (id) { let next = await call<Board>('get', { board: id, lens: lens() }); if (next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } setBoard(next); } };
   const run = async (action: () => Promise<void>) => { setBusy(true); try { await action(); setError(''); } catch (reason) { setError(String(reason)); } finally { setBusy(false); } };
+  const finishImport = async (id = boardId()) => {
+    setImporting(true);
+    try { while (!await call<boolean>('continue-import', { board: id })) { /* one provider batch per call */ } }
+    finally { setImporting(false); }
+  };
   const importFile = () => run(async () => {
     const picked = file(); if (!picked) throw new Error('Choose a markdown file');
     const markdown = await readMarkdown(picked);
@@ -51,7 +57,7 @@ export default function App() {
       const args = { space: space(), source: sourceLabel() || picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null }; checkSourceCallSize(args); const id = await call<string>('open-board', args);
       setBoardId(id); localStorage.setItem('triage-board', id);
     }
-    while (!await call<boolean>('continue-import', { board: boardId() })) { /* bounded provider batch per call */ }
+    await finishImport();
     await refresh();
   });
   const rate = (subject: string, dimension: string, milli: number) => run(async () => { await call<string>('rate', { board: boardId(), subject, dimension, milli }); await refresh(); });
@@ -61,8 +67,8 @@ export default function App() {
     await navigator.clipboard.writeText(text);
   });
   onMount(() => {
-    void refresh().catch(reason => setError(String(reason)));
-    window.watane.on(event => { if ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed') void refresh().catch(reason => setError(String(reason))); });
+    window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) void refresh().catch(reason => setError(String(reason))); });
+    void run(async () => { if (boardId()) await finishImport(); await refresh(); });
   });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
   const item = (subject: string) => board()?.items.find(entry => entry.subject === subject);

@@ -99,19 +99,6 @@
       "prior": {
         "ok": "draft:1"
       },
-      "order": {
-        "ok": [
-          {
-            "subject": "item:1",
-            "title": "Alpha",
-            "strength-milli": 500,
-            "score-milli": 667,
-            "comparisons": 2,
-            "split": false,
-            "certainty": "likely"
-          }
-        ]
-      },
       "next-pairs": {
         "ok": [
           {

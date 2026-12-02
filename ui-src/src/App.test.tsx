@@ -100,9 +100,13 @@ describe('triage page', () => {
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(file, 'files', { value: [new File(['- Alpha'], 'plan.md')] });
+    const picked = new File(['- Alpha'], 'plan.md');
+    Object.defineProperty(picked, 'text', { value: async () => '- Alpha' });
+    Object.defineProperty(file, 'files', { value: [picked] });
     file.dispatchEvent(new Event('change', { bubbles: true }));
-    host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!.click();
+    const open = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
+    await vi.waitFor(() => expect(open.disabled).toBe(false));
+    open.click();
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
     const names = call.mock.calls.map(c => c[0]);
     expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));

@@ -181,9 +181,14 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
             ranking_adapter::add(&board.ranking, &next.added)?;
             rating::add(&board.scale, &next.added)?;
         }
-        if !next.removed.is_empty() {
-            rating::remove(&board.scale, &next.removed)?;
-            ranking_adapter::remove(&board.ranking, &next.removed)?;
+        let removed: Vec<_> = next
+            .removed
+            .into_iter()
+            .filter(|subject| board.registered.contains(subject))
+            .collect();
+        if !removed.is_empty() {
+            rating::remove(&board.scale, &removed)?;
+            ranking_adapter::remove(&board.ranking, &removed)?;
         }
         board.items = next.items;
         board.pending.clear();
@@ -258,6 +263,7 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
             .items
             .iter()
             .filter(|item| !item.gone && !board.active_keys.contains(&item.key))
+            .filter(|item| board.registered.contains(&item.subject))
             .map(|item| item.subject.clone())
             .collect();
         if !removed.is_empty() {
@@ -419,6 +425,24 @@ impl api::Guest for Mod {
                     .find(|row| row.frame.title == frame.title)
             })
             .map_or_else(|| rating::open_scale(&space, &frame, &[]), |row| Ok(row.id))?;
+        // A retry can reuse a scale whose preset write stopped at a grant.
+        if rating::get(&scale)?.dimensions.is_empty() {
+            for name in ["importance", "urgency"] {
+                rating::set_dim(
+                    &scale,
+                    &rating::Dimension {
+                        id: String::new(),
+                        name: name.into(),
+                        description: String::new(),
+                        low: "low".into(),
+                        high: "high".into(),
+                        direction: rating::Direction::Value,
+                        weight: 1000,
+                        dropped: false,
+                    },
+                )?;
+            }
+        }
         rating::allow_kind(&scale, ITEM_KIND)?;
         if let Some(profile) = &rater_profile {
             for dimension in rating::get(&scale)?.dimensions {
@@ -479,7 +503,10 @@ impl api::Guest for Mod {
                 quadrant: row.quadrant,
             })
             .collect();
-        let order_rows = ranking::order(&board.ranking, &ranking_lens(&lens))?;
+        let order_rows: Vec<_> = ranking::standings(&board.ranking, &ranking_lens(&lens), 0)?
+            .into_iter()
+            .filter(|row| row.fused_milli.is_some())
+            .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
             .enumerate()
@@ -496,8 +523,12 @@ impl api::Guest for Mod {
                 api::Ordered {
                     subject: row.subject,
                     title,
-                    score_milli: row.score_milli,
-                    certainty: row.certainty,
+                    score_milli: row.fused_milli.unwrap_or(0),
+                    certainty: if row.certainty.is_empty() {
+                        "likely".into()
+                    } else {
+                        row.certainty
+                    },
                     comparisons: row.comparisons,
                 }
             })

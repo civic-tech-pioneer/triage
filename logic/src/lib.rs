@@ -181,15 +181,7 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
             ranking_adapter::add(&board.ranking, &next.added)?;
             rating::add(&board.scale, &next.added)?;
         }
-        let removed: Vec<_> = next
-            .removed
-            .into_iter()
-            .filter(|subject| board.registered.contains(subject))
-            .collect();
-        if !removed.is_empty() {
-            rating::remove(&board.scale, &removed)?;
-            ranking_adapter::remove(&board.ranking, &removed)?;
-        }
+        remove_from_providers(board, &next.removed)?;
         board.items = next.items;
         board.pending.clear();
         board.active_keys = board
@@ -210,6 +202,31 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     board.pending = entries;
     update(board.clone())?;
     advance_import(board)
+}
+/// Removes each subject from rating and ranking. A first open that one provider refused can leave
+/// a subject in only the other, so `entry_missing` counts as already absent (TECHNICAL 7, R3.1).
+fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
+    remove_each(
+        subjects,
+        |one| rating::remove(&board.scale, one),
+        |one| ranking_adapter::remove(&board.ranking, one),
+    )
+}
+fn remove_each(
+    subjects: &[String],
+    mut from_rating: impl FnMut(&[String]) -> Result<(), String>,
+    mut from_ranking: impl FnMut(&[String]) -> Result<(), String>,
+) -> Result<(), String> {
+    let absent = |result: Result<(), String>| match result {
+        Err(error) if error != "entry_missing" => Err(error),
+        _ => Ok(()),
+    };
+    for subject in subjects {
+        let one = std::slice::from_ref(subject);
+        absent(from_rating(one))?;
+        absent(from_ranking(one))?;
+    }
+    Ok(())
 }
 fn advance_import(board: &mut Board) -> Result<(), String> {
     let entries: Vec<_> = board.pending.iter().take(1).cloned().collect();
@@ -263,13 +280,9 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
             .items
             .iter()
             .filter(|item| !item.gone && !board.active_keys.contains(&item.key))
-            .filter(|item| board.registered.contains(&item.subject))
             .map(|item| item.subject.clone())
             .collect();
-        if !removed.is_empty() {
-            rating::remove(&board.scale, &removed)?;
-            ranking_adapter::remove(&board.ranking, &removed)?;
-        }
+        remove_from_providers(board, &removed)?;
         for item in &mut board.items {
             if !board.active_keys.contains(&item.key) {
                 item.gone = true;
@@ -287,10 +300,17 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
         },
     )
 }
+/// Names the dimension in a rating work reason, so one item's rows per dimension differ.
+fn rating_reason(names: &BTreeMap<String, String>, dimension: &str, reason: String) -> String {
+    names
+        .get(dimension)
+        .map_or(reason.clone(), |name| format!("{name}: {reason}"))
+}
 fn merged_work(
     board: &Board,
     lens: &api::Lens,
     places: &BTreeMap<String, usize>,
+    names: &BTreeMap<String, String>,
 ) -> Result<Vec<api::Work>, String> {
     let mut work = Vec::new();
     for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
@@ -298,7 +318,7 @@ fn merged_work(
             subject: item.subject,
             other: None,
             need: item.need,
-            reason: item.reason,
+            reason: rating_reason(names, &item.dimension, item.reason),
             priority: item.priority,
             source: "rating".into(),
         });
@@ -494,13 +514,17 @@ impl api::Guest for Mod {
     }
     fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let board = self::board(&board)?;
-        let dimensions = rating::get(&board.scale)?
+        let dimensions: Vec<_> = rating::get(&board.scale)?
             .dimensions
             .into_iter()
             .map(|dim| api::Dimension {
                 id: dim.id,
                 name: dim.name,
             })
+            .collect();
+        let names: BTreeMap<_, _> = dimensions
+            .iter()
+            .map(|dim| (dim.id.clone(), dim.name.clone()))
             .collect();
         let ratings = rating::scores(&board.scale, rating_lens(&lens))?
             .into_iter()
@@ -540,7 +564,7 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens, &places)?;
+        let work = merged_work(&board, &lens, &places, &names)?;
         Ok(api::BoardView {
             id: board.id,
             source: board.source,
@@ -763,6 +787,53 @@ mod bridge_tests {
         assert_eq!(back.items[0].subject, "item:1");
         assert_eq!(back.added, vec!["item:1"]);
         assert!(!back.items[0].gone);
+    }
+    #[test]
+    fn s285_ac1_entry_missing_in_one_provider_still_removes_from_the_other() {
+        let subjects = vec!["item:1".to_string(), "item:2".to_string()];
+        let mut ranking_removed = Vec::new();
+        remove_each(
+            &subjects,
+            |_| Err("entry_missing".into()),
+            |one| {
+                ranking_removed.extend_from_slice(one);
+                Ok(())
+            },
+        )
+        .expect("entry_missing is absent");
+        assert_eq!(ranking_removed, subjects);
+        let mut rating_removed = Vec::new();
+        remove_each(
+            &subjects,
+            |one| {
+                rating_removed.extend_from_slice(one);
+                Ok(())
+            },
+            |_| Err("entry_missing".into()),
+        )
+        .expect("entry_missing is absent");
+        assert_eq!(rating_removed, subjects);
+    }
+    #[test]
+    fn s285_ac1_other_removal_errors_are_returned() {
+        let subjects = vec!["item:1".to_string()];
+        assert_eq!(
+            remove_each(&subjects, |_| Ok(()), |_| Err("not_granted".into())),
+            Err("not_granted".into())
+        );
+        assert_eq!(
+            remove_each(&subjects, |_| Err("not_granted".into()), |_| Ok(())),
+            Err("not_granted".into())
+        );
+    }
+    #[test]
+    fn s285_ac5_rating_reason_names_its_dimension() {
+        let names = BTreeMap::from([("dim:1".to_string(), "importance".to_string())]);
+        assert_eq!(
+            rating_reason(&names, "dim:1", "disagreement".into()),
+            "importance: disagreement"
+        );
+        assert_eq!(rating_reason(&names, "dim:9", "split".into()), "split");
     }
     #[test]
     fn ac2_rater_role_names_accept_new_dimension_words() {

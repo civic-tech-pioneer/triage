@@ -38,6 +38,35 @@
             "splits": 0
           }
         ]
+      },
+      "get": {
+        "ok": {
+          "id": "scale:1",
+          "space": "s",
+          "creator": "local/triage",
+          "frame": {
+            "title": "Triage: plan.md",
+            "purpose": "",
+            "open-entries": true,
+            "preset": "eisenhower",
+            "archived": false,
+            "muted": []
+          },
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
+            }
+          ],
+          "entries": [],
+          "roles": []
+        }
       }
     },
     "mods:ranking/api": {

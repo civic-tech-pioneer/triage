@@ -59,7 +59,8 @@ items only grows, so the top settles after at most one pass per item.
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
 is divided by 10000), emitted as per-mille, ordered by priority, with
-ties broken by item position in the order.
+ties broken by item position in the order. A rating made on rating's own page
+currently does not change triage's initial lens; only `triage.api.rate` does.
 Claims (`F-WRK-3`) are the foundation's.
 
 ## 4. Sources
@@ -75,7 +76,9 @@ reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
 board. Each allocated key and subject is saved before provider registration so
-a failed grant resumes the same item on retry.
+a failed grant resumes the same item on retry. A board's `get` can exhaust fuel once
+the home holds many attitudes, until attitudes#35. The current provider reads load
+the whole attitudes store; a sharded store belongs to that later slice.
 
 ## 5. Parts
 

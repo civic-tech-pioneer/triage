@@ -69,7 +69,9 @@ and never removed, so an item that leaves the top keeps its deliberation
 (F-TOP-3) and one that comes back re-enters its own, never a second one;
 C4's `open` is idempotent per subject as well. A refused `open` or `govern`
 never fails the import: the board keeps it as `test-issue`, and `test-top`
-retries.
+retries. A question whose `govern` was refused stays in the board's
+`ungoverned` set (it is not opened again); each `test-top` governs it again,
+and `test-issue` clears only once none is left.
 
 **Drafts and the order.** An unconfirmed draft, a prior or a "holds up"
 rating, does not enter the order until the person confirms it (D-SBR):

@@ -141,6 +141,22 @@
             "low-milli": 0,
             "high-milli": 0,
             "places": []
+          },
+          {
+            "subject": "item:3",
+            "title": "Gamma",
+            "fused-milli": 300,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 1,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
           }
         ]
       }
@@ -204,13 +220,20 @@
               "score-milli": 667,
               "certainty": "sure",
               "comparisons": 2
+            },
+            {
+              "subject": "item:3",
+              "title": "Gamma",
+              "score-milli": 300,
+              "certainty": "likely",
+              "comparisons": 1
             }
           ],
           "work": [
             {
               "subject": "item:1",
               "need": "split",
-              "reason": "disagreement",
+              "reason": "importance: disagreement",
               "priority": 700,
               "source": "rating",
               "other": null
@@ -240,7 +263,7 @@
         }
       },
       "returns": {
-        "ok": "1. [Alpha](plan.md#L1)"
+        "ok": "1. [Alpha](plan.md#L1)\n2. [Gamma]()"
       }
     },
     {

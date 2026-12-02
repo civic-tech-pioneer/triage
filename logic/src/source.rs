@@ -31,6 +31,41 @@ pub fn link(source: &str, line: usize) -> String {
     format!("{encoded}#L{line}")
 }
 
+/// The title as a person reads it: link and image text kept, their targets, emphasis, code
+/// marks and a heading's closing hashes dropped (design/TECHNICAL.md section 4).
+pub fn plain_title(raw: &str) -> String {
+    let raw = raw.trim_end_matches('#').trim_end();
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::new();
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        let before = index.checked_sub(1).map(|at| chars[at]);
+        let after = chars.get(index + 1).copied();
+        match ch {
+            '\\' if after.is_some_and(|next| next.is_ascii_punctuation()) => {
+                out.push(chars[index + 1]);
+                index += 2;
+                continue;
+            }
+            '!' if after == Some('[') => {}
+            '[' | '`' => {}
+            ']' if after == Some('(') => {
+                let close = chars[index..].iter().position(|next| *next == ')');
+                index += close.map_or(1, |at| at + 1);
+                continue;
+            }
+            ']' => {}
+            '*' | '~' => {}
+            '_' if !(before.is_some_and(char::is_alphanumeric)
+                && after.is_some_and(char::is_alphanumeric)) => {}
+            _ => out.push(ch),
+        }
+        index += 1;
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
     if markdown.len() > 1_048_576 {
         return Err("source_too_large".into());
@@ -64,8 +99,10 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
             } else {
                 &trimmed[2..]
             };
+            // The key stays on the raw text, so boards made before plain titles keep their subjects.
             let title = raw.trim();
-            if title.is_empty() {
+            let plain = plain_title(title);
+            if plain.is_empty() {
                 continue;
             }
             let occurrence = seen.entry(title.to_lowercase()).or_default();
@@ -73,7 +110,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
             let key = hash(&format!("{}:{title}:{}", hash(source), occurrence));
             entries.push(Entry {
                 key,
-                title: title.into(),
+                title: plain,
                 body: String::new(),
                 link: link(source, line_number + 1),
             });
@@ -107,6 +144,29 @@ mod tests {
         let entries =
             parse("plan.md", "- Top\n  - Nested\n```\n- Code\n```\n## Section").expect("source");
         assert_eq!(entries.len(), 2);
+    }
+    #[test]
+    fn s285_ac4_titles_are_plain_text() {
+        let entries = parse(
+            "plan.md",
+            "# **Fix** the [lights](https://x.org) `now`\n## Ship ##\n- a_b and _c_ ~~d~~ ![e](f.png) \\*g\\*",
+        )
+        .expect("source");
+        let titles: Vec<_> = entries.iter().map(|entry| entry.title.as_str()).collect();
+        assert_eq!(titles, ["Fix the lights now", "Ship", "a_b and c d e *g*"]);
+    }
+    #[test]
+    fn s285_ac4_markup_only_entries_are_not_items() {
+        assert!(
+            parse("plan.md", "# **\n- ```\n- ` `")
+                .expect("source")
+                .is_empty()
+        );
+    }
+    #[test]
+    fn s285_ac4_key_stays_on_the_raw_title() {
+        let entry = &parse("plan.md", "# **Alpha**").expect("source")[0];
+        assert_eq!(entry.key, hash(&format!("{}:**Alpha**:1", hash("plan.md"))));
     }
     #[test]
     fn ac1_encodes_source_path_in_link() {

@@ -20,6 +20,9 @@
       },
       "allow-kind": {
         "ok": null
+      },
+      "scales": {
+        "ok": []
       }
     },
     "mods:ranking/api": {

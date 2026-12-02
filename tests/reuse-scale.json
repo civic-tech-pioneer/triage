@@ -1,0 +1,70 @@
+{
+  "fakes": {
+    "mods:attitudes/api": {
+      "declare": {
+        "ok": null
+      },
+      "subject": {
+        "ok": "item:1"
+      }
+    },
+    "mods:rating/api": {
+      "open-scale": {
+        "err": "duplicate_scale"
+      },
+      "add": {
+        "ok": null
+      },
+      "scores": {
+        "ok": []
+      },
+      "allow-kind": {
+        "ok": null
+      },
+      "scales": {
+        "ok": [
+          {
+            "id": "scale:1",
+            "frame": {
+              "title": "Triage: plan.md",
+              "purpose": "",
+              "open-entries": true,
+              "preset": "eisenhower",
+              "archived": false,
+              "muted": []
+            },
+            "entries": 0,
+            "ratings": 0,
+            "splits": 0
+          }
+        ]
+      }
+    },
+    "mods:ranking/api": {
+      "open-ranking": {
+        "ok": "ranking:1"
+      },
+      "choose-prior": {
+        "ok": null
+      },
+      "add": {
+        "ok": null
+      }
+    }
+  },
+  "steps": [
+    {
+      "call": "api.open-board",
+      "args": {
+        "space": "s",
+        "source": "plan.md",
+        "markdown": "# Alpha\nbody",
+        "rater-profile": null,
+        "comparer-profile": null
+      },
+      "returns": {
+        "ok": "board:7785a7ea461677a6"
+      }
+    }
+  ]
+}

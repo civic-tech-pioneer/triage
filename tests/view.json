@@ -75,6 +75,9 @@
             "priority": 700
           }
         ]
+      },
+      "scales": {
+        "ok": []
       }
     },
     "mods:ranking/api": {

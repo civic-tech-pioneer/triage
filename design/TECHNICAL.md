@@ -113,7 +113,8 @@ deliberation, the merged worklist order.
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own
   `api.rate`, since it receives no event for a rating made on rating's own page.
-  Decided in S275 and recorded in S285 (`LOG.md`); the person can still switch the lens.
+  Chosen by the S275 build team (r2), merged with S275, recorded in S285 (`LOG.md`);
+  the person can still switch the lens.
 - **R3.1 (fixed in S285).** A first open that ranking accepted and rating refused
   left a subject in ranking only, and its removal from the file skipped it. Removal
   now goes subject by subject to both providers, and `entry_missing` counts as

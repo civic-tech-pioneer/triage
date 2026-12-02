@@ -10,7 +10,7 @@ const board: Board = {
     { subject: 'item:2', title: 'Beta', body: '', link: 'plan.md#L2', gone: false },
   ],
   dimensions: [], ratings: [], order: [], work: [],
-  'rater-profile': null, 'comparer-profile': 'comparer', population: 'both', 'import-pending': 0,
+  'rater-profile': null, 'comparer-profile': 'comparer', population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });

@@ -6,7 +6,7 @@ import App, { type Board } from './App';
 const board: Board = {
   id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'ranking:1',
   items: [], dimensions: [], ratings: [], order: [], work: [],
-  'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0,
+  'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });

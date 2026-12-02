@@ -10,7 +10,7 @@ const sample: Board = {
   ratings: [{ subject: 'item:1', score: 7.5, quadrant: 'do' }],
   order: [{ subject: 'item:1', title: 'Repair lights', 'score-milli': 833, certainty: 'likely', comparisons: 2 }],
   work: [{ subject: 'item:1', other: null, need: 'split', reason: 'Different ratings', priority: 900, source: 'rating' }],
-  'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0,
+  'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
@@ -199,6 +199,65 @@ describe('triage page', () => {
     expect(links[0].target).toBe('_blank');
     expect(links[0].rel).toBe('noopener noreferrer');
     expect(host.querySelector('.link-back')).toBeNull();
+    dispose();
+  });
+  it('ac1_open_board_sends_the_checked_deliberation_roles', async () => {
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.open-board' ? 'board:1' : name === 'api.continue-import' ? true : sample }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('section[aria-label="Source"] input[type="checkbox"]')];
+    expect(boxes().map(box => box.checked)).toEqual([true, true]);
+    expect(host.textContent).toContain('Proposer explores');
+    expect(host.textContent).toContain('Judge (Jev) weighs');
+    boxes()[1].click();
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = new File(['# x'], 'plan.md'); Object.defineProperty(picked, 'text', { value: async () => '# x' });
+    Object.defineProperty(file, 'files', { value: [picked] });
+    file.dispatchEvent(new Event('change', { bubbles: true }));
+    const create = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+    create.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-board', expect.objectContaining({ 'deliberation-roles': ['proposer'] })));
+    dispose();
+  });
+  it('ac2_ac5_lists_the_tested_top_and_tests_again', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const tested = { ...sample, tested: [{ subject: 'item:1', question: 'q:9', answer: 400, 'holds-up': 4200 }, { subject: 'item:2', question: 'q:10', answer: null, 'holds-up': null }], 'test-issue': 'not_granted' };
+    const call = vi.fn(async () => ({ ok: tested }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const panel = () => host.querySelector('section[aria-label="Top, tested"]')!;
+    await vi.waitFor(() => expect(panel()).not.toBeNull());
+    expect(panel().textContent).toContain('answer 0.40');
+    expect(panel().textContent).toContain('holds up draft 4.2');
+    expect(panel().textContent).toContain('q:9');
+    expect(panel().textContent).toContain('no answer yet');
+    expect(panel().textContent).toContain("Approve deliberation's access to triage items in Attitudes");
+    expect(panel().textContent).toContain('counts once confirmed in Attitudes');
+    expect(panel().querySelector<HTMLAnchorElement>('li a')?.href).toMatch(/^http:\/\/deliberation\b.*\/$/);
+    [...panel().querySelectorAll('button')].find(button => button.textContent === 'Test the top again')!.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: sample.id }));
+    dispose();
+  });
+  it('ac3_ac4_crux_rows_lead_to_deliberation_and_holds_up_is_not_rated_by_hand', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const crux = { ...sample, dimensions: [...sample.dimensions, { id: 'dim:2', name: 'holds up' }], 'rater-profile': 'rater', work: [{ subject: 'item:1', other: 'item:2', need: 'crux', reason: 'Judges disagree', priority: 900, source: 'deliberation' }] };
+    const call = vi.fn(async () => ({ ok: crux }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const work = () => host.querySelector('section[aria-label="Worklist"]')!;
+    await vi.waitFor(() => expect(work().textContent).toContain('crux'));
+    expect(work().textContent).toContain('Judges disagree');
+    expect(work().querySelector<HTMLAnchorElement>('a')?.href).toMatch(/^http:\/\/deliberation\b/);
+    expect(work().textContent).not.toContain('Prefer');
+    expect(host.querySelector('select[aria-label="Repair lights: holds up"]')).toBeNull();
+    expect(host.querySelector('select[aria-label="Repair lights: importance"]')).not.toBeNull();
+    [...host.querySelectorAll('button')].find(button => button.textContent === 'Run raters for all items')!.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.run-rater', { board: sample.id, subject: 'item:1', dimension: 'dim:1' }));
+    expect(call).not.toHaveBeenCalledWith('api.run-rater', expect.objectContaining({ dimension: 'dim:2' }));
     dispose();
   });
 });

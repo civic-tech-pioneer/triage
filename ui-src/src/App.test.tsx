@@ -24,7 +24,8 @@ describe('triage page', () => {
     expect(host.textContent).toContain('Score 7.50');
     expect(host.textContent).toContain('likely');
     expect(host.textContent).toContain('Different ratings');
-    expect(host.querySelector('a[href="plan.md#L2"]')).not.toBeNull();
+    expect(host.querySelector('a[href="plan.md#L2"]')).toBeNull();
+    expect(host.querySelector('.link-back')?.textContent).toContain('plan.md#L2');
     dispose();
   });
   it('ac2_refreshes_after_a_composed_board_event', async () => {
@@ -34,9 +35,11 @@ describe('triage page', () => {
     window.watane = { call, on: next => { handler = next; } };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
-    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
+    const before = call.mock.calls.length;
     handler?.({ type: 'event', function: 'board-changed' });
-    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(before + 1));
+    expect(call.mock.calls.at(-1)?.[0]).toBe('api.get');
     dispose();
   });
   it('ac3_switches_lens_and_reloads_board', async () => {
@@ -86,6 +89,8 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(call.mock.calls.filter(c => c[0] === 'api.continue-import')).toHaveLength(2));
     await vi.waitFor(() => expect(call.mock.calls.at(-1)?.[0]).toBe('api.get'));
     expect(host.textContent).toContain('Repair lights');
+    const names = call.mock.calls.map(c => c[0]);
+    expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));
     dispose();
   });
   it('import_ignores_board_events_until_continue_import_finishes', async () => {
@@ -112,5 +117,88 @@ describe('triage page', () => {
     expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));
     dispose();
   });
-
+  it('s285_batch_completes_pending_and_each_claimed_pair_before_the_next', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const comparing = { ...sample, 'comparer-profile': 'comparer' };
+    let claimed: string | null = null; let next = 1;
+    const call = vi.fn(async (name: string, args: { pair?: string }) => {
+      if (name === 'api.run-comparer') { if (claimed) return { err: 'already_claimed' }; if (next > 3) return { err: 'no_pair' }; claimed = `pair:${next++}`; return { ok: claimed }; }
+      if (name === 'api.complete-comparer') { if (args.pair === claimed) claimed = null; return { ok: 'a:1' }; }
+      return { ok: comparing };
+    });
+    window.watane = { call, on: vi.fn() } as unknown as typeof window.watane;
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const button = (text: string) => [...host.querySelectorAll('button')].find(row => row.textContent === text)!;
+    await vi.waitFor(() => expect(button('Run comparer')).toBeDefined());
+    button('Run comparer').click();
+    await vi.waitFor(() => expect(host.textContent).toContain('Complete comparer: pair:1'));
+    button('Run up to 20 pairs').click();
+    await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer')).toHaveLength(4));
+    await vi.waitFor(() => expect(button('Run up to 20 pairs').disabled).toBe(false));
+    const pairs = call.mock.calls.filter(([name]) => name.endsWith('-comparer')).map(([name, args]) => `${name}:${args.pair ?? ''}`);
+    expect(pairs).toEqual(['api.run-comparer:', 'api.complete-comparer:pair:1', 'api.run-comparer:', 'api.complete-comparer:pair:2', 'api.run-comparer:', 'api.complete-comparer:pair:3', 'api.run-comparer:']);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).not.toContain('Complete comparer:');
+    dispose();
+  });
+  it('s285_import_shows_progress_and_disables_create_board', async () => {
+    let release: () => void = () => {};
+    let calls = 0;
+    const call = vi.fn(async (name: string) => {
+      if (name === 'api.open-board') return { ok: 'board:1' };
+      if (name === 'api.continue-import') { calls += 1; if (calls === 3) await new Promise<void>(resolve => { release = resolve; }); return { ok: calls >= 3 }; }
+      return { ok: sample };
+    });
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picked = new File(['- Alpha'], 'plan.md');
+    Object.defineProperty(picked, 'text', { value: async () => '- Alpha' });
+    Object.defineProperty(file, 'files', { value: [picked] });
+    file.dispatchEvent(new Event('change', { bubbles: true }));
+    const open = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
+    await vi.waitFor(() => expect(open.disabled).toBe(false));
+    open.click();
+    await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Importing… 2 items registered'));
+    expect(open.disabled).toBe(true);
+    release();
+    await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    dispose();
+  });
+  it('s285_not_granted_reads_as_what_to_do_with_the_attitudes_path', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    window.watane = { call: vi.fn(async () => ({ err: 'not_granted' })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+    const alert = host.querySelector('[role="alert"]')!;
+    expect(alert.textContent).toBe('Access not granted yet. Approve triage, rating and ranking in Attitudes, then try again.');
+    expect(alert.querySelector('a')?.getAttribute('href')).toMatch(/^http:\/\/attitudes\b.*\/$/);
+    dispose();
+  });
+  it('s285_other_errors_show_as_before', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    window.watane = { call: vi.fn(async () => ({ err: 'board_missing' })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Error: board_missing'));
+    dispose();
+  });
+  it('s285_absolute_links_back_open_in_a_new_tab', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const linked = { ...sample, items: [{ ...sample.items[0], link: 'https://example.org/plan.md#L2' }] };
+    window.watane = { call: vi.fn(async () => ({ ok: linked })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
+    const links = host.querySelectorAll<HTMLAnchorElement>('a[href="https://example.org/plan.md#L2"]');
+    expect(links.length).toBe(2);
+    expect(links[0].target).toBe('_blank');
+    expect(links[0].rel).toBe('noopener noreferrer');
+    expect(host.querySelector('.link-back')).toBeNull();
+    dispose();
+  });
 });

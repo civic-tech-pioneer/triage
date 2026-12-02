@@ -96,7 +96,14 @@ a failed grant resumes the same item on retry.
   and emits `board-changed` for its page after recomputing the bridge.
   Ranking holds one comparer claim per role until it is completed, so the
   page's batch run completes each pair it claims before it claims the next,
-  and stops on `no_pair` or `already_claimed`.
+  and stops on `no_pair` or `already_claimed`. An agent answers seconds after
+  its run, and attitudes refuses a completion with `session_incomplete` until
+  then, so the page retries each completion with a growing pause (up to ten
+  minutes) instead of failing. Rater and comparer claims outlive the page
+  (rating keeps a rater's an hour), so the page keeps its pending raters and
+  pairs per board in the browser's storage, and a rater run refused with
+  `already_claimed` counts as pending: after a reload both can still be
+  completed.
 
 ## 6. Tests
 

@@ -191,7 +191,7 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
             subject: pair.a,
             need: pair.need,
             reason: pair.reason,
-            priority: pair.priority,
+            priority: normalize_ranking_priority(pair.priority),
             source: "ranking".into(),
         });
     }
@@ -213,6 +213,9 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
             .then(a.subject.cmp(&b.subject))
     });
     Ok(work)
+}
+fn normalize_ranking_priority(priority: u32) -> u32 {
+    (priority.saturating_add(5) / 10).min(1000)
 }
 fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     match override_value {
@@ -528,6 +531,12 @@ mod bridge_tests {
         assert_eq!(result.items[0].subject, initial[0].subject);
         assert_eq!(result.items[0].body, "new");
         assert!(result.items[2].gone);
+    }
+    #[test]
+    fn ac4_ranking_work_priority_is_normalized_to_per_mille() {
+        assert_eq!(normalize_ranking_priority(10_000), 1000);
+        assert_eq!(normalize_ranking_priority(1000), 100);
+        assert_eq!(normalize_ranking_priority(500), 50);
     }
     #[test]
     fn ac3_rating_score_and_override_map_to_prior_per_mille() {

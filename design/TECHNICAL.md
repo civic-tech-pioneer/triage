@@ -56,8 +56,10 @@ items only grows, so the top settles after at most one pass per item.
 ## 3. Its aggregate
 
 `triage.worklist` v1: the union of the three capabilities' worklists for
-the board, each item's priority normalized to [0, 1] by its own capability,
-ordered by priority, with ties broken by item position in the order.
+the board, each item's priority normalized to [0, 1] by its own capability
+(rating's per-mille priority is divided by 1000; ranking's maximum 10000
+is divided by 10000), emitted as per-mille, ordered by priority, with
+ties broken by item position in the order.
 Claims (`F-WRK-3`) are the foundation's.
 
 ## 4. Sources

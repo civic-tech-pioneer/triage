@@ -270,7 +270,9 @@ impl api::Guest for Mod {
         {
             return Err("invalid_source".into());
         }
-        let _ = source::parse(&source, &markdown)?;
+        if source::parse(&source, &markdown)?.is_empty() {
+            return Err("no_items".into());
+        }
         let id = format!("board:{}", source::hash(&format!("{space}:{source}")));
         if let Ok(mut existing) = board(&id) {
             import_entries(&mut existing, &markdown)?;

@@ -59,8 +59,8 @@ items only grows, so the top settles after at most one pass per item.
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
 is divided by 10000), emitted as per-mille, ordered by priority, with
-ties broken by item position in the order. A rating made on rating's own page
-currently does not change triage's initial lens; only `triage.api.rate` does.
+ties broken by item position in the order. A rating row's reason starts with
+its dimension's name (`importance: …`), so one item's rows per dimension differ.
 Claims (`F-WRK-3`) are the foundation's.
 
 ## 4. Sources
@@ -71,7 +71,13 @@ Claims (`F-WRK-3`) are the foundation's.
 | GitHub issues (stage 4) | one item per open issue | network: `api.github.com` |
 
 Triage hashes the source and entry's stable id (heading text or issue
-number) into a private key-to-subject map. C1 allocates the subject id; a
+number) into a private key-to-subject map. An item's title is that text as a
+person reads it: link and image text kept, their targets, emphasis, code marks
+and a heading's closing hashes dropped; an entry with no such text is not an
+item. The key stays on the raw text, so a reload keeps boards made before.
+An item links back to its line (`<source>#L<n>`): with a web address as the
+source label the page opens it in a new tab; a file on the device shows the
+place as text, since the page cannot open it. C1 allocates the subject id; a
 reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
@@ -88,6 +94,9 @@ a failed grant resumes the same item on retry.
   events; private storage; later the network grant above. For steps 1 and 2,
   triage subscribes to rating's `scores-changed` and ranking's `order-changed`
   and emits `board-changed` for its page after recomputing the bridge.
+  Ranking holds one comparer claim per role until it is completed, so the
+  page's batch run completes each pair it claims before it claims the next,
+  and stops on `no_pair` or `already_claimed`.
 
 ## 6. Tests
 
@@ -101,6 +110,14 @@ deliberation, the merged worklist order.
 - A board's get can exhaust fuel once the home holds many attitudes, until attitudes#35.
   The current provider reads load the whole attitudes store; a sharded store belongs
   to that later slice.
+- **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
+  "both" until the person has rated; triage switches to "people" only on its own
+  `api.rate`, since it receives no event for a rating made on rating's own page.
+  Decided in S275 and recorded in S285 (`LOG.md`); the person can still switch the lens.
+- **R3.1 (fixed in S285).** A first open that ranking accepted and rating refused
+  left a subject in ranking only, and its removal from the file skipped it. Removal
+  now goes subject by subject to both providers, and `entry_missing` counts as
+  already absent.
 
 ## 8. Open questions
 

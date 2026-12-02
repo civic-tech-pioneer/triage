@@ -42,7 +42,11 @@ def main():
         (tmp / 'attitudes/.watane-dev.json').write_text(json.dumps({'local_providers': {'agent': str(mock)}}))
         for name in ['rating', 'ranking']:
             (tmp / name / '.watane-dev.json').write_text(json.dumps({'local_providers': {'attitudes': str(tmp / 'attitudes')}}))
-        (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {name: str(tmp / name) for name in ['attitudes', 'rating', 'ranking']}}))
+        # Triage imports deliberation since S289; deliberation imports system-one and the agent.
+        for name in ['deliberation', 'system-one']:
+            copy_mod(Path(os.environ.get(name.upper().replace('-', '_') + '_MOD_DIR', ROOT.parent / name)), tmp / name)
+        (tmp / 'deliberation/.watane-dev.json').write_text(json.dumps({'local_providers': {'attitudes': str(tmp / 'attitudes'), 'agent': str(mock), 'system-one': str(tmp / 'system-one')}}))
+        (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {name: str(tmp / name) for name in ['attitudes', 'rating', 'ranking', 'deliberation']}}))
         out = command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env)
         preview = json.loads(out.splitlines()[-1])['result']
         failures = []

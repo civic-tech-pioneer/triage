@@ -7,7 +7,7 @@ read at least 3 s after the session started. It drives the built page in Chromiu
 - F3: a rater run before a page reload can still be completed after it.
 
 Needs AGENT_MOCK_DIR (the mock mod of agentic-harness), the siblings beside this checkout (or
-ATTITUDES_MOD_DIR, RATING_MOD_DIR, RANKING_MOD_DIR), watane-dev and Node's playwright.
+ATTITUDES_MOD_DIR, RATING_MOD_DIR, RANKING_MOD_DIR, DELIBERATION_MOD_DIR, SYSTEM_ONE_MOD_DIR), watane-dev and Node's playwright.
 """
 import json, os, shutil, subprocess, tempfile, urllib.error, urllib.request
 from pathlib import Path
@@ -69,7 +69,8 @@ const [url, board] = JSON.parse(process.argv[1]);
     const page = await browser.newPage();
     await page.addInitScript(id => localStorage.setItem('triage-board', id), board);
     await page.goto(url);
-    const alert = async () => (await page.locator('[role="alert"]').count()) ? await page.locator('[role="alert"]').textContent() : null;
+    // The page's error alert; the "Top, tested" panel's own notice (S289) is the board's test-issue, not a failure here.
+    const alert = async () => (await page.locator('main > [role="alert"]').count()) ? await page.locator('main > [role="alert"]').textContent() : null;
     const settled = async () => { await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).every(b => !b.disabled || b.textContent === 'Add'), null, { timeout: 300000 }); };
     await page.getByRole('button', { name: 'Run up to 20 pairs' }).waitFor({ timeout: 120000 });
     await settled();
@@ -118,7 +119,11 @@ def main():
         (tmp / 'attitudes/.watane-dev.json').write_text(json.dumps({'local_providers': {'agent': str(mock)}}))
         for name in ['rating', 'ranking']:
             (tmp / name / '.watane-dev.json').write_text(json.dumps({'local_providers': {'attitudes': str(tmp / 'attitudes')}}))
-        (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {name: str(tmp / name) for name in ['attitudes', 'rating', 'ranking']}}))
+        # Triage imports deliberation since S289; deliberation imports system-one and the agent.
+        for name in ['deliberation', 'system-one']:
+            copy_mod(Path(os.environ.get(name.upper().replace('-', '_') + '_MOD_DIR', ROOT.parent / name)), tmp / name)
+        (tmp / 'deliberation/.watane-dev.json').write_text(json.dumps({'local_providers': {'attitudes': str(tmp / 'attitudes'), 'agent': str(mock), 'system-one': str(tmp / 'system-one')}}))
+        (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {name: str(tmp / name) for name in ['attitudes', 'rating', 'ranking', 'deliberation']}}))
         out = command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env)
         preview = json.loads(out.splitlines()[-1])['result']
         try:

@@ -62,6 +62,16 @@
               "direction": "value",
               "weight": 1000,
               "dropped": false
+            },
+            {
+              "id": "dim:2",
+              "name": "urgency",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
             }
           ],
           "entries": [],

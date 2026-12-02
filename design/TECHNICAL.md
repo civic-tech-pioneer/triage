@@ -76,9 +76,7 @@ reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
 board. Each allocated key and subject is saved before provider registration so
-a failed grant resumes the same item on retry. A board's `get` can exhaust fuel once
-the home holds many attitudes, until attitudes#35. The current provider reads load
-the whole attitudes store; a sharded store belongs to that later slice.
+a failed grant resumes the same item on retry.
 
 ## 5. Parts
 
@@ -98,7 +96,13 @@ change opens exactly the new deliberations, a score change restates the
 priors, a low answer drops an item out of the top and its successor gets a
 deliberation, the merged worklist order.
 
-## 7. Open questions
+## 7. Known limits
+
+- A board's get can exhaust fuel once the home holds many attitudes, until attitudes#35.
+  The current provider reads load the whole attitudes store; a sharded store belongs
+  to that later slice.
+
+## 8. Open questions
 
 - **Q1 Bridge voice under a lens (settled for the interim by D-SBR).**
   Draft the score-to-prior bridge through ranking for confirmation into

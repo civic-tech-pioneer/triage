@@ -417,32 +417,39 @@ impl api::Guest for Mod {
             archived: false,
             muted: vec![],
         };
-        let scale = rating::scales(&space, false)
-            .ok()
-            .and_then(|scales| {
-                scales
-                    .into_iter()
-                    .find(|row| row.frame.title == frame.title)
-            })
-            .map_or_else(|| rating::open_scale(&space, &frame, &[]), |row| Ok(row.id))?;
-        // A retry can reuse a scale whose preset write stopped at a grant.
-        if rating::get(&scale)?.dimensions.is_empty() {
+        let existing_scale = rating::scales(&space, false).ok().and_then(|scales| {
+            scales
+                .into_iter()
+                .find(|row| row.frame.title == frame.title)
+        });
+        let scale = if let Some(row) = existing_scale {
+            let scale = row.id;
+            // A retry can reuse a scale whose preset write stopped at a grant.
+            let dimensions = rating::get(&scale)?.dimensions;
             for name in ["importance", "urgency"] {
-                rating::set_dim(
-                    &scale,
-                    &rating::Dimension {
-                        id: String::new(),
-                        name: name.into(),
-                        description: String::new(),
-                        low: "low".into(),
-                        high: "high".into(),
-                        direction: rating::Direction::Value,
-                        weight: 1000,
-                        dropped: false,
-                    },
-                )?;
+                if !dimensions
+                    .iter()
+                    .any(|dim| dim.name == name && !dim.dropped)
+                {
+                    rating::set_dim(
+                        &scale,
+                        &rating::Dimension {
+                            id: String::new(),
+                            name: name.into(),
+                            description: String::new(),
+                            low: "low".into(),
+                            high: "high".into(),
+                            direction: rating::Direction::Value,
+                            weight: 1000,
+                            dropped: false,
+                        },
+                    )?;
+                }
             }
-        }
+            scale
+        } else {
+            rating::open_scale(&space, &frame, &[])?
+        };
         rating::allow_kind(&scale, ITEM_KIND)?;
         if let Some(profile) = &rater_profile {
             for dimension in rating::get(&scale)?.dimensions {

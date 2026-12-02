@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "call": "api.open-board",
+      "args": {
+        "space": "s",
+        "source": "plan.md",
+        "markdown": "just prose",
+        "rater-profile": null,
+        "comparer-profile": null
+      },
+      "returns": {
+        "err": "no_items"
+      }
+    }
+  ]
+}

@@ -26,6 +26,7 @@ export default function App() {
   const [boardId, setBoardId] = createSignal(localStorage.getItem('triage-board') ?? '');
   const [space, setSpace] = createSignal('default');
   const [file, setFile] = createSignal<File | null>(null);
+  const [sourceLabel, setSourceLabel] = createSignal('');
   const [population, setPopulation] = createSignal<Population>('both');
   const [rater, setRater] = createSignal('');
   const [comparer, setComparer] = createSignal('');
@@ -41,10 +42,10 @@ export default function App() {
   const importFile = () => run(async () => {
     const picked = file(); if (!picked) throw new Error('Choose a markdown file');
     const markdown = await readMarkdown(picked);
-    if (board()?.source === picked.name) {
+    if (board()?.source === (sourceLabel() || picked.name)) {
       await call<null>('reload', { board: boardId(), markdown });
     } else {
-      const id = await call<string>('open-board', { space: space(), source: picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null });
+      const id = await call<string>('open-board', { space: space(), source: sourceLabel() || picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null });
       setBoardId(id); localStorage.setItem('triage-board', id);
     }
     await refresh();
@@ -64,7 +65,7 @@ export default function App() {
   const rating = (subject: string) => board()?.ratings.find(entry => entry.subject === subject);
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
-    <section class="panel" aria-label="Source"><h2>Source</h2><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input type="file" accept=".md,text/markdown,text/plain" onChange={event => setFile(event.currentTarget.files?.[0] ?? null)} /></label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
+    <section class="panel" aria-label="Source"><h2>Source</h2><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input type="file" accept=".md,text/markdown,text/plain" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
     <Show when={error()}><p role="alert" class="error">{error()}</p></Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); void run(async () => { await call<null>('set-lens', { board: boardId(), lens: lens() }); await refresh(); }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>

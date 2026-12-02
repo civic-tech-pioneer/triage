@@ -2,9 +2,11 @@
 #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
 wit_bindgen::generate!({ path: "../wit", world: "triage", generate_all });
 
+mod deliberation_adapter;
 mod ranking_adapter;
 mod source;
 
+use exports::mods::deliberation::changes as deliberation_changes;
 use exports::mods::ranking::changes as ranking_changes;
 use exports::mods::rating::changes;
 use exports::mods::triage::api;
@@ -47,6 +49,20 @@ struct Board {
     pending: Vec<source::Entry>,
     #[serde(default)]
     active_keys: Vec<String>,
+    #[serde(default)]
+    deliberation_roles: Vec<String>,
+    /// Each tested item's deliberation question; an entry is never removed (F-TOP-3).
+    #[serde(default)]
+    questions: BTreeMap<String, String>,
+    #[serde(default)]
+    answers: BTreeMap<String, u16>,
+    /// The "holds up" milli last drafted per item (TECHNICAL 2).
+    #[serde(default)]
+    held: BTreeMap<String, u32>,
+    #[serde(default)]
+    holds_up: Option<String>,
+    #[serde(default)]
+    test_issue: Option<String>,
 }
 fn default_population() -> String {
     "both".into()
@@ -191,12 +207,7 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
             .map(|item| item.key.clone())
             .collect();
         update(board.clone())?;
-        return <Mod as api::Guest>::bridge(
-            board.id.clone(),
-            api::Lens {
-                population: population(&board.population),
-            },
-        );
+        return after_import(&board.id);
     }
     board.active_keys = entries.iter().map(|entry| entry.key.clone()).collect();
     board.pending = entries;
@@ -293,12 +304,140 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
     if !complete {
         return Ok(());
     }
+    after_import(&board.id)
+}
+/// Bridges the scores, then tests the top. A refused deliberation never fails the import: it is
+/// kept as the board's `test-issue`, and `test-top` retries it.
+fn after_import(id: &str) -> Result<(), String> {
+    let board = board(id)?;
     <Mod as api::Guest>::bridge(
         board.id.clone(),
         api::Lens {
             population: population(&board.population),
         },
-    )
+    )?;
+    let _ = test_top(id);
+    Ok(())
+}
+/// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
+/// top keeps its question, so on re-entry it is not opened again (F-TOP-3).
+fn entering_top(order: &[String], questions: &BTreeMap<String, String>) -> Vec<String> {
+    order
+        .iter()
+        .take(TOP)
+        .filter(|subject| !questions.contains_key(*subject))
+        .cloned()
+        .collect()
+}
+/// The answer-to-rating bridge: an answer of `p` per mille rates "holds up" `1000 + 8 · p` milli.
+fn holds_up_milli(per_mille: u16) -> u32 {
+    1000 + 8 * u32::from(per_mille.min(1000))
+}
+/// A crux's priority in per-mille: C4's value of information is at most 2 per root (TECHNICAL 3).
+fn crux_priority(voi: f64) -> u32 {
+    if voi.is_finite() {
+        (voi * 500.0).round().clamp(0.0, 1000.0) as u32
+    } else {
+        0
+    }
+}
+/// The board's order under its own lens: the subjects with a fused score, first to last.
+fn board_order(board: &Board) -> Result<Vec<String>, String> {
+    let lens = api::Lens {
+        population: population(&board.population),
+    };
+    Ok(ranking::standings(&board.ranking, &ranking_lens(&lens), 0)?
+        .into_iter()
+        .filter(|row| row.fused_milli.is_some())
+        .filter(|row| {
+            board
+                .items
+                .iter()
+                .any(|item| item.subject == row.subject && !item.gone)
+        })
+        .map(|row| row.subject)
+        .collect())
+}
+/// Opens a deliberation for each item entering the top, then carries every tested item's answer
+/// into "holds up". A refusal is kept as the board's `test-issue` and returned.
+fn test_top(id: &str) -> Result<(), String> {
+    let mut board = board(id)?;
+    let result = open_and_bridge(&mut board);
+    let mut saved = self::board(id)?;
+    saved.test_issue = result.as_ref().err().cloned();
+    update(saved)?;
+    result
+}
+fn open_and_bridge(board: &mut Board) -> Result<(), String> {
+    let order = board_order(board)?;
+    for subject in entering_top(&order, &board.questions) {
+        let question = deliberation_adapter::open(&board.space, &subject)?;
+        board.questions.insert(subject, question.clone());
+        update(board.clone())?;
+        deliberation_adapter::govern(&board.space, &question, &board.deliberation_roles)?;
+    }
+    let tested: Vec<_> = board.questions.keys().cloned().collect();
+    for subject in tested {
+        bridge_answer(board, &subject)?;
+    }
+    Ok(())
+}
+/// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
+/// 2, interim: a draft the person confirms on Attitudes, its source naming the question).
+fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
+    let Some(question) = board.questions.get(subject).cloned() else {
+        return Ok(());
+    };
+    let Some(per_mille) = deliberation_adapter::answer(&board.space, &question)? else {
+        return Ok(());
+    };
+    board.answers.insert(subject.to_string(), per_mille);
+    let milli = holds_up_milli(per_mille);
+    if board.held.get(subject) != Some(&milli) {
+        let dimension = holds_up_dimension(board)?;
+        rating::rate(
+            &board.scale,
+            subject,
+            &dimension,
+            rating::RatingValue::Milli(milli),
+            "assessment",
+            true,
+            Some(&format!("deliberation answer@1 {question}")),
+        )?;
+        board.held.insert(subject.to_string(), milli);
+    }
+    update(board.clone())
+}
+/// The scale's "holds up" dimension, made the first time a deliberation answers.
+fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
+    if let Some(id) = &board.holds_up {
+        return Ok(id.clone());
+    }
+    let existing = rating::get(&board.scale)?
+        .dimensions
+        .into_iter()
+        .find(|dim| dim.name == HOLDS_UP && !dim.dropped);
+    let id = match existing {
+        Some(dim) => dim.id,
+        None => rating::set_dim(
+            &board.scale,
+            &rating::Dimension {
+                id: String::new(),
+                name: HOLDS_UP.into(),
+                description:
+                    "The item's deliberation answer: is this among the most important work now?"
+                        .into(),
+                low: "doubted".into(),
+                high: "holds up".into(),
+                direction: rating::Direction::Value,
+                weight: 1000,
+                dropped: false,
+            },
+        )?,
+    };
+    board.holds_up = Some(id.clone());
+    update(board.clone())?;
+    Ok(id)
 }
 /// Names the dimension in a rating work reason, so one item's rows per dimension differ.
 fn rating_reason(names: &BTreeMap<String, String>, dimension: &str, reason: String) -> String {
@@ -314,6 +453,12 @@ fn merged_work(
 ) -> Result<Vec<api::Work>, String> {
     let mut work = Vec::new();
     for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
+        if names
+            .get(&item.dimension)
+            .is_some_and(|name| name == HOLDS_UP)
+        {
+            continue;
+        }
         work.push(api::Work {
             subject: item.subject,
             other: None,
@@ -332,6 +477,18 @@ fn merged_work(
             priority: normalize_ranking_priority(pair.priority),
             source: "ranking".into(),
         });
+    }
+    for (subject, question) in &board.questions {
+        for crux in deliberation_adapter::cruxes(&board.space, question)? {
+            work.push(api::Work {
+                subject: subject.clone(),
+                other: None,
+                need: "crux".into(),
+                reason: crux.text,
+                priority: crux_priority(crux.voi),
+                source: "deliberation".into(),
+            });
+        }
     }
     work.sort_by(|a, b| {
         b.priority
@@ -376,6 +533,8 @@ fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
 }
 
 const ITEM_KIND: &str = "local/triage#triage.item";
+const HOLDS_UP: &str = "holds up";
+const TOP: usize = 3;
 
 struct Mod;
 impl changes::Guest for Mod {
@@ -397,6 +556,35 @@ impl ranking_changes::Guest for Mod {
     fn order_changed(ranking: String) {
         if let Ok(boards) = boards() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
+                let _ = test_top(&board.id);
+                triage_changes::board_changed(&board.id);
+            }
+        }
+    }
+}
+impl deliberation_changes::Guest for Mod {
+    fn changed(space: String, question: String) {
+        if let Ok(boards) = boards() {
+            for mut board in boards.into_iter().filter(|board| board.space == space) {
+                let tested: Vec<_> = board
+                    .questions
+                    .iter()
+                    .filter(|(_, asked)| **asked == question)
+                    .map(|(subject, _)| subject.clone())
+                    .collect();
+                if tested.is_empty() {
+                    continue;
+                }
+                let mut issue = None;
+                for subject in tested {
+                    if let Err(error) = bridge_answer(&mut board, &subject) {
+                        issue = Some(error);
+                    }
+                }
+                if let Ok(mut saved) = self::board(&board.id) {
+                    saved.test_issue = issue;
+                    let _ = update(saved);
+                }
                 triage_changes::board_changed(&board.id);
             }
         }
@@ -409,7 +597,14 @@ impl api::Guest for Mod {
         markdown: String,
         rater_profile: Option<String>,
         comparer_profile: Option<String>,
+        deliberation_roles: Vec<String>,
     ) -> Result<String, String> {
+        if deliberation_roles
+            .iter()
+            .any(|role| !deliberation_adapter::ROLES.contains(&role.as_str()))
+        {
+            return Err("invalid_role".into());
+        }
         if source.trim().is_empty() || space.trim().is_empty() {
             return Err("source_required".into());
         }
@@ -497,6 +692,12 @@ impl api::Guest for Mod {
             registered: Vec::new(),
             pending: Vec::new(),
             active_keys: Vec::new(),
+            deliberation_roles,
+            questions: BTreeMap::new(),
+            answers: BTreeMap::new(),
+            held: BTreeMap::new(),
+            holds_up: None,
+            test_issue: None,
         };
         update(board.clone())?;
         import_entries(&mut board, &markdown)?;
@@ -590,6 +791,18 @@ impl api::Guest for Mod {
             comparer_profile: board.comparer_profile,
             population: population(&board.population),
             import_pending: board.pending.len() as u32,
+            tested: board
+                .questions
+                .iter()
+                .map(|(subject, question)| api::Tested {
+                    subject: subject.clone(),
+                    question: question.clone(),
+                    answer: board.answers.get(subject).copied(),
+                    holds_up: board.held.get(subject).copied(),
+                })
+                .collect(),
+            test_issue: board.test_issue,
+            deliberation_roles: board.deliberation_roles,
         })
     }
     fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
@@ -722,6 +935,11 @@ impl api::Guest for Mod {
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         ranking::complete_role(&board.ranking, &format!("comparer-{profile}"), &pair)
     }
+    fn test_top(board: String) -> Result<(), String> {
+        test_top(&board)?;
+        triage_changes::board_changed(&board);
+        Ok(())
+    }
     fn copy_order(board: String, lens: api::Lens) -> Result<String, String> {
         let view = Self::get(board, lens)?;
         let links: BTreeMap<_, _> = view
@@ -850,6 +1068,87 @@ mod bridge_tests {
         assert_eq!(normalize_ranking_priority(10_000), 1000);
         assert_eq!(normalize_ranking_priority(1000), 100);
         assert_eq!(normalize_ranking_priority(500), 50);
+    }
+    fn subjects(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+    #[test]
+    fn s289_ac1_only_items_entering_the_top_are_opened() {
+        let order = subjects(&["a", "b", "c", "d"]);
+        let mut questions = BTreeMap::new();
+        assert_eq!(entering_top(&order, &questions), subjects(&["a", "b", "c"]));
+        for subject in ["a", "b", "c"] {
+            questions.insert(subject.to_string(), format!("q-{subject}"));
+        }
+        assert!(entering_top(&order, &questions).is_empty());
+        let changed = subjects(&["b", "d", "a", "c"]);
+        assert_eq!(entering_top(&changed, &questions), subjects(&["d"]));
+        let back = subjects(&["c", "a", "b", "d"]);
+        questions.insert("d".into(), "q-d".into());
+        assert!(entering_top(&back, &questions).is_empty());
+    }
+    #[test]
+    fn s289_ac3_answer_maps_to_holds_up_milli() {
+        assert_eq!(holds_up_milli(0), 1000);
+        assert_eq!(holds_up_milli(400), 4200);
+        assert_eq!(holds_up_milli(1000), 9000);
+        assert_eq!(holds_up_milli(u16::MAX), 9000);
+    }
+    #[test]
+    fn s289_ac5_crux_priority_is_half_the_voi_in_per_mille() {
+        assert_eq!(crux_priority(2.0), 1000);
+        assert_eq!(crux_priority(0.5), 250);
+        assert_eq!(crux_priority(3.0), 1000);
+        assert_eq!(crux_priority(f64::NAN), 0);
+    }
+    /// A 6-item board: the score is the mean of the item's base and, once tested, its "holds up"
+    /// (rating leaves an unrated dimension out); the order is by score.
+    #[test]
+    fn s289_ac4_a_doubted_item_leaves_the_top_and_the_top_settles() {
+        let base = [
+            ("a", 8.0),
+            ("b", 7.6),
+            ("c", 7.2),
+            ("d", 7.0),
+            ("e", 4.0),
+            ("f", 3.0),
+        ];
+        let answer = |subject: &str| if subject == "b" { 400_u16 } else { 700 };
+        let mut questions: BTreeMap<String, String> = BTreeMap::new();
+        let mut held: BTreeMap<String, u32> = BTreeMap::new();
+        let mut opened = Vec::new();
+        let order = |held: &BTreeMap<String, u32>| {
+            let mut rows: Vec<_> = base
+                .iter()
+                .map(|(subject, score)| {
+                    let score = held
+                        .get(*subject)
+                        .map_or(*score, |milli| (score + f64::from(*milli) / 1000.0) / 2.0);
+                    (subject.to_string(), score)
+                })
+                .collect();
+            rows.sort_by(|x, y| y.1.total_cmp(&x.1));
+            rows.into_iter().map(|row| row.0).collect::<Vec<_>>()
+        };
+        for _ in 0..6 {
+            for subject in entering_top(&order(&held), &questions) {
+                opened.push(subject.clone());
+                questions.insert(subject.clone(), format!("q-{subject}"));
+            }
+            for subject in questions.keys() {
+                held.insert(subject.clone(), holds_up_milli(answer(subject)));
+            }
+        }
+        let top: Vec<_> = order(&held).into_iter().take(3).collect();
+        assert!(!top.contains(&"b".to_string()), "b is doubted: {top:?}");
+        assert_eq!(questions.get("b").map(String::as_str), Some("q-b"));
+        assert!(opened.contains(&"d".to_string()));
+        let mut unique = opened.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), opened.len(), "one deliberation per item");
+        assert!(!held.contains_key("e") && !held.contains_key("f"));
+        assert!(entering_top(&order(&held), &questions).is_empty());
     }
     #[test]
     fn ac3_rating_score_and_override_map_to_prior_per_mille() {

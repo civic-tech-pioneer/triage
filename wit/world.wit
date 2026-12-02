@@ -1,6 +1,6 @@
 package mods:triage@0.1.0;
 
-/// The board composes rating and ranking without computing their aggregates.
+/// The board composes rating, ranking and deliberation without computing their aggregates.
 interface api {
   enum population { people, agents, both }
   record lens { population: population }
@@ -9,8 +9,9 @@ interface api {
   record rating { subject: string, score: option<f64>, quadrant: option<string> }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32 }
-  open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>) -> result<string, string>;
+  record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32> }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
+  open-board: func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>, deliberation-roles: list<string>) -> result<string, string>;
   reload: func(board: string, markdown: string) -> result<_, string>;
   continue-import: func(board: string) -> result<bool, string>;
   get: func(board: string, lens: lens) -> result<board-view, string>;
@@ -23,6 +24,7 @@ interface api {
   complete-rater: func(board: string, subject: string, dimension: string) -> result<string, string>;
   run-comparer: func(board: string, lens: lens) -> result<string, string>;
   complete-comparer: func(board: string, pair: string) -> result<string, string>;
+  test-top: func(board: string) -> result<_, string>;
   copy-order: func(board: string, lens: lens) -> result<string, string>;
 }
 interface changes { board-changed: func(board: string); }
@@ -34,6 +36,8 @@ world triage {
   export mods:rating/changes@0.1.0;
   import mods:ranking/api@0.1.0;
   export mods:ranking/changes@0.1.0;
+  import mods:deliberation/api@0.1.0;
+  export mods:deliberation/changes@0.1.0;
   import changes;
   export api;
 }

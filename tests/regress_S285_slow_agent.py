@@ -126,7 +126,7 @@ def main():
                 installed = page(preview, 'agent', 'script.install', {'profile': profile, 'subject': '"*"',
                     'answer': json.dumps([{'type': 'text', 'text': answer}]), 'failed': False})
                 assert 'ok' in installed, installed
-            args = {'space': SPACE, 'source': 'plan.md', 'markdown': PLAN, 'rater-profile': 'rate-slow', 'comparer-profile': 'compare-slow'}
+            args = {'space': SPACE, 'source': 'plan.md', 'markdown': PLAN, 'rater-profile': 'rate-slow', 'comparer-profile': 'compare-slow', 'deliberation-roles': []}
             opened = {}
             for _ in range(6):
                 opened = page(preview, 'triage', 'api.open-board', args)

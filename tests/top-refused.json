@@ -1,0 +1,324 @@
+{
+  "fakes": {
+    "mods:attitudes/api": {
+      "declare": {
+        "ok": null
+      },
+      "subject": {
+        "ok": "item:1"
+      }
+    },
+    "mods:rating/api": {
+      "open-scale": {
+        "ok": "scale:1"
+      },
+      "add": {
+        "ok": null
+      },
+      "scores": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "score": 6.0,
+            "override-value": null,
+            "place": 1,
+            "value": 6.0,
+            "factor": null,
+            "cost": null,
+            "parts": [],
+            "missing": [],
+            "splits": [],
+            "divergences": [],
+            "quadrant": "do"
+          }
+        ]
+      },
+      "allow-kind": {
+        "ok": null
+      },
+      "get": {
+        "ok": {
+          "id": "scale:1",
+          "space": "s",
+          "creator": "local/triage",
+          "frame": {
+            "title": "Triage: plan.md",
+            "purpose": "",
+            "open-entries": true,
+            "preset": "eisenhower",
+            "archived": false,
+            "muted": []
+          },
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
+            }
+          ],
+          "entries": [],
+          "roles": []
+        }
+      },
+      "worklist": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "dimension": "dim:1",
+            "need": "split",
+            "reason": "disagreement",
+            "priority": 700
+          }
+        ]
+      },
+      "scales": {
+        "ok": []
+      },
+      "set-dim": {
+        "ok": "dim:extra"
+      },
+      "rate": {
+        "ok": "rating:1"
+      }
+    },
+    "mods:ranking/api": {
+      "open-ranking": {
+        "ok": "ranking:1"
+      },
+      "choose-prior": {
+        "ok": null
+      },
+      "add": {
+        "ok": null
+      },
+      "prior": {
+        "ok": "draft:1"
+      },
+      "next-pairs": {
+        "ok": [
+          {
+            "id": "pair:1",
+            "a": "item:1",
+            "b": "item:2",
+            "need": "close pair",
+            "reason": "uncertain",
+            "priority": 900
+          }
+        ]
+      },
+      "standings": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "title": "Alpha",
+            "fused-milli": 667,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 2,
+            "split": false,
+            "certainty": "sure",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:2",
+            "title": "Unplaced",
+            "fused-milli": null,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 0,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:3",
+            "title": "Gamma",
+            "fused-milli": 300,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 1,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          }
+        ]
+      }
+    },
+    "mods:deliberation/api": {
+      "open": {
+        "err": "not_granted"
+      },
+      "govern": {
+        "ok": null
+      },
+      "answer": {
+        "ok": [
+          {
+            "root": "deliberation.claim:root",
+            "per-mille": 400,
+            "semantics": "dfquad-1",
+            "settled": true,
+            "judge-disagrees": false
+          }
+        ]
+      },
+      "cruxes": {
+        "ok": [
+          {
+            "node": "deliberation.claim:9",
+            "voi": 1.2,
+            "sway": -0.6
+          }
+        ]
+      },
+      "map": {
+        "ok": {
+          "question": "deliberation.question:1",
+          "nodes": [
+            {
+              "id": "deliberation.claim:9",
+              "text": "It depends on an unanswered question.",
+              "kind": "claim",
+              "polarity": "attack",
+              "source": null,
+              "target": null,
+              "credence": 700,
+              "settled": true,
+              "raised": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "call": "api.open-board",
+      "args": {
+        "space": "s",
+        "source": "plan.md",
+        "markdown": "# Alpha\nbody",
+        "rater-profile": null,
+        "comparer-profile": null,
+        "deliberation-roles": [
+          "judge"
+        ]
+      },
+      "returns": {
+        "ok": "board:7785a7ea461677a6"
+      }
+    },
+    {
+      "call": "api.get",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "both"
+        }
+      },
+      "returns": {
+        "ok": {
+          "comparer-profile": null,
+          "deliberation-roles": [
+            "judge"
+          ],
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance"
+            }
+          ],
+          "id": "board:7785a7ea461677a6",
+          "import-pending": 0,
+          "items": [
+            {
+              "body": "body",
+              "gone": false,
+              "link": "plan.md#L1",
+              "subject": "item:1",
+              "title": "Alpha"
+            }
+          ],
+          "order": [
+            {
+              "certainty": "sure",
+              "comparisons": 2,
+              "score-milli": 667,
+              "subject": "item:1",
+              "title": "Alpha"
+            },
+            {
+              "certainty": "likely",
+              "comparisons": 1,
+              "score-milli": 300,
+              "subject": "item:3",
+              "title": "Gamma"
+            }
+          ],
+          "population": "both",
+          "ranking": "ranking:1",
+          "rater-profile": null,
+          "ratings": [
+            {
+              "quadrant": "do",
+              "score": 6.0,
+              "subject": "item:1"
+            }
+          ],
+          "scale": "scale:1",
+          "source": "plan.md",
+          "space": "s",
+          "test-issue": "not_granted",
+          "tested": [],
+          "work": [
+            {
+              "need": "split",
+              "other": null,
+              "priority": 700,
+              "reason": "importance: disagreement",
+              "source": "rating",
+              "subject": "item:1"
+            },
+            {
+              "need": "close pair",
+              "other": "item:2",
+              "priority": 90,
+              "reason": "uncertain",
+              "source": "ranking",
+              "subject": "item:1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "call": "api.test-top",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "err": "not_granted"
+      }
+    }
+  ]
+}

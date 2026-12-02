@@ -184,7 +184,13 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
     work.sort_by(|a, b| {
         b.priority
             .cmp(&a.priority)
-            .then_with(|| places.get(&a.subject).cmp(&places.get(&b.subject)))
+            .then_with(|| {
+                places
+                    .get(&a.subject)
+                    .copied()
+                    .unwrap_or(usize::MAX)
+                    .cmp(&places.get(&b.subject).copied().unwrap_or(usize::MAX))
+            })
             .then(a.subject.cmp(&b.subject))
     });
     Ok(work)

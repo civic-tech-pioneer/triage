@@ -38,7 +38,15 @@ struct Board {
     #[serde(default = "default_population")]
     population: String,
     #[serde(default)]
+    lens_selected: bool,
+    #[serde(default)]
     bridged: BTreeMap<String, u32>,
+    #[serde(default)]
+    registered: Vec<String>,
+    #[serde(default)]
+    pending: Vec<source::Entry>,
+    #[serde(default)]
+    active_keys: Vec<String>,
 }
 fn default_population() -> String {
     "both".into()
@@ -162,19 +170,110 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     if entries.is_empty() {
         return Err("no_items".into());
     }
-    let reconciled = reconcile(&board.items, entries, |entry| {
-        attitudes::subject(&board.space, ITEM_KIND, &entry.title, &entry.body, &[])
-    })?;
-    if !reconciled.added.is_empty() {
-        rating::add(&board.scale, &reconciled.added)?;
-        ranking_adapter::add(&board.ranking, &reconciled.added)?;
+    if entries.iter().all(|entry| {
+        board
+            .items
+            .iter()
+            .any(|item| item.key == entry.key && board.registered.contains(&item.subject))
+    }) {
+        let next = reconcile(&board.items, entries, |_| Err("allocation_missing".into()))?;
+        if !next.added.is_empty() {
+            ranking_adapter::add(&board.ranking, &next.added)?;
+            rating::add(&board.scale, &next.added)?;
+        }
+        if !next.removed.is_empty() {
+            rating::remove(&board.scale, &next.removed)?;
+            ranking_adapter::remove(&board.ranking, &next.removed)?;
+        }
+        board.items = next.items;
+        board.pending.clear();
+        board.active_keys = board
+            .items
+            .iter()
+            .filter(|item| !item.gone)
+            .map(|item| item.key.clone())
+            .collect();
+        update(board.clone())?;
+        return <Mod as api::Guest>::bridge(
+            board.id.clone(),
+            api::Lens {
+                population: population(&board.population),
+            },
+        );
     }
-    if !reconciled.removed.is_empty() {
-        rating::remove(&board.scale, &reconciled.removed)?;
-        ranking_adapter::remove(&board.ranking, &reconciled.removed)?;
-    }
-    board.items = reconciled.items;
+    board.active_keys = entries.iter().map(|entry| entry.key.clone()).collect();
+    board.pending = entries;
     update(board.clone())?;
+    advance_import(board)
+}
+fn advance_import(board: &mut Board) -> Result<(), String> {
+    let entries: Vec<_> = board.pending.iter().take(1).cloned().collect();
+    // Save each allocation before another provider is called. A failed grant can
+    // then resume with the same subject instead of allocating an orphan.
+    let mut known = board.items.clone();
+    for entry in &entries {
+        if !known.iter().any(|item| item.key == entry.key) {
+            let subject =
+                attitudes::subject(&board.space, ITEM_KIND, &entry.title, &entry.body, &[])?;
+            known.push(Item {
+                key: entry.key.clone(),
+                subject,
+                title: entry.title.clone(),
+                body: entry.body.clone(),
+                link: entry.link.clone(),
+                gone: false,
+            });
+            board.items = known.clone();
+            update(board.clone())?;
+        }
+    }
+    let to_register: Vec<_> = known
+        .iter()
+        .filter(|item| entries.iter().any(|entry| entry.key == item.key))
+        .filter(|item| !board.registered.contains(&item.subject))
+        .map(|item| item.subject.clone())
+        .collect();
+    if !to_register.is_empty() {
+        ranking_adapter::add(&board.ranking, &to_register)?;
+        rating::add(&board.scale, &to_register)?;
+        board.registered.extend(to_register.iter().cloned());
+    }
+    for entry in &entries {
+        if let Some(item) = known.iter_mut().find(|item| item.key == entry.key) {
+            if item.gone {
+                ranking_adapter::add(&board.ranking, std::slice::from_ref(&item.subject))?;
+                rating::add(&board.scale, std::slice::from_ref(&item.subject))?;
+            }
+            item.title = entry.title.clone();
+            item.body = entry.body.clone();
+            item.link = entry.link.clone();
+            item.gone = false;
+        }
+    }
+    board.items = known;
+    board.pending.drain(..entries.len());
+    let complete = board.pending.is_empty();
+    if complete {
+        let removed: Vec<_> = board
+            .items
+            .iter()
+            .filter(|item| !item.gone && !board.active_keys.contains(&item.key))
+            .map(|item| item.subject.clone())
+            .collect();
+        if !removed.is_empty() {
+            rating::remove(&board.scale, &removed)?;
+            ranking_adapter::remove(&board.ranking, &removed)?;
+        }
+        for item in &mut board.items {
+            if !board.active_keys.contains(&item.key) {
+                item.gone = true;
+            }
+        }
+    }
+    update(board.clone())?;
+    if !complete {
+        return Ok(());
+    }
     <Mod as api::Guest>::bridge(
         board.id.clone(),
         api::Lens {
@@ -182,7 +281,11 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
         },
     )
 }
-fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String> {
+fn merged_work(
+    board: &Board,
+    lens: &api::Lens,
+    places: &BTreeMap<String, usize>,
+) -> Result<Vec<api::Work>, String> {
     let mut work = Vec::new();
     for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
         work.push(api::Work {
@@ -194,7 +297,7 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
             source: "rating".into(),
         });
     }
-    for pair in ranking::next_pairs(&board.ranking, &ranking_lens(lens), "self", 100)? {
+    for pair in ranking::next_pairs(&board.ranking, &ranking_lens(lens), "self", 4)? {
         work.push(api::Work {
             subject: pair.a,
             other: Some(pair.b),
@@ -204,11 +307,6 @@ fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String
             source: "ranking".into(),
         });
     }
-    let places: BTreeMap<_, _> = ranking::order(&board.ranking, &ranking_lens(lens))?
-        .into_iter()
-        .enumerate()
-        .map(|(index, row)| (row.subject, index))
-        .collect();
     work.sort_by(|a, b| {
         b.priority
             .cmp(&a.priority)
@@ -343,13 +441,25 @@ impl api::Guest for Mod {
             rater_profile,
             comparer_profile,
             population: "both".into(),
+            lens_selected: false,
             bridged: BTreeMap::new(),
+            registered: Vec::new(),
+            pending: Vec::new(),
+            active_keys: Vec::new(),
         };
+        update(board.clone())?;
         import_entries(&mut board, &markdown)?;
         Ok(id)
     }
     fn reload(board: String, markdown: String) -> Result<(), String> {
         import_entries(&mut self::board(&board)?, &markdown)
+    }
+    fn continue_import(board: String) -> Result<bool, String> {
+        let mut board = self::board(&board)?;
+        if !board.pending.is_empty() {
+            advance_import(&mut board)?;
+        }
+        Ok(board.pending.is_empty())
     }
     fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let board = self::board(&board)?;
@@ -369,11 +479,13 @@ impl api::Guest for Mod {
                 quadrant: row.quadrant,
             })
             .collect();
-        let certainty: BTreeMap<_, _> = ranking::top(&board.ranking, &ranking_lens(&lens), 3)?
-            .into_iter()
-            .map(|row| (row.subject, row.certainty))
+        let order_rows = ranking::order(&board.ranking, &ranking_lens(&lens))?;
+        let places: BTreeMap<_, _> = order_rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (row.subject.clone(), index))
             .collect();
-        let order = ranking::order(&board.ranking, &ranking_lens(&lens))?
+        let order = order_rows
             .into_iter()
             .map(|row| {
                 let title = board
@@ -381,20 +493,16 @@ impl api::Guest for Mod {
                     .iter()
                     .find(|item| item.subject == row.subject)
                     .map_or(row.title, |item| item.title.clone());
-                let certainty = certainty
-                    .get(&row.subject)
-                    .cloned()
-                    .unwrap_or(row.certainty);
                 api::Ordered {
                     subject: row.subject,
                     title,
                     score_milli: row.score_milli,
-                    certainty,
+                    certainty: row.certainty,
                     comparisons: row.comparisons,
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens)?;
+        let work = merged_work(&board, &lens, &places)?;
         Ok(api::BoardView {
             id: board.id,
             source: board.source,
@@ -418,11 +526,14 @@ impl api::Guest for Mod {
             work,
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
+            population: population(&board.population),
+            import_pending: board.pending.len() as u32,
         })
     }
     fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
         let mut board = self::board(&board)?;
         board.population = population_name(&lens.population).into();
+        board.lens_selected = true;
         update(board.clone())?;
         Self::bridge(board.id, lens)
     }
@@ -431,7 +542,7 @@ impl api::Guest for Mod {
         for row in rating::scores(&board.scale, rating_lens(&lens))? {
             if let Some(score) = row.score {
                 let milli = prior_milli(score, row.override_value);
-                let key = format!("{}|{}", population_name(&lens.population), row.subject);
+                let key = row.subject.clone();
                 if board.bridged.get(&key) == Some(&milli) {
                     continue;
                 }
@@ -453,7 +564,7 @@ impl api::Guest for Mod {
         Ok(())
     }
     fn rate(board: String, subject: String, dimension: String, milli: u32) -> Result<(), String> {
-        let board = self::board(&board)?;
+        let mut board = self::board(&board)?;
         rating::rate(
             &board.scale,
             &subject,
@@ -463,6 +574,10 @@ impl api::Guest for Mod {
             true,
             Some("triage page"),
         )?;
+        if board.population == "both" && !board.lens_selected {
+            board.population = "people".into();
+            update(board)?;
+        }
         Ok(())
     }
     fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {

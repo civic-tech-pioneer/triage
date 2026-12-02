@@ -72,6 +72,10 @@ Claims (`F-WRK-3`) are the foundation's.
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. C1 allocates the subject id; a
 reload uses the map to keep that id and every attitude on it (F-ITM-2).
+The file is parsed in one call, then triage registers items in bounded batches
+through `continue-import`; the page finishes those calls before showing the
+board. Each allocated key and subject is saved before provider registration so
+a failed grant resumes the same item on retry.
 
 ## 5. Parts
 

@@ -1,4 +1,5 @@
 factory/runs/
 .claude/worktrees/
 logic/target/
+logic.wasm
 ui-src/node_modules/

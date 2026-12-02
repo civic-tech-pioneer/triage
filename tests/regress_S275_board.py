@@ -36,7 +36,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='triage-s275-') as tmp:
         tmp = Path(tmp)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))
-        for name, source in [('triage', ROOT), ('attitudes', ROOT.parent / 'attitudes'), ('rating', ROOT.parent / 'rating'), ('ranking', ROOT.parent / 'ranking')]:
+        ranking_source = Path(os.environ.get('RANKING_MOD_DIR', ROOT.parent / 'ranking'))
+        for name, source in [('triage', ROOT), ('attitudes', ROOT.parent / 'attitudes'), ('rating', ROOT.parent / 'rating'), ('ranking', ranking_source)]:
             copy_mod(source, tmp / name)
         (tmp / 'attitudes/.watane-dev.json').write_text(json.dumps({'local_providers': {'agent': str(mock)}}))
         for name in ['rating', 'ranking']:
@@ -61,6 +62,9 @@ def main():
             assert 'err' in first, first
             approve_all(preview, 'carol')
             board = page(preview, 'triage', 'api.open-board', small)['ok']
+            for _ in range(4):
+                if page(preview, 'triage', 'api.continue-import', {'board': board}) == {'ok': True}:
+                    break
             ratings = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']['ratings']
             if len(ratings) != 3:
                 failures.append(('regress_S275_failed_open_leaves_orphans', len(ratings), 'rated subjects for 3 items'))
@@ -70,9 +74,35 @@ def main():
             if 'ok' not in opened:
                 failures.append(('regress_S275_open_thirty_items', opened))
             else:
+                for _ in range(30):
+                    done = page(preview, 'triage', 'api.continue-import', {'board': opened['ok']})
+                    if done == {'ok': True}:
+                        break
+                    if 'err' in done:
+                        failures.append(('regress_S275_open_thirty_items', done))
+                        break
                 view = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': 'both'}})
                 if 'ok' not in view or len(view['ok']['items']) != 30:
                     failures.append(('regress_S275_open_thirty_items', view))
+                else:
+                    subjects = [item['subject'] for item in view['ok']['items']]
+                    dimension = view['ok']['dimensions'][0]['id']
+                    for subject in subjects[:3]:
+                        rated = page(preview, 'triage', 'api.rate', {'board': opened['ok'], 'subject': subject, 'dimension': dimension, 'milli': 7000})
+                        if 'err' in rated: failures.append(('regress_S275_get_after_use', rated))
+                    compared = page(preview, 'triage', 'api.prefer', {'board': opened['ok'], 'a': subjects[0], 'b': subjects[1], 'choice': 'a'})
+                    if 'err' in compared: failures.append(('regress_S275_get_after_use', compared))
+                    reloaded = page(preview, 'triage', 'api.reload', {'board': opened['ok'], 'markdown': PLAN})
+                    if 'err' in reloaded: failures.append(('regress_S275_get_after_use', reloaded))
+                    for _ in range(30):
+                        if page(preview, 'triage', 'api.continue-import', {'board': opened['ok']}) == {'ok': True}:
+                            break
+                    for lens_name in ['people', 'both', 'agents']:
+                        after = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': lens_name}})
+                        if 'ok' not in after or len(after['ok']['items']) != 30:
+                            failures.append(('regress_S275_get_after_use', lens_name, after))
+                        elif after['ok']['population'] != 'people':
+                            failures.append(('regress_S275_person_lens_after_rating', after['ok']['population']))
             assert not failures, failures
             print('regress_S275_board: ok')
         finally:

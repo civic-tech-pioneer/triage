@@ -10,7 +10,7 @@ const sample: Board = {
   ratings: [{ subject: 'item:1', score: 7.5, quadrant: 'do' }],
   order: [{ subject: 'item:1', title: 'Repair lights', 'score-milli': 833, certainty: 'likely', comparisons: 2 }],
   work: [{ subject: 'item:1', other: null, need: 'split', reason: 'Different ratings', priority: 900, source: 'rating' }],
-  'rater-profile': null, 'comparer-profile': null,
+  'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0,
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
@@ -49,6 +49,28 @@ describe('triage page', () => {
     const select = host.querySelector('select')!;
     select.value = 'people'; select.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.get', { board: sample.id, lens: { population: 'people' } }));
+    dispose();
+  });
+  it('f1_3_compares_an_offered_worklist_pair', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const offered = { ...sample, work: [{ subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Close', priority: 900, source: 'ranking' }] };
+    const call = vi.fn(async () => ({ ok: offered }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.textContent).toContain('Close'));
+    const button = [...host.querySelectorAll('button')].find(row => row.textContent === 'Equal');
+    button?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: sample.id, a: 'item:1', b: 'item:2', choice: 'equal' }));
+    dispose();
+  });
+  it('f1_4_restores_the_effective_people_lens', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const call = vi.fn(async () => ({ ok: { ...sample, population: 'people' } }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('nav select')?.value).toBe('people'));
     dispose();
   });
 });

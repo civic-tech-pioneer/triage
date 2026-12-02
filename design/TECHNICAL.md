@@ -72,6 +72,9 @@ never fails the import: the board keeps it as `test-issue`, and `test-top`
 retries. A question whose `govern` was refused stays in the board's
 `ungoverned` set (it is not opened again); each `test-top` governs it again,
 and `test-issue` clears only once none is left.
+If opening a later item is refused mid-pass, items opened earlier in that
+pass may stay ungoverned until the next `test-top`, which governs them (the
+`ungoverned` set).
 
 **Drafts and the order.** An unconfirmed draft, a prior or a "holds up"
 rating, does not enter the order until the person confirms it (D-SBR):

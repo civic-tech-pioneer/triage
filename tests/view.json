@@ -96,19 +96,6 @@
       "prior": {
         "ok": "draft:1"
       },
-      "order": {
-        "ok": [
-          {
-            "subject": "item:1",
-            "title": "Alpha",
-            "strength-milli": 500,
-            "score-milli": 667,
-            "comparisons": 2,
-            "split": false,
-            "certainty": "likely"
-          }
-        ]
-      },
       "next-pairs": {
         "ok": [
           {
@@ -118,6 +105,42 @@
             "need": "close pair",
             "reason": "uncertain",
             "priority": 900
+          }
+        ]
+      },
+      "standings": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "title": "Alpha",
+            "fused-milli": 667,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 2,
+            "split": false,
+            "certainty": "sure",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:2",
+            "title": "Unplaced",
+            "fused-milli": null,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 0,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
           }
         ]
       }
@@ -179,7 +202,7 @@
               "subject": "item:1",
               "title": "Alpha",
               "score-milli": 667,
-              "certainty": "likely",
+              "certainty": "sure",
               "comparisons": 2
             }
           ],

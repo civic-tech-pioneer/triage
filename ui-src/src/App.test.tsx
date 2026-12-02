@@ -73,4 +73,40 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('nav select')?.value).toBe('people'));
     dispose();
   });
+  it('load_resumes_a_pending_import_before_showing_the_board', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let pending = 2;
+    const call = vi.fn(async (name: string) => {
+      if (name === 'api.continue-import') { pending -= 1; return { ok: pending === 0 }; }
+      return { ok: { ...sample, 'import-pending': pending } };
+    });
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(call.mock.calls.filter(c => c[0] === 'api.continue-import')).toHaveLength(2));
+    await vi.waitFor(() => expect(call.mock.calls.at(-1)?.[0]).toBe('api.get'));
+    expect(host.textContent).toContain('Repair lights');
+    dispose();
+  });
+  it('import_ignores_board_events_until_continue_import_finishes', async () => {
+    let handler: (e: { type: string; function?: string }) => void = () => {};
+    const answers = [false, false, true];
+    const call = vi.fn(async (name: string) => {
+      if (name === 'api.open-board') return { ok: 'board:1' };
+      if (name === 'api.continue-import') { handler({ type: 'event', function: 'board-changed' }); await Promise.resolve(); return { ok: answers.shift() ?? true }; }
+      return { ok: sample };
+    });
+    window.watane = { call, on: next => { handler = next; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const file = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(file, 'files', { value: [new File(['- Alpha'], 'plan.md')] });
+    file.dispatchEvent(new Event('change', { bubbles: true }));
+    host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!.click();
+    await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
+    const names = call.mock.calls.map(c => c[0]);
+    expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));
+    dispose();
+  });
+
 });

@@ -27,7 +27,7 @@ struct Item {
     link: String,
     gone: bool,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Board {
     id: String,
     source: String,
@@ -370,15 +370,35 @@ fn test_top(id: &str) -> Result<(), String> {
 }
 fn open_and_bridge(board: &mut Board) -> Result<(), String> {
     let order = board_order(board)?;
-    for subject in entering_top(&order, &board.questions) {
-        let question = deliberation_adapter::open(&board.space, &subject)?;
-        board.questions.insert(subject, question.clone());
-        update(board.clone())?;
-        deliberation_adapter::govern(&board.space, &question, &board.deliberation_roles)?;
-    }
+    let space = board.space.clone();
+    let roles = board.deliberation_roles.clone();
+    open_and_govern(
+        board,
+        &order,
+        |subject| deliberation_adapter::open(&space, subject),
+        |question| deliberation_adapter::govern(&space, question, &roles),
+        |board| update(board.clone()),
+    )?;
     let tested: Vec<_> = board.questions.keys().cloned().collect();
     for subject in tested {
         bridge_answer(board, &subject)?;
+    }
+    Ok(())
+}
+/// Opens a question for each item entering the top and sets its roles (F-TOP-1); the calls are
+/// passed in, so a unit test can stand in for C4.
+fn open_and_govern(
+    board: &mut Board,
+    order: &[String],
+    mut open: impl FnMut(&str) -> Result<String, String>,
+    mut govern: impl FnMut(&str) -> Result<(), String>,
+    mut save: impl FnMut(&Board) -> Result<(), String>,
+) -> Result<(), String> {
+    for subject in entering_top(order, &board.questions) {
+        let question = open(&subject)?;
+        board.questions.insert(subject, question.clone());
+        save(board)?;
+        govern(&question)?;
     }
     Ok(())
 }

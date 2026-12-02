@@ -16,3 +16,12 @@ From the S275 r3 review (P3.1, R3.1), recorded by the S285 build team.
 - TECHNICAL section 7 (known limit, S275 decision): the initial lens leaves "both" only on a rating made through `triage.api.rate`; a rating made on rating's own page does not change it. This narrows F-AGT-2 until triage can observe those ratings.
 - TECHNICAL section 7: R3.1 fixed; removal tolerates `entry_missing` per subject.
 - TECHNICAL sections 3, 4 and 5 clarified: worklist reasons name the dimension, titles are plain text with keys on the raw text, links back, the batch comparer's claim handling.
+
+## 2026-12-02: S289 the top is tested
+
+From the S289 sketch (spec-check 22274e4, items a to d) and the build team's choices.
+
+- F-TOP-4 widened (interim, ledger decision with D-SBR): the answer-to-rating value is a draft too, confirmed on Attitudes.
+- TECHNICAL 2: the "holds up" draft path and its source; the bridge's lens (deliberation's full lens); opening on the item as subject with one position, governed with the board's roles; re-entry keeps the item's own deliberation; unconfirmed drafts do not enter the order, and the journey's "draft order" is the order without them.
+- TECHNICAL 3: crux rows (priority VoI / 2) join the merged worklist; rating's "holds up" rows leave it.
+- TECHNICAL 7: R3.1 dropped (fixed in S285); the item read grant for deliberation and the missing deep link recorded as known limits.

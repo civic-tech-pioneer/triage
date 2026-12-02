@@ -36,8 +36,9 @@ What triage does, without technology. The terms of
 - **F-TOP-4** Every value triage carries from one capability to another is
   labelled with where it came from, so the person can open it in that
   capability's page. Until interaction signatures permit triage's own agent
-  voice, the score-to-prior value is a draft the person confirms in Attitudes
-  (D-SBR). Thereafter triage states carried values in its own agent voice.
+  voice, every carried value (score-to-prior and answer-to-rating) is a draft
+  the person confirms in Attitudes, and it counts once confirmed (D-SBR).
+  Thereafter triage states carried values in its own agent voice.
 
 ### 2.4 People and agents
 

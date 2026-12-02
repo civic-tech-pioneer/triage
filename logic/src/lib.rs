@@ -1,0 +1,491 @@
+//! The triage board composition, owned by design/TECHNICAL.md sections 2–5.
+#![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
+wit_bindgen::generate!({ path: "../wit", world: "triage", generate_all });
+
+mod ranking_adapter;
+mod source;
+
+use exports::mods::rating::changes;
+use exports::mods::triage::api;
+use mods::attitudes::api as attitudes;
+use mods::ranking::api as ranking;
+use mods::rating::api as rating;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use watane::host::state;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Item {
+    key: String,
+    subject: String,
+    title: String,
+    body: String,
+    link: String,
+    gone: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Board {
+    id: String,
+    source: String,
+    space: String,
+    scale: String,
+    ranking: String,
+    items: Vec<Item>,
+    rater_profile: Option<String>,
+    comparer_profile: Option<String>,
+}
+fn boards() -> Result<Vec<Board>, String> {
+    state::get("boards").map_or(Ok(Vec::new()), |bytes| {
+        serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
+    })
+}
+fn save(boards: &[Board]) -> Result<(), String> {
+    let bytes = serde_json::to_vec(boards).map_err(|_| "encode_error".to_string())?;
+    state::put("boards", &bytes);
+    Ok(())
+}
+fn board(id: &str) -> Result<Board, String> {
+    boards()?
+        .into_iter()
+        .find(|board| board.id == id)
+        .ok_or("board_missing".into())
+}
+fn update(board: Board) -> Result<(), String> {
+    let mut list = boards()?;
+    if let Some(old) = list.iter_mut().find(|old| old.id == board.id) {
+        *old = board;
+    } else {
+        list.push(board);
+    }
+    save(&list)
+}
+fn rating_lens(lens: &api::Lens) -> rating::Lens {
+    rating::Lens {
+        population: match lens.population {
+            api::Population::People => rating::Population::People,
+            api::Population::Agents => rating::Population::Agents,
+            api::Population::Both => rating::Population::Both,
+        },
+        basis: rating::BasisFilter::Both,
+    }
+}
+fn ranking_lens(lens: &api::Lens) -> ranking::Lens {
+    ranking::Lens {
+        voices: match lens.population {
+            api::Population::People => vec!["people".into()],
+            api::Population::Agents => vec!["agents".into()],
+            api::Population::Both => vec![],
+        },
+        basis: "both".into(),
+        weights: vec![],
+    }
+}
+struct Reconciled {
+    items: Vec<Item>,
+    added: Vec<String>,
+    removed: Vec<String>,
+}
+fn reconcile(
+    previous: &[Item],
+    entries: Vec<source::Entry>,
+    mut create: impl FnMut(&source::Entry) -> Result<String, String>,
+) -> Result<Reconciled, String> {
+    let by_key: BTreeMap<_, _> = previous.iter().map(|item| (&item.key, item)).collect();
+    let mut next = Vec::new();
+    let mut added = Vec::new();
+    for entry in entries {
+        if let Some(item) = by_key.get(&entry.key) {
+            let mut item = (*item).clone();
+            item.title = entry.title;
+            item.body = entry.body;
+            item.link = entry.link;
+            item.gone = false;
+            next.push(item);
+        } else {
+            let subject = create(&entry)?;
+            added.push(subject.clone());
+            next.push(Item {
+                key: entry.key,
+                subject,
+                title: entry.title,
+                body: entry.body,
+                link: entry.link,
+                gone: false,
+            });
+        }
+    }
+    let mut removed = Vec::new();
+    for item in previous {
+        if !next.iter().any(|entry| entry.key == item.key) {
+            let mut gone = item.clone();
+            if !gone.gone {
+                removed.push(gone.subject.clone());
+            }
+            gone.gone = true;
+            next.push(gone);
+        }
+    }
+    Ok(Reconciled {
+        items: next,
+        added,
+        removed,
+    })
+}
+fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
+    let entries = source::parse(&board.source, markdown)?;
+    if entries.is_empty() {
+        return Err("no_items".into());
+    }
+    let reconciled = reconcile(&board.items, entries, |entry| {
+        attitudes::subject(&board.space, ITEM_KIND, &entry.title, &entry.body, &[])
+    })?;
+    if !reconciled.added.is_empty() {
+        rating::add(&board.scale, &reconciled.added)?;
+        ranking_adapter::add(&board.ranking, &reconciled.added)?;
+    }
+    if !reconciled.removed.is_empty() {
+        rating::remove(&board.scale, &reconciled.removed)?;
+        ranking_adapter::remove(&board.ranking, &reconciled.removed)?;
+    }
+    board.items = reconciled.items;
+    update(board.clone())?;
+    <Mod as api::Guest>::bridge(
+        board.id.clone(),
+        api::Lens {
+            population: api::Population::Both,
+        },
+    )
+}
+fn merged_work(board: &Board, lens: &api::Lens) -> Result<Vec<api::Work>, String> {
+    let mut work = Vec::new();
+    for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
+        work.push(api::Work {
+            subject: item.subject,
+            need: item.need,
+            reason: item.reason,
+            priority: item.priority,
+            source: "rating".into(),
+        });
+    }
+    for pair in ranking::next_pairs(&board.ranking, &ranking_lens(lens), "self", 100)? {
+        work.push(api::Work {
+            subject: pair.a,
+            need: pair.need,
+            reason: pair.reason,
+            priority: pair.priority,
+            source: "ranking".into(),
+        });
+    }
+    let places: BTreeMap<_, _> = ranking::order(&board.ranking, &ranking_lens(lens))?
+        .into_iter()
+        .enumerate()
+        .map(|(index, row)| (row.subject, index))
+        .collect();
+    work.sort_by(|a, b| {
+        b.priority
+            .cmp(&a.priority)
+            .then_with(|| places.get(&a.subject).cmp(&places.get(&b.subject)))
+            .then(a.subject.cmp(&b.subject))
+    });
+    Ok(work)
+}
+fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
+    match override_value {
+        Some(value) => ((value.saturating_add(4)) / 9).min(1000),
+        None => (score * 1000.0 / 9.0).round().clamp(0.0, 1000.0) as u32,
+    }
+}
+
+const ITEM_KIND: &str = "local/triage#triage.item";
+
+struct Mod;
+impl changes::Guest for Mod {
+    fn scores_changed(scale: String) {
+        if let Ok(boards) = boards() {
+            for board in boards.into_iter().filter(|board| board.scale == scale) {
+                let _ = <Mod as api::Guest>::bridge(
+                    board.id,
+                    api::Lens {
+                        population: api::Population::Both,
+                    },
+                );
+            }
+        }
+    }
+}
+impl api::Guest for Mod {
+    fn open_board(
+        space: String,
+        source: String,
+        markdown: String,
+        rater_profile: Option<String>,
+        comparer_profile: Option<String>,
+    ) -> Result<String, String> {
+        if source.trim().is_empty() || space.trim().is_empty() {
+            return Err("source_required".into());
+        }
+        let _ = source::parse(&source, &markdown)?;
+        let id = format!("board:{}", source::hash(&format!("{space}:{source}")));
+        if let Ok(mut existing) = board(&id) {
+            import_entries(&mut existing, &markdown)?;
+            return Ok(id);
+        }
+        attitudes::declare(&[], &[ITEM_KIND.into()])?;
+        let frame = rating::Frame {
+            title: format!("Triage: {source}"),
+            purpose: "Rate work by importance and urgency".into(),
+            open_entries: true,
+            preset: Some("eisenhower".into()),
+            archived: false,
+            muted: vec![],
+        };
+        let scale = rating::open_scale(&space, &frame, &[])?;
+        rating::allow_kind(&scale, ITEM_KIND)?;
+        if let Some(profile) = &rater_profile {
+            for dimension in rating::get(&scale)?.dimensions {
+                let name = format!("rater-{}", dimension.name);
+                rating::configure_role(&scale, &name, profile, &dimension.id, false)?;
+            }
+        }
+        let ranking = ranking_adapter::open(
+            &space,
+            &format!("Triage: {source}"),
+            comparer_profile.as_deref(),
+        )?;
+        let mut board = Board {
+            id: id.clone(),
+            source,
+            space,
+            scale,
+            ranking,
+            items: vec![],
+            rater_profile,
+            comparer_profile,
+        };
+        import_entries(&mut board, &markdown)?;
+        Ok(id)
+    }
+    fn reload(board: String, markdown: String) -> Result<(), String> {
+        import_entries(&mut self::board(&board)?, &markdown)
+    }
+    fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
+        let board = self::board(&board)?;
+        let dimensions = rating::get(&board.scale)?
+            .dimensions
+            .into_iter()
+            .map(|dim| api::Dimension {
+                id: dim.id,
+                name: dim.name,
+            })
+            .collect();
+        let ratings = rating::scores(&board.scale, rating_lens(&lens))?
+            .into_iter()
+            .map(|row| api::Rating {
+                subject: row.subject,
+                score: row.score,
+                quadrant: row.quadrant,
+            })
+            .collect();
+        let order = ranking::order(&board.ranking, &ranking_lens(&lens))?
+            .into_iter()
+            .map(|row| {
+                let title = board
+                    .items
+                    .iter()
+                    .find(|item| item.subject == row.subject)
+                    .map_or(row.title, |item| item.title.clone());
+                api::Ordered {
+                    subject: row.subject,
+                    title,
+                    score_milli: row.score_milli,
+                    certainty: row.certainty,
+                    comparisons: row.comparisons,
+                }
+            })
+            .collect();
+        let work = merged_work(&board, &lens)?;
+        Ok(api::BoardView {
+            id: board.id,
+            source: board.source,
+            space: board.space,
+            scale: board.scale,
+            ranking: board.ranking,
+            items: board
+                .items
+                .into_iter()
+                .map(|item| api::Item {
+                    subject: item.subject,
+                    title: item.title,
+                    body: item.body,
+                    link: item.link,
+                    gone: item.gone,
+                })
+                .collect(),
+            dimensions,
+            ratings,
+            order,
+            work,
+            rater_profile: board.rater_profile,
+            comparer_profile: board.comparer_profile,
+        })
+    }
+    fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
+        let board = self::board(&board)?;
+        for row in rating::scores(&board.scale, rating_lens(&lens))? {
+            if let Some(score) = row.score {
+                let milli = prior_milli(score, row.override_value);
+                ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)?;
+            }
+        }
+        Ok(())
+    }
+    fn rate(board: String, subject: String, dimension: String, milli: u32) -> Result<(), String> {
+        let board = self::board(&board)?;
+        rating::rate(
+            &board.scale,
+            &subject,
+            &dimension,
+            rating::RatingValue::Milli(milli),
+            "opinion",
+            true,
+            Some("triage page"),
+        )?;
+        Ok(())
+    }
+    fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
+        let board = self::board(&board)?;
+        ranking::prefer(&board.ranking, &a, &b, &choice, "opinion", "draft")?;
+        Ok(())
+    }
+    fn add_dimension(
+        board: String,
+        name: String,
+        direction: String,
+        weight: u32,
+    ) -> Result<String, String> {
+        let board = self::board(&board)?;
+        let direction = match direction.as_str() {
+            "value" => rating::Direction::Value,
+            "cost" => rating::Direction::Cost,
+            "factor" => rating::Direction::Factor,
+            _ => return Err("invalid_direction".into()),
+        };
+        rating::set_dim(
+            &board.scale,
+            &rating::Dimension {
+                id: String::new(),
+                name,
+                description: String::new(),
+                low: "low".into(),
+                high: "high".into(),
+                direction,
+                weight,
+                dropped: false,
+            },
+        )
+    }
+    fn run_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
+        let board = self::board(&board)?;
+        board.rater_profile.ok_or("rater_disabled")?;
+        let view = rating::get(&board.scale)?;
+        let dim = view
+            .dimensions
+            .iter()
+            .find(|item| item.id == dimension)
+            .ok_or("dimension_missing")?;
+        rating::run_role(
+            &board.scale,
+            &format!("rater-{}", dim.name),
+            &subject,
+            &dimension,
+        )
+    }
+    fn complete_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
+        let board = self::board(&board)?;
+        board.rater_profile.ok_or("rater_disabled")?;
+        let view = rating::get(&board.scale)?;
+        let dim = view
+            .dimensions
+            .iter()
+            .find(|item| item.id == dimension)
+            .ok_or("dimension_missing")?;
+        rating::complete_role(
+            &board.scale,
+            &format!("rater-{}", dim.name),
+            &subject,
+            &dimension,
+        )
+    }
+    fn run_comparer(board: String, lens: api::Lens) -> Result<String, String> {
+        let board = self::board(&board)?;
+        let profile = board.comparer_profile.ok_or("comparer_disabled")?;
+        let rank_lens = ranking_lens(&lens);
+        let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
+        let pair = ranking::next_pairs(&board.ranking, &rank_lens, &taker, 1)?
+            .into_iter()
+            .next()
+            .ok_or("no_pair")?;
+        ranking::run_role(
+            &board.ranking,
+            &format!("comparer-{profile}"),
+            &profile,
+            &rank_lens,
+        )?;
+        Ok(pair.id)
+    }
+    fn complete_comparer(board: String, pair: String) -> Result<String, String> {
+        let board = self::board(&board)?;
+        let profile = board.comparer_profile.ok_or("comparer_disabled")?;
+        ranking::complete_role(&board.ranking, &format!("comparer-{profile}"), &pair)
+    }
+    fn copy_order(board: String, lens: api::Lens) -> Result<String, String> {
+        let view = Self::get(board, lens)?;
+        let links: BTreeMap<_, _> = view
+            .items
+            .iter()
+            .map(|item| (&item.subject, &item.link))
+            .collect();
+        Ok(view
+            .order
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                format!(
+                    "{}. [{}]({})",
+                    index + 1,
+                    item.title,
+                    links.get(&item.subject).map_or("", |link| link.as_str())
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
+}
+export!(Mod);
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+    #[test]
+    fn ac1_reload_keeps_subjects_and_marks_removed_items_gone() {
+        let first = source::parse("plan.md", "# Alpha\nold\n# Beta").expect("first");
+        let initial =
+            reconcile(&[], first, |entry| Ok(format!("item:{}", entry.key))).expect("reconcile");
+        assert_eq!(initial.added.len(), 2);
+        let initial = initial.items;
+        let second = source::parse("plan.md", "# Alpha\nnew\n# Gamma").expect("second");
+        let result = reconcile(&initial, second, |entry| Ok(format!("item:{}", entry.key)))
+            .expect("reconcile");
+        assert_eq!(result.added.len(), 1);
+        assert_eq!(result.removed, vec![initial[1].subject.clone()]);
+        assert_eq!(result.items[0].subject, initial[0].subject);
+        assert_eq!(result.items[0].body, "new");
+        assert!(result.items[2].gone);
+    }
+    #[test]
+    fn ac3_rating_score_and_override_map_to_prior_per_mille() {
+        assert_eq!(prior_milli(9.0, None), 1000);
+        assert_eq!(prior_milli(4.5, None), 500);
+        assert_eq!(prior_milli(2.0, Some(8000)), 889);
+    }
+}

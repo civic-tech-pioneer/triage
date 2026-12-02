@@ -37,6 +37,8 @@ struct Board {
     comparer_profile: Option<String>,
     #[serde(default = "default_population")]
     population: String,
+    #[serde(default)]
+    bridged: BTreeMap<String, u32>,
 }
 fn default_population() -> String {
     "both".into()
@@ -341,6 +343,7 @@ impl api::Guest for Mod {
             rater_profile,
             comparer_profile,
             population: "both".into(),
+            bridged: BTreeMap::new(),
         };
         import_entries(&mut board, &markdown)?;
         Ok(id)
@@ -424,11 +427,27 @@ impl api::Guest for Mod {
         Self::bridge(board.id, lens)
     }
     fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
-        let board = self::board(&board)?;
+        let mut board = self::board(&board)?;
         for row in rating::scores(&board.scale, rating_lens(&lens))? {
             if let Some(score) = row.score {
                 let milli = prior_milli(score, row.override_value);
-                ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)?;
+                let key = format!("{}|{}", population_name(&lens.population), row.subject);
+                if board.bridged.get(&key) == Some(&milli) {
+                    continue;
+                }
+                let previous = board.bridged.insert(key.clone(), milli);
+                update(board.clone())?;
+                if let Err(error) =
+                    ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
+                {
+                    if let Some(value) = previous {
+                        board.bridged.insert(key, value);
+                    } else {
+                        board.bridged.remove(&key);
+                    }
+                    update(board)?;
+                    return Err(error);
+                }
             }
         }
         Ok(())

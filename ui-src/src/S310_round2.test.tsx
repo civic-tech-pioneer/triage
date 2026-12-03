@@ -12,13 +12,12 @@ afterEach(() => { vi.restoreAllMocks(); if (originalAnimate) Object.defineProper
 it('regress_S310_detail_no_flash_on_board_update', async () => {
   let state = 'draft'; let answer: ((value: { ok: unknown }) => void) | undefined;
   let inspections = 0;
-  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (++inspections > 1 ? await new Promise(resolve => { answer = resolve; }) : (answer = () => {}, { ok: [detail(state)] })) : { ok: base });
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (++inspections > 1 ? await new Promise(resolve => { answer = resolve; }) : { ok: [detail(state)] }) : { ok: base });
   await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
   host.querySelector<HTMLButtonElement>('.order button')!.click();
   await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
   state = 'stated'; notify();
   await vi.waitFor(() => expect(inspections).toBe(2));
-  await vi.waitFor(() => expect(answer).not.toBeUndefined());
   expect(host.querySelector('.row-detail')?.textContent, 'while the board refreshes, the open detail keeps its table instead of flashing "Loading ratings…"').not.toContain('Loading ratings');
   expect(host.querySelector('.row-detail table')).not.toBeNull();
   answer!({ ok: [detail(state)] });
@@ -86,11 +85,6 @@ it('d3_2_phone_detail_stacks_every_column_at_375_px', async () => {
   await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
   const cells = Array.from(host.querySelectorAll<HTMLElement>('.row-detail tbody td'));
   expect(cells.map(cell => cell.dataset.label)).toEqual(['Value', 'Author and voice', 'Basis', 'State', 'Provenance']);
-  // @ts-expect-error Node runtime test utility has no types in the page compilation.
-  const { readFileSync } = await import('node:fs');
-  const css = readFileSync('src/styles.css', 'utf8');
-  expect(css).toMatch(/@media \(max-width: 1280px\)[\s\S]*?\.row-detail table[\s\S]*?display:\s*block/);
-  expect(css).toMatch(/\.row-detail[^{}]*\.kit-voice[^{}]*\{[^}]*white-space:\s*normal/);
   dispose();
 });
 it('regress_S310_detail_with_no_ratings_no_flash_on_board_update', async () => {

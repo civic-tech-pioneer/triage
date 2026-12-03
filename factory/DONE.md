@@ -89,3 +89,15 @@ The PR body lists `Fixes #n` per issue closed, and names any item left open.
 Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `factory/tasks/`. Interfaces: none created or changed; consumes C1 to C4 as on their main.
 Constraints: no edits outside triage. D-SBR and the S289 F2.1 known limit stand. `deputy compares`: none (no design for the triage page beyond the UI kit).
 Digest: a retry after a refused grant opens the board first asked for, unknown worklist items read as a neutral label with compare disabled, and a regression test proves a ranking refusal still asks rating and keeps the item pending. Builder Codex, reviewer Claude; r1 1/4, r2 0/4 approve; merged 2026-12-03 02:08 UTC (459bea06), ~1.5 h in flight. Polish #33-#35. Accepted: P2.3 the advance_import wiring into the register_pending seam is unpinned (host imports out of unit reach).
+
+### S306: triage upkeep, S298 polish (#33 to #35)
+
+Sketched 2026-12-03 04:40 UTC by Deputy Scissors. Upkeep lane, exempt from the size rule (polish only; no story is ready on the ledger). Builder codex (rule 3: S305 is Claude, S304 Codex), reviewer claude. spec-check: not rerun (no spec rule changes). Not #3: it waits on the rating allow-kind question with the human.
+Issues: #35 (after an automatic retry, the form's rater and comparer profiles and roles reset to the request that was opened), #34 (a test pins `setFile(null)` on retry, S298.test.tsx:11), #33 (scope the worklist Equal lookup in f1_3, App.test.tsx:65, and add a case with a known and an unknown worklist row).
+Outcomes (user-sim, on the real programs):
+1. After an automatic retry, the form shows the profiles and roles of the request that was opened, not what was typed after it (#35).
+2. Removing `setFile(null)` from the retry path makes a test fail (#34).
+3. The f1_3 test finds Equal only in its own worklist row, and a known plus unknown row case passes (#33). The PR body lists `Fixes #n` per issue closed.
+Touches: `ui-src/`, `ui/` (built assets), `factory/tasks/`. Interfaces: none.
+Constraints: no edits outside triage.
+Merged 2026-12-03 PR #37. After an automatic retry, the board's form keeps the profiles and roles of the request that was opened, and the retry and worklist tests pin their guards. Builder codex, reviewer claude; r1 0/4 approve (user-sim ACCEPTED on watane-dev serve). Polish -> one issue. Upkeep. ~1.9 h in flight (delivery sat ~30 min unseen: DELIVERED in the PR body only).

@@ -1,0 +1,33 @@
+# Project-owned check of the copied UI kit against attitudes main. An upstream kit change can make triage red until its copy is updated.
+name: kit-sync
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  kit-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: triage
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/attitudes
+          ref: main
+          persist-credentials: false
+          path: attitudes
+      - name: Compare copied kit
+        working-directory: triage/ui-src
+        run: |
+          npm ci
+          output=$(npm test -- --run src/kit_sync.test.ts 2>&1) || { printf '%s\n' "$output"; exit 1; }
+          printf '%s\n' "$output"
+          printf '%s\n' "$output" | grep -Eq '1 passed.*\(1\)'
+          ! printf '%s\n' "$output" | grep -Eq 'skipped|SKIP'

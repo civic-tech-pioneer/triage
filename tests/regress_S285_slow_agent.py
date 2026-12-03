@@ -71,7 +71,7 @@ const [url, board] = JSON.parse(process.argv[1]);
     await page.goto(url);
     // The page's error alert; the "Top, tested" panel's own notice (S289) is the board's test-issue, not a failure here.
     const alert = async () => (await page.locator('main > [role="alert"]').count()) ? await page.locator('main > [role="alert"]').textContent() : null;
-    const settled = async () => { await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).every(b => !b.disabled || b.textContent === 'Add'), null, { timeout: 300000 }); };
+    const settled = async () => { await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).filter(b => /^(Run up to 20 pairs|Run rater|Complete rater)/.test(b.textContent?.trim() ?? '')).every(b => !b.disabled), null, { timeout: 300000 }); };
     await page.getByRole('button', { name: 'Run up to 20 pairs' }).waitFor({ timeout: 120000 });
     await settled();
     // F1: the batch waits for each comparer's answer.

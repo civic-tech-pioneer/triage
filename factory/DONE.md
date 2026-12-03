@@ -121,3 +121,16 @@ Constraints:
 - On a phone, a row and its opened detail each take their own full-width line (the S301 r5 lesson).
 - `deputy compares`: the board, an opened row and the compare picker, light and dark, at 1280 and 375 px, against the alignment triage demo (screenshots on the PR). Mac-only: none.
 Merged 2026-12-03 09:09Z PR #40 (6791c5ed). Alice can compare any two items, open a row to see every rating behind its score with author and voice (stacked on a phone), and watch moved rows glide, in light or dark. Builder codex, reviewer claude; rounds r1 5/6, r2 4/6, r3 0/5 (approve), deputy compare D3.1/D3.2 + P3.1 answered, r4 0/4 (approve). About 2.7 h in flight. Follow-ups: #42 (parity gaps), #43 (raw milli score), #44-#46 (polish), attitudes#79 (kit heading).
+
+### S313 triage upkeep: scores in one unit, empty rows said, tests pinned (upkeep lane)
+Upkeep slice (exempt from the size rule). Builder Codex, reviewer Claude. Issues in order: #43 (core), #47 (core), #45, #46, #44 (polish).
+1. #43: every score on the page shows in the rating scale's own unit with one decimal (Rating panel "Score 8.0", not 8000.00), the same as the opened row's table. Fixes #43.
+2. #45: opening a row with no ratings shows a 'No ratings yet' line, so Alice can tell an empty row from one still loading. Fixes #45.
+3. #46: at 1280 px every column of the opened row's detail (Basis, State, Provenance) is readable with no hidden horizontal scroll, as at 375 px. Fixes #46.
+4. #47: a test names each id it checks for F-ITM, F-OUT, F-RAT, F-RNK, F-TOP ids listed in #47; any id with no behaviour behind it is reported in the PR body, not built. Fixes #47.
+5. #44: the S310 test hygiene items (kit_sync gaps, vacuous wait, stubs restored, jsdom width) are fixed. Fixes #44.
+- Touches: ui-src/ (page, tests), tests/. No interface with another project changes; no spec text changes, except an id reported unbuilt (the deputy places it).
+- Leaves out: #42 parity gaps (a story, its own slice), #16 (needs a spec rule), #3 (waits for D-AUTH).
+- `deputy compares` the Rating panel and opened row at 1280 and 375 against the S310 shots before merge.
+
+Done 2026-12-03 (PR #49, cba82b86): scores read in one unit with one decimal, empty rows say so, and the opened row stacks each rating as its own block at every width; a kit-sync CI job keeps the kit copy equal to attitudes main. Builder Codex, reviewer Claude, 2 rounds (2/7, 0/3) + deputy compare (D2.1 record separation). Main bugs seen in review: #50-#53. ~3 h in flight.

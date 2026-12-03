@@ -6,17 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S313 triage upkeep: scores in one unit, empty rows said, tests pinned (upkeep lane)
-Upkeep slice (exempt from the size rule). Builder Codex, reviewer Claude. Issues in order: #43 (core), #47 (core), #45, #46, #44 (polish).
-1. #43: every score on the page shows in the rating scale's own unit with one decimal (Rating panel "Score 8.0", not 8000.00), the same as the opened row's table. Fixes #43.
-2. #45: opening a row with no ratings shows a 'No ratings yet' line, so Alice can tell an empty row from one still loading. Fixes #45.
-3. #46: at 1280 px every column of the opened row's detail (Basis, State, Provenance) is readable with no hidden horizontal scroll, as at 375 px. Fixes #46.
-4. #47: a test names each id it checks for F-ITM, F-OUT, F-RAT, F-RNK, F-TOP ids listed in #47; any id with no behaviour behind it is reported in the PR body, not built. Fixes #47.
-5. #44: the S310 test hygiene items (kit_sync gaps, vacuous wait, stubs restored, jsdom width) are fixed. Fixes #44.
-- Touches: ui-src/ (page, tests), tests/. No interface with another project changes; no spec text changes, except an id reported unbuilt (the deputy places it).
-- Leaves out: #42 parity gaps (a story, its own slice), #16 (needs a spec rule), #3 (waits for D-AUTH).
-- `deputy compares` the Rating panel and opened row at 1280 and 375 against the S310 shots before merge.
-
 ## Done
 
 ## Deputy decisions

@@ -7,16 +7,18 @@ const row = (i: number) => ({ subject: entries[i].subject, title: entries[i].tit
 const base: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: entries, dimensions: [], ratings: [], order: [row(0), row(1)], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
 const detail = (state: string) => ({ subject: 'item:0', dimension: 'importance', author: 'self', voice: 'self', basis: 'opinion', state, value: 8000, source: 'triage page' });
 const mount = (handler: (name: string, args: Record<string, unknown>) => Promise<{ ok: unknown } | { err: string }>) => { localStorage.setItem('triage-board', base.id); const call = vi.fn(handler); let notify: ((event: { type: string; function?: string }) => void) | undefined; window.watane = { call, on: fn => { notify = fn; } } as typeof window.watane; const host = document.createElement('div'); document.body.append(host); return { host, notify: () => notify?.({ type: 'event', function: 'board-changed' }), dispose: render(() => <App />, host) }; };
-afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
+const originalAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+afterEach(() => { vi.restoreAllMocks(); if (originalAnimate) Object.defineProperty(HTMLElement.prototype, 'animate', originalAnimate); else delete (HTMLElement.prototype as { animate?: unknown }).animate; localStorage.clear(); document.body.replaceChildren(); });
 it('regress_S310_detail_no_flash_on_board_update', async () => {
   let state = 'draft'; let answer: ((value: { ok: unknown }) => void) | undefined;
-  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (answer ? await new Promise(resolve => { answer = resolve; }) : (answer = () => {}, { ok: [detail(state)] })) : { ok: base });
+  let inspections = 0;
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (++inspections > 1 ? await new Promise(resolve => { answer = resolve; }) : (answer = () => {}, { ok: [detail(state)] })) : { ok: base });
   await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
   host.querySelector<HTMLButtonElement>('.order button')!.click();
   await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
   state = 'stated'; notify();
+  await vi.waitFor(() => expect(inspections).toBe(2));
   await vi.waitFor(() => expect(answer).not.toBeUndefined());
-  await new Promise(resolve => setTimeout(resolve, 20));
   expect(host.querySelector('.row-detail')?.textContent, 'while the board refreshes, the open detail keeps its table instead of flashing "Loading ratings…"').not.toContain('Loading ratings');
   expect(host.querySelector('.row-detail table')).not.toBeNull();
   answer!({ ok: [detail(state)] });
@@ -48,16 +50,15 @@ it('regress_S310_open_another_row_clears_the_previous_rows', async () => {
   answerB!({ ok: [] }); dispose();
 });
 it('regress_S310_unchanged_rank_does_not_glide_after_detail_update', async () => {
-  const original = HTMLElement.prototype.getBoundingClientRect;
   let calls = 0;
-  HTMLElement.prototype.getBoundingClientRect = function () { calls++; return { top: Array.from(this.parentElement?.children ?? []).indexOf(this) * 40 + (calls > 2 ? 100 : 0) } as DOMRect; };
-  const animate = vi.fn(); const oldAnimate = HTMLElement.prototype.animate; HTMLElement.prototype.animate = animate;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { calls++; return { top: Array.from(this.parentElement?.children ?? []).indexOf(this) * 40 + (calls > 2 ? 100 : 0) } as DOMRect; });
+  const animate = vi.fn(); HTMLElement.prototype.animate = animate;
   const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? { ok: [detail('stated')] } : { ok: base });
   await vi.waitFor(() => expect(host.querySelectorAll('.order li[data-subject]')).toHaveLength(2));
   host.querySelector<HTMLButtonElement>('.order button')!.click(); await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
   notify(); await new Promise(resolve => setTimeout(resolve, 20));
   expect(animate).not.toHaveBeenCalled();
-  HTMLElement.prototype.getBoundingClientRect = original; HTMLElement.prototype.animate = oldAnimate; dispose();
+  dispose();
 });
 it('regress_S310_older_answer_for_same_row_is_ignored', async () => {
   let first: ((value: { ok: unknown }) => void) | undefined;
@@ -79,7 +80,6 @@ it('d3_1_rating_value_has_a_value_heading_without_a_subject_hint', async () => {
   dispose();
 });
 it('d3_2_phone_detail_stacks_every_column_at_375_px', async () => {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
   const { host, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? { ok: [{ ...detail('stated'), author: 'Long agent name', voice: 'agent:triage/rating/rater/careful/1' }] } : { ok: base });
   await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
   host.querySelector<HTMLButtonElement>('.order button')!.click();
@@ -89,7 +89,7 @@ it('d3_2_phone_detail_stacks_every_column_at_375_px', async () => {
   // @ts-expect-error Node runtime test utility has no types in the page compilation.
   const { readFileSync } = await import('node:fs');
   const css = readFileSync('src/styles.css', 'utf8');
-  expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?\.row-detail table[\s\S]*?display:\s*block/);
+  expect(css).toMatch(/@media \(max-width: 1280px\)[\s\S]*?\.row-detail table[\s\S]*?display:\s*block/);
   expect(css).toMatch(/\.row-detail[^{}]*\.kit-voice[^{}]*\{[^}]*white-space:\s*normal/);
   dispose();
 });

@@ -31,8 +31,8 @@ export function Worklist(props: { items: WorkItem[]; onTake: (item: WorkItem) =>
 export function Provenance(props: { capability: string; source: string; voice?: string }) {
   return <details class="kit-provenance"><summary>Provenance</summary><p><Show when={props.voice}>{voice => <VoiceMark voice={voice()} />}</Show> <span>{props.capability}: {props.source}</span></p></details>;
 }
-export function AttitudeTable(props: { rows: AttitudeRow[] }) {
-  return <div class="kit-table-scroll"><table><caption>Attitudes</caption><thead><tr><th>Subject</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th><th>History</th></tr></thead><tbody><For each={props.rows}>{row => <tr><td>{row.subject}</td><td><AuthorVoice author={row.author} voice={row.voice} /></td><td>{row.basis}</td><td>{row.state}</td><td>{row.provenance}</td><td>{row.history ?? '—'}</td></tr>}</For></tbody></table></div>;
+export function AttitudeTable(props: { rows: AttitudeRow[]; caption?: string; subjectHeading?: string }) {
+  return <div class="kit-table-scroll"><table><caption>{props.caption ?? "Attitudes"}</caption><thead><tr><th>{props.subjectHeading ?? "Subject"}</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th><th>History</th></tr></thead><tbody><For each={props.rows}>{row => <tr><td>{row.subject}</td><td><AuthorVoice author={row.author} voice={row.voice} /></td><td>{row.basis}</td><td>{row.state}</td><td>{row.provenance}</td><td>{row.history ?? '—'}</td></tr>}</For></tbody></table></div>;
 }
 export function InsideView(props: { nodes: AggregateNode[] }) {
   return <section class="kit-inside" aria-label="Inside view"><h2>Inside view</h2><ul><For each={props.nodes}>{node => <li><strong>{node.label}</strong><Show when={node.reads.length}> ← {node.reads.join(', ')}</Show></li>}</For></ul></section>;

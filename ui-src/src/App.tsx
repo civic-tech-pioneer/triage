@@ -85,7 +85,7 @@ export default function App() {
   const [progress, setProgress] = createSignal('');
   let shownBoard = '';
   let lensInFlight = false;
-  let refreshFailed = false;
+  let errorOrigin: 'action' | 'refresh' | null = null;
   const pendingRaters = () => pending().raters;
   const pendingPairs = () => pending().pairs;
   const keep = (next: Pending) => { setPending(next); savePending(boardId(), next); };
@@ -102,7 +102,7 @@ export default function App() {
   const lens = () => ({ population: population() });
   const refresh = async (id = boardId()) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   const errorMessage = (reason: unknown) => { const code = String(reason); return code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code; };
-  const run = async (action: () => Promise<void>) => { setBusy(true); try { await action(); setError(''); } catch (reason) { refreshFailed = false; setError(errorMessage(reason)); } finally { setBusy(false); } };
+  const run = async (action: () => Promise<void>) => { setBusy(true); try { await action(); errorOrigin = null; setError(''); } catch (reason) { errorOrigin = 'action'; setError(errorMessage(reason)); } finally { setBusy(false); } };
   const finishImport = async (id = boardId(), registered = 0) => {
     setImporting(true); setImported(registered);
     try { while (!await call<boolean>('continue-import', { board: id })) setImported(imported() + 1); }
@@ -198,7 +198,7 @@ export default function App() {
   onMount(() => {
     window.addEventListener('focus', retryAfterGrant);
     document.addEventListener('visibilitychange', retryAfterGrant);
-    window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) void refresh().then(() => { if (refreshFailed) { refreshFailed = false; setError(''); } }).catch(reason => { refreshFailed = true; setError(errorMessage(reason)); }); });
+    window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) void refresh().then(() => { if (errorOrigin === 'refresh') { errorOrigin = null; setError(''); } }).catch(reason => { if (errorOrigin !== 'action') { errorOrigin = 'refresh'; setError(errorMessage(reason)); } }); });
     void run(async () => { if (boardId()) await finishImport(); await refresh(); });
   });
   onCleanup(() => { window.removeEventListener('focus', retryAfterGrant); document.removeEventListener('visibilitychange', retryAfterGrant); });
@@ -213,7 +213,7 @@ export default function App() {
       const rows = await call<RatingDetail[]>('inspect-ratings', { board: boardId(), subject });
       if (openDetail() === subject && detailRequest === request) setDetailRows(rows);
     } catch (reason) {
-      if (openDetail() === subject && detailRequest === request) setError(errorMessage(reason));
+      if (openDetail() === subject && detailRequest === request) { errorOrigin = 'action'; setError(errorMessage(reason)); }
     } finally {
       if (openDetail() === subject && detailRequest === request) setDetailLoading(false);
     }

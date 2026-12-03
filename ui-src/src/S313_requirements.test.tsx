@@ -11,5 +11,6 @@ it('ac1_F_OUT_1_copies_order_with_source_links', async () => {
   window.watane = { call, on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('nav button')).not.toBeNull()); host.querySelector<HTMLButtonElement>('nav button')!.click();
+  // F-OUT-1: the copied order includes a link back to its source.
   await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('1. [Alpha](plan.md#L1)')); dispose();
 });

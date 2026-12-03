@@ -9,9 +9,9 @@ it('ac1_F_RAT_2_score_uses_rating_units_with_one_decimal', async () => {
   localStorage.setItem('triage-board', board.id);
   window.watane = { call: vi.fn(async name => name === 'api.inspect-ratings' ? { ok: [{ subject: item.subject, dimension: 'importance', author: 'Alice', voice: 'self', basis: 'opinion', state: 'stated', value: 8000, source: 'triage page' }] } : { ok: board }), on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
-  await vi.waitFor(() => expect(host.textContent).toContain('Score 8.0'));
+  await vi.waitFor(() => expect(host.textContent).toMatch(/Score 8\.0(?!\d)/));
   host.querySelector<HTMLButtonElement>('.order button')!.click();
-  await vi.waitFor(() => expect(host.querySelector('.row-detail')?.textContent).toContain('8.0'));
+  await vi.waitFor(() => expect(host.querySelector('.row-detail td[data-label="Value"]')?.textContent).toBe('8.0'));
   expect(host.textContent).not.toContain('8000.00'); dispose();
 });
 it('ac2_empty_row_says_no_ratings_after_loading', async () => {

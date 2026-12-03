@@ -81,7 +81,7 @@ def main():
             changed = page(preview, 'triage', 'api.open-board', {**edited, 'markdown': '- Beta\n'})
             if 'ok' not in changed:
                 failures.append(('regress_S275_edited_file_after_failed_open', failed, changed))
-            # F2.3: a reused scale left empty by partial grants gets its preset dimensions.
+            # F-RAT-1: a reused scale left empty by partial grants gets the importance and urgency preset.
             held = {f'local/rating#rating.{kind}' for kind in ['cell', 'dim', 'dimension', 'entry', 'frame', 'include', 'item']}
             partial = {'space': 'erin', 'source': 'partial.md', 'markdown': '- Alpha\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             for _ in range(4):

@@ -1305,8 +1305,9 @@ mod bridge_tests {
         assert_eq!(governed, subjects(&["q-a", "q-a"]));
     }
     #[test]
-    fn ac3_rating_score_and_override_map_to_prior_per_mille() {
+    fn ac3_f_rnk_1_rating_score_and_override_map_to_prior_per_mille() {
         assert_eq!(prior_milli(9.0, None), 1000);
+        // F-RNK-1: the rating score becomes the ranking prior.
         assert_eq!(prior_milli(4.5, None), 500);
         assert_eq!(prior_milli(2.0, Some(8000)), 889);
     }

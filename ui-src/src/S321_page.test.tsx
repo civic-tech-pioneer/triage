@@ -2,7 +2,7 @@
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
-const board: Board = { id: 'b', source: 'plan.md', space: 's', scale: 'scale', ranking: 'ranking', items: [{ subject: 'a', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false }], dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
+const board: Board = { id: 'b', source: 'plan.md', space: 's', scale: 'scale', ranking: 'ranking', items: [{ subject: 'a', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false }], dimensions: [{ id: 'importance', name: 'Importance' }], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 function mount(call: (name: string) => Promise<{ ok: unknown } | { err: string }>) { localStorage.setItem('triage-board', board.id); let changed: (() => void) | undefined; window.watane = { call: vi.fn((name: string) => name === 'api.continue-import' ? Promise.resolve({ ok: true }) : call(name)), on: handler => { changed = () => handler({ type: 'event', function: 'board-changed' }); } }; const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host); return { host, changed: () => changed?.(), dispose }; }
 it('ac1_lens_selection_survives_refresh_and_rating', async () => {
@@ -11,6 +11,10 @@ it('ac1_lens_selection_survives_refresh_and_rating', async () => {
   select.value = 'agents'; select.dispatchEvent(new Event('change', { bubbles: true }));
   await vi.waitFor(() => expect(select.value).toBe('agents'));
   changed(); await vi.waitFor(() => expect(select.value).toBe('agents'));
+  const rating = host.querySelector<HTMLSelectElement>('[aria-label="Alpha: Importance"]')!;
+  rating.value = '9000'; rating.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(window.watane.call).toHaveBeenCalledWith('api.rate', { board: 'b', subject: 'a', dimension: 'importance', milli: 9000 }));
+  await vi.waitFor(() => expect(select.value).toBe('agents'));
   dispose();
 });
 it('ac2_successful_later_refresh_clears_session_failure', async () => {

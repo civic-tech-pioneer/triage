@@ -6,6 +6,18 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S298: triage upkeep after S294 (board polish follow-ups)
+
+Sketched 2026-12-03 00:40 UTC by Deputy Scissors. Upkeep lane. Builder codex, reviewer claude. Exempt from the size rule (upkeep). spec-check: not rerun (polish on the page, a test and a fallback label, no spec text changes; last 22274e4).
+Issues: #28 (a retry after a grant refusal rereads the form and file and can create a different board), #29 (a worklist row whose item lookup fails shows its raw subject id), #30 (no regression that a refused ranking add still calls rating and leaves registration pending). Not #3 (C2 interim: waits on the D-AUTH signature design).
+Outcomes (user-sim, on the real programs with attitudes, rating, ranking and deliberation from main):
+1. After a refused grant, changing the form or file before returning does not change the board the automatic retry creates: it opens the board first asked for (#28; guard: core).
+2. A worklist row whose item cannot be looked up shows a neutral label, never a raw subject id (#29; polish).
+3. A regression test proves that when ranking refuses an add, rating is still called and the item's registration stays pending (#30; guard).
+The PR body lists `Fixes #n` per issue closed, and names any item left open.
+Touches: `logic/`, `ui-src/`, `ui/` (rebuilt), `tests/`, `factory/tasks/`. Interfaces: none created or changed; consumes C1 to C4 as on their main.
+Constraints: no edits outside triage. D-SBR and the S289 F2.1 known limit stand. `deputy compares`: none (no design for the triage page beyond the UI kit).
+
 ## Done
 
 ## Deputy decisions

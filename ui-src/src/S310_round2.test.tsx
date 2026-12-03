@@ -69,3 +69,38 @@ it('regress_S310_older_answer_for_same_row_is_ignored', async () => {
   first!({ ok: [detail('draft')] }); await new Promise(resolve => setTimeout(resolve, 0));
   expect(host.querySelector('.row-detail')?.textContent).not.toContain('draft'); dispose();
 });
+it('d3_1_rating_value_has_a_value_heading_without_a_subject_hint', async () => {
+  const { host, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? { ok: [detail('stated')] } : { ok: base });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  expect(host.querySelector('.row-detail th')?.textContent).toBe('Value');
+  expect(host.querySelector('.row-detail')?.textContent).not.toContain('The Subject column');
+  dispose();
+});
+it('d3_2_phone_detail_stacks_every_column_at_375_px', async () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+  const { host, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? { ok: [{ ...detail('stated'), author: 'Long agent name', voice: 'agent:triage/rating/rater/careful/1' }] } : { ok: base });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  const cells = Array.from(host.querySelectorAll<HTMLElement>('.row-detail tbody td'));
+  expect(cells.map(cell => cell.dataset.label)).toEqual(['Value', 'Author and voice', 'Basis', 'State', 'Provenance']);
+  // @ts-expect-error Node runtime test utility has no types in the page compilation.
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync('src/styles.css', 'utf8');
+  expect(css).toMatch(/@media \(max-width: 480px\)[\s\S]*?\.row-detail table[\s\S]*?display:\s*block/);
+  expect(css).toMatch(/\.row-detail[^{}]*\.kit-voice[^{}]*\{[^}]*white-space:\s*normal/);
+  dispose();
+});
+it('regress_S310_detail_with_no_ratings_no_flash_on_board_update', async () => {
+  let calls = 0; let answer: ((value: { ok: unknown }) => void) | undefined;
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (++calls === 1 ? { ok: [] } : await new Promise(resolve => { answer = resolve; })) : { ok: base });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail')?.textContent).not.toContain('Loading ratings'));
+  notify();
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  expect(host.querySelector('.row-detail')?.textContent, 'an open row with no ratings keeps its view while the board refreshes').not.toContain('Loading ratings');
+  answer!({ ok: [] }); dispose();
+});

@@ -1088,6 +1088,7 @@ export!(Mod);
 mod bridge_tests {
     use super::*;
     #[test]
+    // F-ITM-2: reload retains the subject, changes its body, and marks a removed item gone.
     fn ac1_reload_keeps_subjects_and_marks_removed_items_gone() {
         let first = source::parse("plan.md", "# Alpha\nold\n# Beta").expect("first");
         let initial =
@@ -1223,6 +1224,7 @@ mod bridge_tests {
     /// A 6-item board: the score is the mean of the item's base and, once tested, its "holds up"
     /// (rating leaves an unrated dimension out); the order is by score.
     #[test]
+    // F-TOP-2: the doubted answer lowers the item and opens the successor.
     fn s289_ac4_a_doubted_item_leaves_the_top_and_the_top_settles() {
         let base = [
             ("a", 8.0),

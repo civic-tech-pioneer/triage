@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /** Kit token contrast at WCAG 2.2 AA in light and dark, owned by design/TECHNICAL.md section 6 ("Look: Drift"). */
 import { expect, test } from 'vitest';
-// @ts-ignore Node runtime test utility
+// @ts-expect-error Node runtime test utility has no types in the page compilation.
 import { readFileSync } from 'node:fs';
 const css = readFileSync('src/kit/tokens.css', 'utf8');
 const pageCss = readFileSync('src/styles.css', 'utf8');
@@ -40,7 +40,7 @@ export function checks(t: Theme): Check[] {
   text('ink', [...grounds, ...cards]);
   text('muted', [...grounds, ...cards]);
   text('accent', [['paper', need('paper')], ...cards]);
-  text('danger', [['paper', need('paper')], ['surface', need('surface')]]);
+  text('danger', [['paper', need('paper')], ['surface', need('surface')], ['surface-2', need('surface-2')]]);
   text('accent-ink', [['accent', need('accent')]]);
   text('hl-ink', [['hl', need('hl')]]);
   text('agent', [['agent-paper', need('agent-paper')], ['surface', need('surface')]]);

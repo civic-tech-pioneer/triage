@@ -84,6 +84,30 @@
       },
       "rate": {
         "ok": "rating:1"
+      },
+      "inspect": {
+        "ok": [
+          {
+            "id": "r:1",
+            "author": "person:alice",
+            "voice": "self",
+            "basis": "opinion",
+            "state": "stated",
+            "value": 8000,
+            "source": "triage page",
+            "seq": 1
+          },
+          {
+            "id": "r:2",
+            "author": "agent:x",
+            "voice": "agent:x/rater",
+            "basis": "opinion",
+            "state": "draft",
+            "value": null,
+            "source": "rater",
+            "seq": 2
+          }
+        ]
       }
     },
     "mods:ranking/api": {
@@ -224,6 +248,57 @@
       },
       "returns": {
         "ok": "board:7785a7ea461677a6"
+      }
+    },
+    {
+      "call": "api.inspect-ratings",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1"
+      },
+      "returns": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "dimension": "importance",
+            "author": "person:alice",
+            "voice": "self",
+            "basis": "opinion",
+            "state": "stated",
+            "value": 8000,
+            "source": "triage page"
+          },
+          {
+            "subject": "item:1",
+            "dimension": "importance",
+            "author": "agent:x",
+            "voice": "agent:x/rater",
+            "basis": "opinion",
+            "state": "draft",
+            "value": null,
+            "source": "rater"
+          }
+        ]
+      }
+    },
+    {
+      "call": "api.inspect-ratings",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:9"
+      },
+      "returns": {
+        "err": "item_not_on_board"
+      }
+    },
+    {
+      "call": "api.inspect-ratings",
+      "args": {
+        "board": "board:none",
+        "subject": "item:1"
+      },
+      "returns": {
+        "err": "board_missing"
       }
     },
     {

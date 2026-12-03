@@ -68,6 +68,8 @@ export default function App() {
   const [imported, setImported] = createSignal(0);
   const [pending, setPending] = createSignal<Pending>(loadPending(boardId()));
   const [grantWait, setGrantWait] = createSignal<string | null>(null);
+  type OpenArgs = { space: string; source: string; markdown: string; 'rater-profile': string | null; 'comparer-profile': string | null; 'deliberation-roles': string[] };
+  let pendingOpen: OpenArgs | null = null;
   const [progress, setProgress] = createSignal('');
   let shownBoard = '';
   const pendingRaters = () => pending().raters;
@@ -91,6 +93,14 @@ export default function App() {
     try { while (!await call<boolean>('continue-import', { board: id })) setImported(imported() + 1); }
     finally { setImporting(false); }
   };
+  const openRequested = async (args: OpenArgs) => {
+    let id: string;
+    try { id = await call<string>('open-board', args); setGrantWait(null); pendingOpen = null; }
+    catch (reason) { if (String(reason).includes('not_granted')) { pendingOpen = args; setGrantWait(args.space); } throw reason; }
+    setBoardId(id); localStorage.setItem('triage-board', id); setPending(loadPending(id));
+    await finishImport(id, 1);
+    await refresh(id);
+  };
   const importFile = () => run(async () => {
     const picked = file(); if (!picked) throw new Error('Choose a markdown file');
     const markdown = await readMarkdown(picked);
@@ -98,12 +108,10 @@ export default function App() {
       const args = { board: boardId(), markdown }; checkSourceCallSize(args); await call<null>('reload', args);
     } else {
       const args = { space: space(), source: sourceLabel() || picked.name, markdown, 'rater-profile': rater() || null, 'comparer-profile': comparer() || null, 'deliberation-roles': roles() }; checkSourceCallSize(args);
-      let id: string;
-      try { id = await call<string>('open-board', args); setGrantWait(null); }
-      catch (reason) { if (String(reason).includes('not_granted')) setGrantWait(args.space); throw reason; }
-      setBoardId(id); localStorage.setItem('triage-board', id); setPending(loadPending(id));
+      await openRequested(args);
+      return;
     }
-    await finishImport(boardId(), 1); // open-board and reload register the first item themselves
+    await finishImport(boardId(), 1); // reload registers the first item itself
     await refresh();
   });
   const rate = (subject: string, dimension: string, milli: number) => run(async () => { await call<string>('rate', { board: boardId(), subject, dimension, milli }); await refresh(); });
@@ -163,7 +171,7 @@ export default function App() {
     await navigator.clipboard.writeText(text);
   });
   // A refused Create board waits for the approvals in Attitudes, then tries again when the person returns.
-  const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); void importFile(); } };
+  const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); const args = pendingOpen; if (args) void run(() => openRequested(args)); } };
   onMount(() => {
     window.addEventListener('focus', retryAfterGrant);
     document.addEventListener('visibilitychange', retryAfterGrant);
@@ -187,7 +195,7 @@ export default function App() {
       <section class="grid"><div class="panel"><h2>Order</h2><Show when={unplaced().length}>{count => <p class="hint">{count()} {count() === 1 ? 'item' : 'items'} not placed yet: compare {count() === 1 ? 'it' : 'them'}, or confirm {count() === 1 ? 'its draft prior' : 'their draft priors'} in <a href={attitudesUrl()}>Attitudes</a>.</p>}</Show><ol class="order"><For each={current().order}>{row => <li><LinkBack link={item(row.subject)?.link}><Title text={row.title} /></LinkBack><span class="tag">{row.certainty}</span><small>{row.comparisons} comparisons</small></li>}</For><For each={unplaced()}>{entry => <li class="unplaced"><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><span class="tag">not placed yet</span></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { const pair = await call<string>('run-comparer', { board: boardId(), lens: lens() }); addPair(pair); await refresh(); })}>Run comparer</button><button disabled={busy()} onClick={runPairs}>Run up to 20 pairs</button><For each={pendingPairs()}>{pair => <button disabled={busy()} onClick={() => run(async () => { await completePair(pair); await refresh(); })}>Complete comparer: {pair}</button>}</For></Show><Show when={firstTwo()}>{pair => <div class="compare"><h3>Compare the first two</h3><button disabled={busy()} onClick={() => compare(pair()[0], pair()[1], 'a')}>Prefer first</button><button disabled={busy()} onClick={() => compare(pair()[0], pair()[1], 'b')}>Prefer second</button><button disabled={busy()} onClick={() => compare(pair()[0], pair()[1], 'equal')}>Equal</button></div>}</Show></div>
       <div class="panel"><h2>Rating</h2><label>Add dimension <input value={dimensionName()} onInput={event => setDimensionName(event.currentTarget.value)} /></label><button disabled={busy() || !dimensionName().trim()} onClick={() => run(async () => { await call<string>('add-dimension', { board: boardId(), name: dimensionName(), direction: 'value', weight: 1000 }); setDimensionName(''); await refresh(); })}>Add</button><Show when={current()['rater-profile']}><button disabled={busy()} onClick={runAllRaters}>Run raters for all items</button><Show when={pendingRaters().length}><button disabled={busy()} onClick={completeAllRaters}>Complete all raters</button></Show></Show><div class="items"><For each={activeItems()}>{entry => <article id={`item-${entry.subject}`}><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><p>{entry.body}</p><p><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong> · Score {rating(entry.subject)?.score?.toFixed(2) ?? '—'}</p><For each={current().dimensions.filter(rateable)}>{dimension => <label>{dimension.name} <select aria-label={`${entry.title}: ${dimension.name}`} onChange={event => { if (event.currentTarget.value) void rate(entry.subject, dimension.id, Number(event.currentTarget.value)); }}><option value="">Rate…</option><For each={[1,2,3,4,5,6,7,8,9]}>{value => <option value={value * 1000}>{value}</option>}</For></select></label>}</For><Show when={current()['rater-profile']}><button disabled={busy()} onClick={() => run(async () => { for (const dimension of current().dimensions.filter(rateable)) await runRater(entry.subject, dimension.id); await refresh(); })}>Run rater</button><Show when={pendingRaters().some(item => item.subject === entry.subject)}><button disabled={busy()} onClick={() => run(async () => { await completeRaters(entry.subject); await refresh(); })}>Complete rater</button></Show></Show></article>}</For></div><Show when={current().items.some(entry => entry.gone)}><h3>Gone from source</h3><ul><For each={current().items.filter(entry => entry.gone)}>{entry => <li>{entry.title}</li>}</For></ul></Show></div></section>
       <section class="panel" aria-label="Top, tested"><h2>Top, tested</h2><Show when={current()['test-issue']}>{issue => <p role="alert" class="error"><Show when={issue().includes('not_granted')} fallback={issue()}>Approve deliberation's access to triage items in <a href={attitudesUrl()}>Attitudes</a></Show></p>}</Show><ul class="tested"><For each={current().tested}>{row => <li><strong>{item$(row.subject)?.title ?? row.subject}</strong> <span>{row.answer === null ? 'no answer yet' : `answer ${(row.answer / 1000).toFixed(2)}`}</span><Show when={row['holds-up'] !== null}><span> holds up draft {((row['holds-up'] as number) / 1000).toFixed(1)}</span></Show> <small>{row.question}</small> <a href={deliberationUrl()}>Open in Deliberation</a></li>}</For></ul><p class="hint">The "holds up" draft counts once confirmed in Attitudes.</p><button disabled={busy()} onClick={() => run(async () => { try { await call<null>('test-top', { board: boardId() }); } finally { await refresh(); } })}>Test the top again</button></section>
-      <section class="panel" aria-label="Worklist"><h2>Worklist</h2><ol class="work"><For each={current().work}>{work => <li><button onClick={() => document.getElementById(`item-${work.subject}`)?.scrollIntoView()}>{work.need}: {item(work.subject)?.title ?? work.subject}<Show when={work.other}>{other => <> ↔ {item(other())?.title ?? other()}</>}</Show></button><p>{work.reason}</p><small>{work.source} · priority {(work.priority / 1000).toFixed(2)}</small><Show when={work.source === 'deliberation'}><p><strong>crux</strong></p><a href={deliberationUrl()}>Open in Deliberation</a></Show><Show when={work.source === 'deliberation' ? null : work.other}>{other => <div class="compare"><button disabled={busy()} onClick={() => compare(work.subject, other(), 'a')}>Prefer {item(work.subject)?.title ?? work.subject}</button><button disabled={busy()} onClick={() => compare(work.subject, other(), 'b')}>Prefer {item(other())?.title ?? other()}</button><button disabled={busy()} onClick={() => compare(work.subject, other(), 'equal')}>Equal</button></div>}</Show></li>}</For></ol></section>
+      <section class="panel" aria-label="Worklist"><h2>Worklist</h2><ol class="work"><For each={current().work}>{work => <li><button onClick={() => document.getElementById(`item-${work.subject}`)?.scrollIntoView()}>{work.need}: {item(work.subject)?.title ?? 'Unknown item'}<Show when={work.other}>{other => <> ↔ {item(other())?.title ?? 'Unknown item'}</>}</Show></button><p>{work.reason}</p><small>{work.source} · priority {(work.priority / 1000).toFixed(2)}</small><Show when={work.source === 'deliberation'}><p><strong>crux</strong></p><a href={deliberationUrl()}>Open in Deliberation</a></Show><Show when={work.source === 'deliberation' ? null : work.other}>{other => <div class="compare"><button disabled={busy()} onClick={() => compare(work.subject, other(), 'a')}>Prefer {item(work.subject)?.title ?? 'Unknown item'}</button><button disabled={busy()} onClick={() => compare(work.subject, other(), 'b')}>Prefer {item(other())?.title ?? 'Unknown item'}</button><button disabled={busy()} onClick={() => compare(work.subject, other(), 'equal')}>Equal</button></div>}</Show></li>}</For></ol></section>
       <p class="hint">Your ratings and comparisons are drafts until confirmed in <a href={attitudesUrl()}>Attitudes</a>. Enable chosen roles there before running them.</p>
     </>}</Show>
   </main>;

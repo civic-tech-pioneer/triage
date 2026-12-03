@@ -133,6 +133,7 @@ page tries a refused Create board again when the person comes back to it (sectio
 ## 5. Parts
 
 - Logic: sources, the board, `triage.worklist`.
+- Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
 - Page: built from the attitudes UI kit (`../attitudes/design/TECHNICAL.md`
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the lens switch.

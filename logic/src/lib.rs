@@ -795,6 +795,33 @@ impl api::Guest for Mod {
         import_entries(&mut board, &markdown)?;
         Ok(id)
     }
+    fn inspect_ratings(board: String, subject: String) -> Result<Vec<api::RatingDetail>, String> {
+        let board = self::board(&board)?;
+        if !board
+            .items
+            .iter()
+            .any(|item| item.subject == subject && !item.gone)
+        {
+            return Err("item_not_on_board".into());
+        }
+        let dimensions = rating::get(&board.scale)?.dimensions;
+        let mut rows = Vec::new();
+        for dimension in dimensions {
+            for rating in rating::inspect(&board.scale, &subject, Some(&dimension.id))? {
+                rows.push(api::RatingDetail {
+                    subject: subject.clone(),
+                    dimension: dimension.name.clone(),
+                    author: rating.author,
+                    voice: rating.voice,
+                    basis: rating.basis,
+                    state: rating.state,
+                    value: rating.value,
+                    source: rating.source,
+                });
+            }
+        }
+        Ok(rows)
+    }
     fn reload(board: String, markdown: String) -> Result<(), String> {
         import_entries(&mut self::board(&board)?, &markdown)
     }

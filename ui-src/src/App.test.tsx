@@ -72,18 +72,20 @@ describe('triage page', () => {
     const offered = { ...sample, items: [...sample.items, { subject: 'item:2', title: 'Repair bridge', body: '', link: 'plan.md#L3', gone: false }], work: [
       { subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Known pair', priority: 900, source: 'ranking' },
       { subject: 'missing:1', other: 'item:2', need: 'compare', reason: 'Unknown pair', priority: 800, source: 'ranking' },
+      { subject: 'item:1', other: 'missing:2', need: 'compare', reason: 'Unknown other', priority: 700, source: 'ranking' },
     ] };
     const call = vi.fn(async () => ({ ok: offered }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
-    await vi.waitFor(() => expect(host.querySelectorAll('ol.work li')).toHaveLength(2));
+    await vi.waitFor(() => expect(host.querySelectorAll('ol.work li')).toHaveLength(3));
     const rows = host.querySelectorAll('ol.work li');
     expect(rows[0].textContent).toContain('Repair lights');
     expect(rows[1].textContent).toContain('Unknown item');
     expect(rows[1].textContent).not.toContain('missing:1');
     expect(rows[0].querySelector<HTMLButtonElement>('.compare button:last-child')?.disabled).toBe(false);
     expect(rows[1].querySelector<HTMLButtonElement>('.compare button:last-child')?.disabled).toBe(true);
+    expect(rows[2].querySelector<HTMLButtonElement>('.compare button:last-child')?.disabled).toBe(true);
     rows[0].querySelector<HTMLButtonElement>('.compare button:last-child')?.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: sample.id, a: 'item:1', b: 'item:2', choice: 'equal' }));
     dispose();

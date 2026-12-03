@@ -47,3 +47,25 @@ it('regress_S310_open_another_row_clears_the_previous_rows', async () => {
   expect(host.querySelector('.row-detail table')).toBeNull();
   answerB!({ ok: [] }); dispose();
 });
+it('regress_S310_unchanged_rank_does_not_glide_after_detail_update', async () => {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  let calls = 0;
+  HTMLElement.prototype.getBoundingClientRect = function () { calls++; return { top: Array.from(this.parentElement?.children ?? []).indexOf(this) * 40 + (calls > 2 ? 100 : 0) } as DOMRect; };
+  const animate = vi.fn(); const oldAnimate = HTMLElement.prototype.animate; HTMLElement.prototype.animate = animate;
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? { ok: [detail('stated')] } : { ok: base });
+  await vi.waitFor(() => expect(host.querySelectorAll('.order li[data-subject]')).toHaveLength(2));
+  host.querySelector<HTMLButtonElement>('.order button')!.click(); await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  notify(); await new Promise(resolve => setTimeout(resolve, 20));
+  expect(animate).not.toHaveBeenCalled();
+  HTMLElement.prototype.getBoundingClientRect = original; HTMLElement.prototype.animate = oldAnimate; dispose();
+});
+it('regress_S310_older_answer_for_same_row_is_ignored', async () => {
+  let first: ((value: { ok: unknown }) => void) | undefined;
+  let calls = 0;
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? ++calls === 1 ? await new Promise(resolve => { first = resolve; }) : { ok: [detail('stated')] } : { ok: base });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click(); await vi.waitFor(() => expect(first).toBeDefined());
+  notify(); await vi.waitFor(() => expect(host.querySelector('.row-detail')?.textContent).toContain('stated'));
+  first!({ ok: [detail('draft')] }); await new Promise(resolve => setTimeout(resolve, 0));
+  expect(host.querySelector('.row-detail')?.textContent).not.toContain('draft'); dispose();
+});

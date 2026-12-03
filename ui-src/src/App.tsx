@@ -1,6 +1,6 @@
 /** Picked markdown plans and the composed board, owned by design/TECHNICAL.md section 5. */
 import { createSignal, For, Show, onCleanup, onMount, type JSX } from 'solid-js';
-import { AttitudeTable, type AttitudeRow } from './kit';
+import { AuthorVoice } from './kit';
 
 type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { scale?: string } }) => void) => void };
@@ -205,7 +205,6 @@ export default function App() {
   const unplaced = () => activeItems().filter(entry => !board()?.order.some(row => row.subject === entry.subject));
   const loadDetail = async (subject: string) => {
     const request = ++detailRequest;
-    if (detailRows().length === 0) setDetailLoading(true);
     try {
       const rows = await call<RatingDetail[]>('inspect-ratings', { board: boardId(), subject });
       if (openDetail() === subject && detailRequest === request) setDetailRows(rows);
@@ -219,10 +218,11 @@ export default function App() {
     if (openDetail() === subject) { setOpenDetail(''); setDetailRows([]); detailRequest++; return; }
     setOpenDetail(subject);
     setDetailRows([]);
+    setDetailLoading(true);
     void loadDetail(subject);
   };
   const detailDimensions = () => [...new Set(detailRows().map(row => row.dimension))];
-  const detailTable = () => <Show when={detailRows().length || !detailLoading()} fallback="Loading ratings…"><p class="hint">The Subject column shows the rating value.</p><For each={detailDimensions()}>{(dimension, index) => <section class="dimension-detail" aria-labelledby={`rating-dimension-${index()}`}><h3 id={`rating-dimension-${index()}`}>{item(openDetail())?.title ?? 'Item'}: {dimension}</h3><AttitudeTable rows={detailRows().filter(row => row.dimension === dimension).map(row => ({ subject: row.value === null ? 'Declined' : (row.value / 1000).toFixed(1), author: row.author, voice: row.voice, basis: row.basis, state: row.state, provenance: row.source }))} /></section>}</For></Show>;
+  const detailTable = () => <Show when={!detailLoading()} fallback="Loading ratings…"><For each={detailDimensions()}>{(dimension, index) => <section class="dimension-detail" aria-labelledby={`rating-dimension-${index()}`}><h3 id={`rating-dimension-${index()}`}>{item(openDetail())?.title ?? 'Item'}: {dimension}</h3><div class="kit-table-scroll"><table aria-labelledby={`rating-dimension-${index()}`}><thead><tr><th>Value</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th></tr></thead><tbody><For each={detailRows().filter(row => row.dimension === dimension)}>{row => <tr><td data-label="Value">{row.value === null ? 'Declined' : (row.value / 1000).toFixed(1)}</td><td data-label="Author and voice"><AuthorVoice author={row.author} voice={row.voice} /></td><td data-label="Basis">{row.basis}</td><td data-label="State">{row.state}</td><td data-label="Provenance">{row.source}</td></tr>}</For></tbody></table></div></section>}</For></Show>;
   onCleanup(() => clearTimeout(movementTimer));
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>

@@ -1,6 +1,7 @@
 """S313 F1.1: opened rating fields fit the Order column at phone and desktop widths (TECHNICAL 5)."""
 import json
 import os
+import shutil
 import subprocess
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -67,7 +68,9 @@ def main():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        env = dict(os.environ, CHROMIUM_PATH=os.environ.get('CHROMIUM_PATH', '/usr/bin/chromium'))
+        env = dict(os.environ)
+        if 'CHROMIUM_PATH' not in env and shutil.which('chromium'):
+            env['CHROMIUM_PATH'] = shutil.which('chromium')
         result = subprocess.run(['node', '-e', BROWSER, f'http://127.0.0.1:{server.server_port}/'], cwd=ROOT, env=env, text=True, capture_output=True, timeout=120)
         assert result.returncode == 0, result.stderr + result.stdout
         failures = json.loads(result.stdout.strip().splitlines()[-1])

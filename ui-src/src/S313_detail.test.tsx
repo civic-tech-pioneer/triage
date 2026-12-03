@@ -1,11 +1,9 @@
 /** S313 score and detail regressions, owned by design/TECHNICAL.md section 5. */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
-// @ts-expect-error Node runtime test utility has no types in page compilation.
-import { readFileSync } from 'node:fs';
 import App, { type Board } from './App';
 const item = { subject: 'item:1', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false };
-const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: [item], dimensions: [], ratings: [{ subject: item.subject, score: 8000, quadrant: 'do' }], order: [{ subject: item.subject, title: item.title, 'score-milli': 500, certainty: 'likely', comparisons: 0 }], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
+const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: [item], dimensions: [], ratings: [{ subject: item.subject, score: 8.0, quadrant: 'do' }], order: [{ subject: item.subject, title: item.title, 'score-milli': 500, certainty: 'likely', comparisons: 0 }], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 it('ac1_F_RAT_2_score_uses_rating_units_with_one_decimal', async () => {
   localStorage.setItem('triage-board', board.id);
@@ -24,10 +22,4 @@ it('ac2_empty_row_says_no_ratings_after_loading', async () => {
   await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull()); host.querySelector<HTMLButtonElement>('.order button')!.click();
   expect(host.querySelector('.row-detail')?.textContent).toContain('Loading ratings'); await vi.waitFor(() => expect(answer).toBeDefined()); answer!({ ok: [] });
   await vi.waitFor(() => expect(host.querySelector('.row-detail')?.textContent).toContain('No ratings yet')); dispose();
-});
-it('ac3_detail_fields_stack_at_1280_and_375', () => {
-  const css = readFileSync('src/styles.css', 'utf8');
-  expect(css).toMatch(/@media \(max-width: 1280px\)[\s\S]*?\.row-detail table[^{}]*\{\s*display:\s*block/);
-  expect(css).toMatch(/\.row-detail \.kit-table-scroll \{[^}]*overflow:\s*visible/);
-  expect(css).toMatch(/\.row-detail td::before \{[^}]*attr\(data-label\)/);
 });

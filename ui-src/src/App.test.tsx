@@ -21,7 +21,7 @@ describe('triage page', () => {
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
-    expect(host.textContent).toContain('Score 7.5'); // F-RAT-2: score and quadrant are shown together.
+    expect(host.querySelector<HTMLElement>('.items article')?.textContent).toContain('do · Score 7.5'); // F-RAT-2: quadrant and score are shown together.
     expect(host.textContent).toContain('likely'); // F-RNK-2: certainty is shown per item.
     expect(host.textContent).toContain('Different ratings');
     expect(host.querySelector('a[href="plan.md#L2"]')).toBeNull();

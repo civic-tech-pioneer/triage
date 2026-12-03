@@ -6,7 +6,7 @@ type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { scale?: string } }) => void) => void };
 declare global { interface Window { watane: Watane } }
 const HOLDS_UP = 'holds up';
-const formatScore = (score: number | null | undefined): string => score == null ? '—' : (score > 9 ? score / 1000 : score).toFixed(1);
+const formatScore = (score: number | null | undefined): string => score == null ? '—' : score.toFixed(1);
 type Population = 'people' | 'agents' | 'both';
 type Item = { subject: string; title: string; body: string; link: string; gone: boolean };
 type Dimension = { id: string; name: string };

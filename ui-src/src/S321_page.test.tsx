@@ -28,3 +28,28 @@ it('ac3_role_conflict_has_actionable_words', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('already running on another board'));
   expect(host.querySelector('[role=alert]')?.textContent).not.toContain('role_conflict'); dispose();
 });
+it('regress_S321_run_error_survives_background_refresh', async () => {
+  const { host, changed, dispose } = mount(async name => name === 'api.set-lens' ? { err: 'session_refused' } : { ok: board });
+  const select = await vi.waitFor(() => { const e = host.querySelector<HTMLSelectElement>('nav select'); expect(e).not.toBeNull(); return e!; });
+  select.value = 'agents'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('session was refused'));
+  changed(); await new Promise(r => setTimeout(r, 50));
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('session was refused');
+  dispose();
+});
+it('regress_S321_role_disabled_in_words', async () => {
+  const { host, dispose } = mount(async name => name === 'api.get' ? { ok: { ...board, 'rater-profile': 'p1' } } : name === 'api.run-rater' ? { err: 'role_disabled' } : { ok: null });
+  const button = await vi.waitFor(() => { const b = [...host.querySelectorAll('button')].find(x => x.textContent === 'Run raters for all items'); expect(b).toBeDefined(); return b!; });
+  button.click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  expect(host.querySelector('[role=alert]')?.textContent).not.toMatch(/Error: |role_disabled/);
+  dispose();
+});
+it('regress_S321_role_conflict_names_the_profile', async () => {
+  const { host, dispose } = mount(async name => name === 'api.get' ? { err: 'role_conflict' } : { ok: null });
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+  const text = host.querySelector('[role=alert]')?.textContent ?? '';
+  expect(text).not.toContain('Finish that run');
+  expect(text.toLowerCase()).toContain('profile');
+  dispose();
+});

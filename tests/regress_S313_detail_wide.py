@@ -19,7 +19,9 @@ BOARD = {
 }
 DETAIL = [{'subject': 'item:1', 'dimension': 'importance', 'author': 'An agent with a long author name',
            'voice': 'agent:triage/rating/rater/a-very-long-agent-identity/1', 'basis': 'assessment',
-           'state': 'stated', 'value': 8000, 'source': 'triage page: rating scores from a long source label'}]
+           'state': 'stated', 'value': 8000, 'source': 'triage page: rating scores from a long source label'},
+          {'subject': 'item:1', 'dimension': 'importance', 'author': 'Bob', 'voice': 'self', 'basis': 'opinion',
+           'state': 'stated', 'value': 7000, 'source': 'Bob on triage page'}]
 STUB = 'window.watane = { on: () => {}, call: async name => ({ ok: name === "api.get" ? ' + json.dumps(BOARD) + ' : name === "api.inspect-ratings" ? ' + json.dumps(DETAIL) + ' : true }) };'
 
 class Handler(SimpleHTTPRequestHandler):
@@ -46,16 +48,19 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
   const failures = [];
   try {
-    for (const width of [375, 1280, 1440, 1920]) {
-      const page = await browser.newPage({ viewport: { width, height: 900 } });
+    for (const width of [375, 1280, 1440, 1920]) for (const scheme of ['light', 'dark']) {
+      const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: scheme });
       await page.addInitScript(() => localStorage.setItem('triage-board', 'board:1'));
       await page.goto(process.argv[1]);
       await page.getByRole('button', { name: 'Ratings for Fix the login bug' }).click();
-      await page.locator('.row-detail tbody tr').waitFor();
+      await page.locator('.row-detail tbody tr').first().waitFor();
+      if (await page.locator('.row-detail tbody tr').count() !== 2) failures.push([width, scheme, 'expected two records']);
       const hidden = await page.$$eval('.row-detail .kit-table-scroll', els => els.map(e => [e.scrollWidth, e.clientWidth]).filter(([s, c]) => s > c));
-      if (hidden.length) failures.push([width, hidden]);
+      if (hidden.length) failures.push([width, scheme, hidden]);
       const labels = await page.locator('.row-detail td').evaluateAll(els => els.map(e => e.dataset.label));
-      if (labels.join('|') !== 'Value|Author and voice|Basis|State|Provenance') failures.push([width, labels]);
+      if (labels.join('|') !== 'Value|Author and voice|Basis|State|Provenance|Value|Author and voice|Basis|State|Provenance') failures.push([width, scheme, labels]);
+      const separator = await page.locator('.row-detail tbody tr').nth(1).evaluate(row => { const style = getComputedStyle(row); return { gap: parseFloat(style.marginTop), rule: parseFloat(style.borderTopWidth) }; });
+      if (separator.gap < 8 || separator.rule < 2) failures.push([width, scheme, separator]);
       await page.close();
     }
   } finally { await browser.close(); }

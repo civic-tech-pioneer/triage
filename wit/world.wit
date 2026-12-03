@@ -7,6 +7,7 @@ interface api {
   record item { subject: string, title: string, body: string, link: string, gone: bool }
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string> }
+  record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32> }
@@ -15,6 +16,7 @@ interface api {
   reload: func(board: string, markdown: string) -> result<_, string>;
   continue-import: func(board: string) -> result<bool, string>;
   get: func(board: string, lens: lens) -> result<board-view, string>;
+  inspect-ratings: func(board: string, subject: string) -> result<list<rating-detail>, string>;
   set-lens: func(board: string, lens: lens) -> result<_, string>;
   bridge: func(board: string, lens: lens) -> result<_, string>;
   rate: func(board: string, subject: string, dimension: string, milli: u32) -> result<_, string>;

@@ -270,13 +270,12 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
         .map(|item| item.subject.clone())
         .collect();
     if !to_register.is_empty() {
-        register_pending(&mut board.registered, &to_register, || {
-            both(
-                || ranking_adapter::add(&board.ranking, &to_register),
-                || rating::add(&board.scale, &to_register),
-            )?;
-            Ok(())
-        })?;
+        register_pending(
+            &mut board.registered,
+            &to_register,
+            |one| ranking_adapter::add(&board.ranking, one),
+            |one| rating::add(&board.scale, one),
+        )?;
     }
     for entry in &entries {
         if let Some(item) = known.iter_mut().find(|item| item.key == entry.key) {
@@ -630,23 +629,33 @@ fn both<A, B>(
     let second = second();
     Ok((first?, second?))
 }
+/// Asks both providers even when ranking refuses, keeping the first error.
+fn ask_both_adds(
+    subjects: &[String],
+    ranking_add: impl FnOnce(&[String]) -> Result<(), String>,
+    rating_add: impl FnOnce(&[String]) -> Result<(), String>,
+) -> Result<(), String> {
+    both(|| ranking_add(subjects), || rating_add(subjects))?;
+    Ok(())
+}
 /// Marks registration only after both providers accept it; a refused item stays pending.
 fn register_pending(
     registered: &mut Vec<String>,
     subjects: &[String],
-    add: impl FnOnce() -> Result<(), String>,
+    ranking_add: impl FnOnce(&[String]) -> Result<(), String>,
+    rating_add: impl FnOnce(&[String]) -> Result<(), String>,
 ) -> Result<(), String> {
-    add()?;
+    ask_both_adds(subjects, ranking_add, rating_add)?;
     registered.extend(subjects.iter().cloned());
     Ok(())
 }
 /// Registers subjects with ranking and rating, both asked even when one refuses.
 fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
-    both(
-        || ranking_adapter::add(&board.ranking, subjects),
-        || rating::add(&board.scale, subjects),
-    )?;
-    Ok(())
+    ask_both_adds(
+        subjects,
+        |one| ranking_adapter::add(&board.ranking, one),
+        |one| rating::add(&board.scale, one),
+    )
 }
 fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     match override_value {
@@ -1302,30 +1311,21 @@ mod s294_tests {
     }
     #[test]
     fn s298_3_ac1_ranking_refusal_still_calls_rating_and_leaves_registration_pending() {
-        let mut board = Board::default();
-        board.pending.push(source::Entry {
-            key: "first".into(),
-            title: "First".into(),
-            body: String::new(),
-            link: String::new(),
-        });
         let subjects = vec!["item:1".to_string()];
+        let mut registered = Vec::new();
         let rating_called = Cell::new(false);
-        let result = register_pending(&mut board.registered, &subjects, || {
-            both(
-                || Err::<(), String>("not_granted".to_string()),
-                || {
-                    rating_called.set(true);
-                    Ok(())
-                },
-            )?;
-            Ok(())
-        });
+        let result = register_pending(
+            &mut registered,
+            &subjects,
+            |_| Err("not_granted".into()),
+            |_| {
+                rating_called.set(true);
+                Ok(())
+            },
+        );
         assert_eq!(result, Err("not_granted".to_string()));
         assert!(rating_called.get());
-        assert!(board.registered.is_empty());
-        assert_eq!(board.pending.len(), 1);
-        assert_eq!(board.pending[0].key, "first");
+        assert!(registered.is_empty());
     }
     #[test]
     fn s294_1_ac3_both_values_when_both_succeed() {

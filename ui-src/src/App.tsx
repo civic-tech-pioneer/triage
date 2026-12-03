@@ -222,7 +222,7 @@ export default function App() {
     void loadDetail(subject);
   };
   const detailDimensions = () => [...new Set(detailRows().map(row => row.dimension))];
-  const detailTable = () => <Show when={!detailLoading()} fallback="Loading ratings…"><For each={detailDimensions()}>{dimension => <section class="dimension-detail"><h3>{dimension}</h3><AttitudeTable rows={detailRows().filter(row => row.dimension === dimension).map(row => ({ subject: row.value === null ? 'Declined' : (row.value / 1000).toFixed(1), author: row.author, voice: row.voice, basis: row.basis, state: row.state, provenance: row.source }))} /></section>}</For></Show>;
+  const detailTable = () => <Show when={!detailLoading()} fallback="Loading ratings…"><For each={detailDimensions()}>{dimension => <section class="dimension-detail"><h3>{dimension}</h3><AttitudeTable caption={`${item(openDetail())?.title ?? "Item"} ratings`} subjectHeading="Value" rows={detailRows().filter(row => row.dimension === dimension).map(row => ({ subject: row.value === null ? 'Declined' : (row.value / 1000).toFixed(1), author: row.author, voice: row.voice, basis: row.basis, state: row.state, provenance: row.source }))} /></section>}</For></Show>;
   onCleanup(() => clearTimeout(movementTimer));
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>

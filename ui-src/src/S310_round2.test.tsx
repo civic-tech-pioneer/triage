@@ -1,0 +1,49 @@
+/** S310 r2 regressions: an open rating detail stays steady while the board updates, owned by design/TECHNICAL.md section 5. */
+import { render } from 'solid-js/web';
+import { afterEach, expect, it, vi } from 'vitest';
+import App, { type Board } from './App';
+const entries = ['Alpha', 'Beta'].map((title, i) => ({ subject: `item:${i}`, title, body: '', link: `plan.md#L${i}`, gone: false }));
+const row = (i: number) => ({ subject: entries[i].subject, title: entries[i].title, 'score-milli': 500, certainty: 'likely', comparisons: 1 });
+const base: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: entries, dimensions: [], ratings: [], order: [row(0), row(1)], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
+const detail = (state: string) => ({ subject: 'item:0', dimension: 'importance', author: 'self', voice: 'self', basis: 'opinion', state, value: 8000, source: 'triage page' });
+const mount = (handler: (name: string, args: Record<string, unknown>) => Promise<{ ok: unknown } | { err: string }>) => { localStorage.setItem('triage-board', base.id); const call = vi.fn(handler); let notify: ((event: { type: string; function?: string }) => void) | undefined; window.watane = { call, on: fn => { notify = fn; } } as typeof window.watane; const host = document.createElement('div'); document.body.append(host); return { host, notify: () => notify?.({ type: 'event', function: 'board-changed' }), dispose: render(() => <App />, host) }; };
+afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
+it('regress_S310_detail_no_flash_on_board_update', async () => {
+  let state = 'draft'; let answer: ((value: { ok: unknown }) => void) | undefined;
+  const { host, notify, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (answer ? await new Promise(resolve => { answer = resolve; }) : (answer = () => {}, { ok: [detail(state)] })) : { ok: base });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  state = 'stated'; notify();
+  await vi.waitFor(() => expect(answer).not.toBeUndefined());
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(host.querySelector('.row-detail')?.textContent, 'while the board refreshes, the open detail keeps its table instead of flashing "Loading ratings…"').not.toContain('Loading ratings');
+  expect(host.querySelector('.row-detail table')).not.toBeNull();
+  answer!({ ok: [detail(state)] });
+  await vi.waitFor(() => expect(host.querySelector('.row-detail')?.textContent).toContain('stated'));
+  dispose();
+});
+it('regress_S310_detail_item_leaves_board_no_error', async () => {
+  let current = base;
+  const { host, notify, dispose } = mount(async (name, args) => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' ? (current.items.find(entry => entry.subject === args.subject)?.gone ? { err: 'item_not_on_board' } : { ok: [detail('stated')] }) : { ok: current });
+  await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('.order button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  current = { ...base, items: [{ ...entries[0], gone: true }, entries[1]], order: [row(1)] };
+  notify();
+  await vi.waitFor(() => expect(host.querySelectorAll('.order li')).toHaveLength(1));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(host.querySelector('[role=alert]')?.textContent ?? '', 'the open item left the board on reload: the detail closes quietly').not.toContain('item_not_on_board');
+  dispose();
+});
+it('regress_S310_open_another_row_clears_the_previous_rows', async () => {
+  let answerB: ((value: { ok: unknown }) => void) | undefined;
+  const { host, dispose } = mount(async (name, args) => name === 'api.continue-import' ? { ok: true } : name === 'api.inspect-ratings' && args.subject === 'item:1' ? await new Promise(resolve => { answerB = resolve; }) : name === 'api.inspect-ratings' ? { ok: [detail('stated')] } : { ok: base });
+  await vi.waitFor(() => expect(host.querySelectorAll('.order button')).toHaveLength(2));
+  const buttons = host.querySelectorAll<HTMLButtonElement>('.order button');
+  buttons[0].click(); await vi.waitFor(() => expect(host.querySelector('.row-detail table')).not.toBeNull());
+  buttons[1].click(); await vi.waitFor(() => expect(answerB).toBeDefined());
+  expect(host.querySelector('.row-detail')?.textContent).toContain('Loading ratings');
+  expect(host.querySelector('.row-detail table')).toBeNull();
+  answerB!({ ok: [] }); dispose();
+});

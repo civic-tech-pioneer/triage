@@ -6,6 +6,16 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S321 triage upkeep: requirement pins, Lens and error lines that stay true, Compare fits (upkeep lane)
+Sketched 2026-12-03 13:05 UTC by Deputy Rock. Upkeep slice (exempt from the size rule). Builder Codex (rule 3 would pick Claude; overridden: Claude weekly usage at 94% until 00:00 UTC), reviewer Claude. Issues: #54 (core), #53, #52, #51, #50.
+1. #54: a test names F-ITM-3 and F-RNK-1 beside the assertion that checks each; an id with no behaviour behind it is reported in the PR body, not built. Fixes #54.
+2. #53: the Lens select changes only when the person changes it; a refresh or a new rating never switches it to "People only". Fixes #53.
+3. #52, #51: an error line names the failure in words (no raw "Error: role_conflict") and goes away once a later run succeeds. Fixes #52, #51.
+4. #50: with a long item title the Compare selects stay inside the Order panel at 375 and 1280 px. Fixes #50.
+- Touches: ui-src/ (page, tests), ui/ (rebuilt), tests/. Interfaces: none change. The kit copy stays equal to attitudes main (kit-sync green).
+- Leaves out: #42 parity gaps, #16 (needs a spec rule), #3 (waits for D-AUTH).
+- `deputy compares` the Order panel and a board with an error line at 375 and 1280 against the S313 shots.
+
 ## Done
 
 ## Deputy decisions

@@ -90,13 +90,13 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: sample.id, a: 'item:1', b: 'item:2', choice: 'equal' }));
     dispose();
   });
-  it('f1_4_keeps_the_default_lens_until_the_person_changes_it', async () => {
+  it('f1_4_restores_the_effective_people_lens', async () => {
     localStorage.setItem('triage-board', sample.id);
     const call = vi.fn(async () => ({ ok: { ...sample, population: 'people' } }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
-    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('nav select')?.value).toBe('both'));
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('nav select')?.value).toBe('people'));
     dispose();
   });
   it('load_resumes_a_pending_import_before_showing_the_board', async () => {

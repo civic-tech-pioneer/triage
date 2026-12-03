@@ -62,8 +62,29 @@ describe('triage page', () => {
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Close'));
-    const button = [...host.querySelectorAll('button')].find(row => row.textContent === 'Equal');
+    const button = [...host.querySelectorAll('ol.work li')].find(row => row.textContent?.includes('Close'))?.querySelector<HTMLButtonElement>('.compare button:last-child');
     button?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: sample.id, a: 'item:1', b: 'item:2', choice: 'equal' }));
+    dispose();
+  });
+  it('ac3_known_and_unknown_worklist_rows_stay_distinct', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const offered = { ...sample, items: [...sample.items, { subject: 'item:2', title: 'Repair bridge', body: '', link: 'plan.md#L3', gone: false }], work: [
+      { subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Known pair', priority: 900, source: 'ranking' },
+      { subject: 'missing:1', other: 'item:2', need: 'compare', reason: 'Unknown pair', priority: 800, source: 'ranking' },
+    ] };
+    const call = vi.fn(async () => ({ ok: offered }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelectorAll('ol.work li')).toHaveLength(2));
+    const rows = host.querySelectorAll('ol.work li');
+    expect(rows[0].textContent).toContain('Repair lights');
+    expect(rows[1].textContent).toContain('Unknown item');
+    expect(rows[1].textContent).not.toContain('missing:1');
+    expect(rows[0].querySelector<HTMLButtonElement>('.compare button:last-child')?.disabled).toBe(false);
+    expect(rows[1].querySelector<HTMLButtonElement>('.compare button:last-child')?.disabled).toBe(true);
+    rows[0].querySelector<HTMLButtonElement>('.compare button:last-child')?.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: sample.id, a: 'item:1', b: 'item:2', choice: 'equal' }));
     dispose();
   });

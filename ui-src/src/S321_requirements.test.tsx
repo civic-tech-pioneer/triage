@@ -31,7 +31,7 @@ it('ac2_F_RNK_1_person_can_compare_and_see_updated_order', async () => {
   await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('[aria-label="First item"]')).not.toBeNull());
   for (const [label, value] of [['First item', 'i0'], ['Second item', 'i1']]) { const select = host.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)!; select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); }
   host.querySelector<HTMLButtonElement>('[aria-label^="Prefer first:"]')!.click();
-  // F-RNK-1: the person's comparison is sent to ranking and the order reflects its result.
+  // F-RNK-1: the person's comparison is sent to ranking; the mock supplies the resulting order.
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.prefer', { board: 'b', a: 'i0', b: 'i1', choice: 'a' }));
   await vi.waitFor(() => expect(host.querySelector('.order li')?.textContent).toContain('Beta')); dispose();
 });

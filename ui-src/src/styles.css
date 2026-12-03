@@ -45,7 +45,4 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 .row-detail .kit-table-scroll td:nth-child(2) .kit-voice strong, .row-detail .kit-table-scroll td:nth-child(2) .kit-voice small { white-space: normal; overflow-wrap: anywhere; }
 
 /* Long option labels must not set the Order panel width. */
-.grid > .panel { min-width: 0; }
-.order, .compare { min-width: 0; }
-.compare label { max-width: 100%; }
-.compare select { display: block; min-width: 0; width: 100%; max-width: 100%; }
+.compare select { width: 100%; }

@@ -56,7 +56,7 @@ describe('triage page', () => {
   });
   it('f1_3_compares_an_offered_worklist_pair', async () => {
     localStorage.setItem('triage-board', sample.id);
-    const offered = { ...sample, work: [{ subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Close', priority: 900, source: 'ranking' }] };
+    const offered = { ...sample, items: [...sample.items, { subject: 'item:2', title: 'Repair bridge', body: '', link: 'plan.md#L3', gone: false }], work: [{ subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Close', priority: 900, source: 'ranking' }] };
     const call = vi.fn(async () => ({ ok: offered }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);

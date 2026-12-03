@@ -15,14 +15,14 @@ const sample: Board = {
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 describe('triage page', () => {
-  it('ac2_shows_quadrant_score_order_certainty_and_merged_work', async () => {
+  it('ac2_F_RAT_2_F_RNK_2_shows_quadrant_score_order_certainty_and_merged_work', async () => {
     localStorage.setItem('triage-board', sample.id);
     window.watane = { call: vi.fn(async () => ({ ok: sample })), on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
-    expect(host.textContent).toContain('Score 7.50');
-    expect(host.textContent).toContain('likely');
+    expect(host.textContent).toContain('Score 7.5'); // F-RAT-2: score and quadrant are shown together.
+    expect(host.textContent).toContain('likely'); // F-RNK-2: certainty is shown per item.
     expect(host.textContent).toContain('Different ratings');
     expect(host.querySelector('a[href="plan.md#L2"]')).toBeNull();
     expect(host.querySelector('.link-back')?.textContent).toContain('plan.md#L2');

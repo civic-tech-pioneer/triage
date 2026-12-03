@@ -101,7 +101,14 @@ export default function App() {
     setBoardId(id); localStorage.setItem('triage-board', id); setPending(loadPending(id));
     await finishImport(id, 1);
     await refresh(id);
-    if (retry) { setFile(null); if (fileInput) fileInput.value = ''; }
+    if (retry) {
+      setRater(args['rater-profile'] ?? '');
+      setComparer(args['comparer-profile'] ?? '');
+      setProposer(args['deliberation-roles'].includes('proposer'));
+      setJudge(args['deliberation-roles'].includes('judge'));
+      setFile(null);
+      if (fileInput) fileInput.value = '';
+    }
   };
   const importFile = () => run(async () => {
     const picked = file(); if (!picked) throw new Error('Choose a markdown file');

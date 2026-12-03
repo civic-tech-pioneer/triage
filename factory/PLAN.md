@@ -4,6 +4,17 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S306: triage upkeep, S298 polish (#33 to #35)
+
+Sketched 2026-12-03 04:40 UTC by Deputy Scissors. Upkeep lane, exempt from the size rule (polish only; no story is ready on the ledger). Builder codex (rule 3: S305 is Claude, S304 Codex), reviewer claude. spec-check: not rerun (no spec rule changes). Not #3: it waits on the rating allow-kind question with the human.
+Issues: #35 (after an automatic retry, the form's rater and comparer profiles and roles reset to the request that was opened), #34 (a test pins `setFile(null)` on retry, S298.test.tsx:11), #33 (scope the worklist Equal lookup in f1_3, App.test.tsx:65, and add a case with a known and an unknown worklist row).
+Outcomes (user-sim, on the real programs):
+1. After an automatic retry, the form shows the profiles and roles of the request that was opened, not what was typed after it (#35).
+2. Removing `setFile(null)` from the retry path makes a test fail (#34).
+3. The f1_3 test finds Equal only in its own worklist row, and a known plus unknown row case passes (#33). The PR body lists `Fixes #n` per issue closed.
+Touches: `ui-src/`, `ui/` (built assets), `factory/tasks/`. Interfaces: none.
+Constraints: no edits outside triage.
+
 ## Sketched
 
 ## Done

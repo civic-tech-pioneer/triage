@@ -3,11 +3,25 @@ import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { readMarkdown, type Board } from './App';
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
-it('ac1_F_ITM_3_reading_source_preserves_its_contents', async () => {
-  const source = '# Alpha\nbody'; const file = { size: source.length, name: 'plan.md', text: async () => source } as File;
-  expect(await readMarkdown(file)).toBe(source);
-  // F-ITM-3: reading the source leaves its bytes and identity unchanged.
-  expect(await file.text()).toBe(source); expect(file.name).toBe('plan.md');
+it('ac1_F_ITM_3_import_preserves_source_bytes', async () => {
+  const source = '# Alpha\r\n\r\n- *Beta*  \né [x](y)\n';
+  const file = new File([source], 'plan.md', { type: 'text/markdown' });
+  const read = <T,>(load: (reader: FileReader) => void) => new Promise<T>((resolve, reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve(reader.result as T); reader.onerror = () => reject(reader.error); load(reader);
+  });
+  Object.defineProperty(file, 'text', { value: () => read<string>(reader => reader.readAsText(file)) });
+  Object.defineProperty(file, 'arrayBuffer', { value: () => read<ArrayBuffer>(reader => reader.readAsArrayBuffer(file)) });
+  const before = new Uint8Array(await file.arrayBuffer());
+  const board: Board = { id: 'b', source: 'plan.md', space: 'default', scale: 's', ranking: 'r', items: [], dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [] };
+  const call = vi.fn(async (name: string, _args: unknown) => ({ ok: name === 'api.open-board' ? 'b' : name === 'api.continue-import' ? true : board }));
+  window.watane = { call, on: vi.fn() }; const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!; Object.defineProperty(input, 'files', { configurable: true, value: [file] }); input.dispatchEvent(new Event('change', { bubbles: true }));
+  const button = Array.from(host.querySelectorAll('button')).find(entry => entry.textContent === 'Create board')!; await vi.waitFor(() => expect(button.disabled).toBe(false)); button.click();
+  // F-ITM-3: the actual import sends the exact source text to the provider.
+  await vi.waitFor(() => expect(call.mock.calls.find(([name]) => name === 'api.open-board')?.[1]).toMatchObject({ markdown: source }));
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(before);
+  expect(call.mock.calls.map(([name]) => name).every(name => ['api.open-board', 'api.continue-import', 'api.get'].includes(name))).toBe(true);
+  dispose();
 });
 it('ac2_F_RNK_1_person_can_compare_and_see_updated_order', async () => {
   const items = ['Alpha', 'Beta'].map((title, index) => ({ subject: `i${index}`, title, body: '', link: `plan.md#L${index + 1}`, gone: false }));

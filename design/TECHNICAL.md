@@ -172,11 +172,13 @@ deliberation, the merged worklist order.
 - A board's get can exhaust fuel once the home holds many attitudes, until attitudes#35.
   The current provider reads load the whole attitudes store; a sharded store belongs
   to that later slice.
-- **The page keeps the person's Lens selection.** The board may switch its stored
-  population to "people" after a rate made through triage (S275), but the page
-  uses "both" until the person selects another Lens. It keeps that choice per
-  board across refreshes and reloads (S321). Ratings made on rating's own page
-  do not generate a triage event.
+- **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
+  "both" until the person has rated; triage switches to "people" only on its own
+  `api.rate`, since it receives no event for a rating made on rating's own page.
+  Chosen by the S275 build team (r2), merged with S275, recorded in S285 (`LOG.md`);
+  the person can still switch the lens. The page follows the board's stored
+  population, except while a `set-lens` request is in flight (S321).
+
 - **Deliberation needs a read grant on items.** C4 opens an outside subject only
   once the participant approved deliberation's read of its kind (deliberation
   S269.3); until then the board shows `not_granted` and "Test the top again".

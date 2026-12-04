@@ -217,3 +217,12 @@ Sketched 2026-12-04 15:10 UTC by Deputy Scissors. Builder Codex (rule 3: S360 Cl
 - Touches: `tests/` only. No behaviour, interface or page change: no deputy compare.
 
 Done 2026-12-04 (PR #84, fc2426d7): a failed large-board import, an approval timeout and a stuck import after reload are each reported with their real cause and stage. Fixes #82. Builder Codex, reviewer Claude; 1 round (0/5). Polish #85. About 25 min in flight.
+
+### S364 triage upkeep: the approval probe blames the right side, and the board tests' last loose ends (#85) (upkeep lane)
+Sketched 2026-12-04 15:40 UTC by Deputy Scissors. Builder Codex (rule 3: S362 Codex, S363 Claude), reviewer Claude. Upkeep lane; exempt from the size rule. No spec-check: no spec rule changes. This closes the chain of review polish on these three test files (#79, #82, #85): wording-only findings on them go to one issue, not another slice.
+1. #85 P1.1, P1.2 (core): a hang in each step of the approval probe (new page, Attitudes grant, triage reload) is reported under that step's own stage, never the previous round's or the other program's.
+2. #85 P1.3, P1.4 (core): the large-board test refuses a size below 6 with a message, and the reload import loop stops on its first error reply as the first loop does.
+3. #85 P1.5 (polish): the large-board docstring wraps evenly. Fixes #85.
+- Touches: `tests/` only. No behaviour, interface or page change: no deputy compare.
+
+Done 2026-12-04 (PR #87, 8a13e395): when the approval probe hangs in triage or Attitudes, the hang is reported under its own stage and round, and the body read is bounded, so no second timeout hides the stage. The polish chain on the three probe test files is closed in #88. Builder Codex, reviewer Claude; 2 rounds (1/3, 0/4). About 2 h in flight. Suite times not recorded.

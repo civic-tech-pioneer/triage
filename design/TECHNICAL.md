@@ -184,9 +184,14 @@ deliberation, the merged worklist order.
 
 ## 7. Known limits
 
-- A board's get can exhaust fuel once the home holds many attitudes, until attitudes#35.
-  The current provider reads load the whole attitudes store; a sharded store belongs
-  to that later slice.
+- **A board of about 230 items or more runs out of fuel** (#70). Rating's `scores`
+  reads each entry's override in its own C1 call, a whole-space read each, so that
+  call alone exhausts the host's fuel for one call chain; every `get`, the last
+  `continue-import` and each `scores-changed` bridge call it. Measured in S345: with
+  a rating that reads the overrides in one call, a 300-item board imports, loads
+  and refreshes. The fix is rating's; `tests/regress_S345_large_board.py` checks it
+  against any rating checkout (`RATING_MOD_DIR`). Space reads still cost the whole
+  space until attitudes shards them per subject.
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own
   `api.rate`, since it receives no event for a rating made on rating's own page.
@@ -200,7 +205,10 @@ deliberation, the merged worklist order.
 - **A home's first board needs two approval rounds.** Rating and ranking declare their read
   of triage's item kind only once their scale and ranking exist, so on a home where no board
   was made before, the second attempt asks for those reads (S294 spike: three attempts, down
-  from four). A new space on a used home needs one round.
+  from four). A new space on a used home needs one round. So the Attitudes page
+  shows ranking's and rating's read of `local/triage#triage.item` only in the second
+  round; there it can be approved (#60, checked by
+  `tests/regress_S345_triage_item_read.py` on attitudes 859872e).
 - **The page cannot open one question.** Deliberation's page has no deep link,
   so a tested row names its item and links to deliberation's page, without the
   question id (#72).

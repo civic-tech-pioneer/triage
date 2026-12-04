@@ -6,13 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S339 triage upkeep: S333 polish, a plain sentence for an unavailable deliberation, one alert at a time, a capped re-import (upkeep lane)
-Sketched 2026-12-04 07:30 UTC by Deputy Scissors. Upkeep slice (exempt from the size rule). Builder Codex (rule 3: S336 and S338 are Claude), reviewer Claude. Issues: #67, #60.
-1. #67 P1.1 to P1.4 as listed in the issue (test fixture trimmed, the unmount test pins the guard that matters, the removed `.panel` rule pinned, a comment on the counted skipped title).
-2. #67 pre-existing: `deliberation_unavailable` reaches the person as a plain sentence, never the raw error; after a failed Test top, a later grant notice replaces the old action error instead of showing under it; `continue-import` stops after a bounded number of calls when a provider answers something other than true, and says so. Fixes #67.
-3. #60: find where ranking's cross-mod read of `local/triage#triage.item` should be approved. If triage must declare or offer something for the Attitudes page to show it, do that and test it on the real programs (Fixes #60). If the gap is the Attitudes page's own, change nothing there: write in the PR body what attitudes needs, and say `Refs #60`; the deputy moves it.
-- Touches: ui-src/ (page, tests), ui/ (rebuilt), logic/src/source.rs (comment, import cap), tests/. Interfaces: none change.
-
 ## Done
 
 ## Deputy decisions

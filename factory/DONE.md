@@ -168,3 +168,12 @@ Sketched 2026-12-04 05:15 UTC by Deputy Rock. Builder Codex (rule 3: S331 Claude
 - Leaves out: #60 (needs the attitudes page, where S329 is in flight), #42 and #16 (need FUNCTIONAL rules first), #3 (waits on a signature parameter).
 
 Done 2026-12-04 05:45 UTC (triage#66, rebase). Digest: a board under a steady event stream still refreshes, and boards made before S323 keep their item keys and attitudes. Builder Codex, reviewer Claude, 1 round (0/4), user-sim ACCEPTED; no deputy compare (only a CSS min-width removal, checked by user-sim on the built page). Polish and leftovers: https://github.com/civic-tech-pioneer/triage/issues/67. Under an hour in flight.
+
+### S339 triage upkeep: S333 polish, a plain sentence for an unavailable deliberation, one alert at a time, a capped re-import (upkeep lane)
+Sketched 2026-12-04 07:30 UTC by Deputy Scissors. Upkeep slice (exempt from the size rule). Builder Codex (rule 3: S336 and S338 are Claude), reviewer Claude. Issues: #67, #60.
+1. #67 P1.1 to P1.4 as listed in the issue (test fixture trimmed, the unmount test pins the guard that matters, the removed `.panel` rule pinned, a comment on the counted skipped title).
+2. #67 pre-existing: `deliberation_unavailable` reaches the person as a plain sentence, never the raw error; after a failed Test top, a later grant notice replaces the old action error instead of showing under it; `continue-import` stops after a bounded number of calls when a provider answers something other than true, and says so. Fixes #67.
+3. #60: find where ranking's cross-mod read of `local/triage#triage.item` should be approved. If triage must declare or offer something for the Attitudes page to show it, do that and test it on the real programs (Fixes #60). If the gap is the Attitudes page's own, change nothing there: write in the PR body what attitudes needs, and say `Refs #60`; the deputy moves it.
+- Touches: ui-src/ (page, tests), ui/ (rebuilt), logic/src/source.rs (comment, import cap), tests/. Interfaces: none change.
+
+Done 2026-12-04 10:38 UTC (triage#69, rebase). Digest: S339 merged; a failed Test top now shows one plain alert, the stored test-issue notice only when test-top itself returned an error, and a host refusal or trap the plain "unavailable" sentence. Builder Codex, reviewer Claude, 3 rounds (r1 4/5, r2 1/4 stalled -> deputy narrowing ruling, 2 risks accepted in TECHNICAL; r3 0/3, user-sim ACCEPTED, one more risk accepted by the deputy). Polish https://github.com/civic-tech-pioneer/triage/issues/73. About 3 h in flight.

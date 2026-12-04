@@ -173,3 +173,49 @@ it('s339_ac3_reimport_stops_after_bounded_non_true_answers', async () => {
   expect(call.mock.calls.filter(([name]) => name === 'api.continue-import').length).toBeLessThanOrEqual(1024);
   dispose();
 });
+class WataneError extends Error { code = 'trap'; constructor(message: string) { super(message); this.name = 'WataneError'; } }
+const trap = () => new WataneError('error while executing at wasm backtrace:\n    0: deliberation.wasm!abort\nprovider deliberation is disabled or unavailable\n');
+it('regress_S339_unavailable_deliberation_plain_sentence', async () => {
+  localStorage.setItem('triage-board', 'b');
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.test-top') throw trap();
+    return { ok: name === 'api.continue-import' ? true : board };
+  }), on: vi.fn() } as unknown as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  const text = host.querySelector('[role="alert"]')!.textContent ?? '';
+  expect(text).not.toContain('wasm');
+  expect(text).toContain('Deliberation is unavailable right now. Try testing the top again later.');
+  dispose();
+});
+it('s339_ac2_any_failed_test_top_error_gives_way_to_grant_notice', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let issue: string | null = null; let notify: (event: { type: string }) => void = () => {};
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.test-top') { issue = 'ranking_unavailable'; return { err: 'ranking_unavailable' }; }
+    return { ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': issue } };
+  }), on: fn => { notify = fn; } } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('ranking_unavailable'));
+  issue = 'not_granted'; notify({ type: 'changed' });
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Approve deliberation's access"));
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  dispose();
+});
+it('s339_unrelated_action_error_keeps_test_top_grant_notice', async () => {
+  localStorage.setItem('triage-board', 'b');
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.copy-order') return { err: 'role_disabled' };
+    return { ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': 'not_granted' } };
+  }), on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain("Approve deliberation's access"));
+  host.querySelector<HTMLButtonElement>('nav button')!.click();
+  await vi.waitFor(() => expect(host.textContent).toContain('This role is disabled'));
+  expect(host.textContent).toContain("Approve deliberation's access");
+  dispose();
+});

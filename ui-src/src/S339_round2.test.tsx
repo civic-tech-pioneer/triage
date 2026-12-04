@@ -47,6 +47,7 @@ it('regress_S339_host_trap_survives_board_event', async () => {
   await vi.waitFor(() => expect(call.mock.calls.filter(([n]) => n === 'api.get').length).toBeGreaterThan(gets));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(host.querySelectorAll('.error')).toHaveLength(1);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Deliberation is unavailable right now.');
   dispose();
 });

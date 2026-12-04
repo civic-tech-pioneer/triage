@@ -6,6 +6,13 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S358 triage upkeep: tests that cannot hide a fuel regression or a stuck import (#79) (upkeep lane)
+Sketched 2026-12-04 14:22 UTC by Deputy Paper. Builder Codex (rule 3: S356 Claude, S357 Codex), reviewer Claude. Upkeep lane; exempt from the size rule.
+1. #79 P1.2 (core): `tests/regress_S275_board.py` fails on a fuel error on the 30-item board (the known-limit branch is gone, since S351/S355 removed that limit).
+2. #79 P1.3, P1.4 (core): the 300-item import loop records a failure when it never finishes; the approval probe waits for the board or the notice instead of a fixed 2 s and reports the right stage.
+3. #79 P1.1, P1.5 (polish): design/TECHNICAL.md's sharding line links attitudes#35 and says a space read costs the whole space; P1.5 as the review says. Fixes #79.
+- Touches: tests/, design/TECHNICAL.md (one paragraph). No behaviour, interface or page change: no deputy compare.
+
 ## Done
 
 ## Deputy decisions

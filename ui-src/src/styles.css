@@ -51,4 +51,5 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 .panel { min-width: 0; overflow-wrap: anywhere; }
 .link-back { overflow-wrap: anywhere; }
 .items article { min-width: 0; overflow-wrap: anywhere; }
+.items article label { max-width: 100%; margin-right: 0; }
 .kit-subject, .order li, .tested li, .kit-worklist { overflow-wrap: anywhere; }

@@ -1,8 +1,8 @@
 """S355-1 AC1 (F-RAT-2, F-RNK-2): 300 real-program items import and refresh.
 
-Defaults to 300 items; pass a different size as the first argument. Uses sibling checkouts, with RATING_MOD_DIR
-to point at rating main. Slow: it builds
-all providers and confirms a draft on Attitudes to exercise scores-changed.
+Defaults to 300 items; pass a different size as the first argument. Uses sibling
+checkouts, with RATING_MOD_DIR to point at rating main. Slow: it builds all
+providers and confirms a draft on Attitudes to exercise scores-changed.
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -22,6 +22,8 @@ def approve_all(preview):
 
 def main():
     size = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+    if size < 6:
+        raise SystemExit('large-board size must be at least 6 to test rating refresh')
     failures = []
     with tempfile.TemporaryDirectory(prefix='triage-s345-large-') as tmp:
         tmp = Path(tmp)

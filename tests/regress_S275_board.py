@@ -133,6 +133,9 @@ def main():
                         reimport = page(preview, 'triage', 'api.continue-import', {'board': opened['ok']})
                         if reimport == {'ok': True}:
                             break
+                        if 'err' in reimport:
+                            failures.append(('regress_S275_get_after_use_reload_import', reimport))
+                            break
                     else:
                         failures.append(('regress_S275_get_after_use_reload_import', reimport))
                     for lens_name in ['people', 'both', 'agents']:

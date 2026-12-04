@@ -50,9 +50,9 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
       await grant.close();
       await page.bringToFront();
       await page.reload();
-      await page.waitForTimeout(2000);
+      stage = `round ${round} return`;
+      await page.getByText('Board from').or(notice).first().waitFor({timeout:60000});
       if (await page.getByText('Board from').count()) break;
-      await notice.waitFor({timeout:10000});
     }
     stage = 'approved board'; await page.getByText('Board from').waitFor({timeout:60000});
     await page.getByText('Alpha').first().waitFor();

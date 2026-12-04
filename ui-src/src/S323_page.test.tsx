@@ -90,11 +90,11 @@ it('regress_S323_other_refusal_not_hidden', async () => {
   window.watane = { call: vi.fn(async (name: string) => name === 'api.add-dimension' ? { err: 'not_granted' } : { ok: name === 'api.continue-import' ? true : pendingBoard }), on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
-  const section = [...host.querySelectorAll('section')].find(s => s.textContent?.includes('Add dimension'))!;
+  const section = Array.from(host.querySelectorAll('section')).find(s => s.textContent?.includes('Add dimension'))!;
   const input = section.querySelector('input')!; input.value = 'effort'; input.dispatchEvent(new Event('input', { bubbles: true }));
-  [...section.querySelectorAll('button')].find(b => b.textContent === 'Add')!.click();
+  Array.from(section.querySelectorAll('button')).find(b => b.textContent === 'Add')!.click();
   await vi.waitFor(() => expect(window.watane.call).toHaveBeenCalledWith('api.add-dimension', expect.anything()));
   await sleep(50);
-  expect([...host.querySelectorAll('[role="alert"]')].map(a => a.textContent).join(' | ')).toContain('Approve triage, rating and ranking');
+  expect(Array.from(host.querySelectorAll('[role="alert"]')).map(a => a.textContent).join(' | ')).toContain('Approve triage, rating and ranking');
   dispose();
 });

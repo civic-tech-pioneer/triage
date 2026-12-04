@@ -94,6 +94,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
         if heading || list || number {
             // The first level-one heading labels the document, rather than a work entry.
             if before_entries && heading && heading_depth == 1 {
+                before_entries = false;
                 continue;
             }
             let raw = if heading {
@@ -188,6 +189,16 @@ mod tests {
     fn regress_s323_only_first_h1_is_title() {
         // F-ITM-1: only the first level-one heading is the title; later ones stay entries.
         let titles: Vec<_> = parse("plan.md", "# Plan\n# Alpha\nbody\n# Beta")
+            .expect("source")
+            .into_iter()
+            .map(|entry| entry.title)
+            .collect();
+        assert_eq!(titles, ["Alpha", "Beta"]);
+    }
+    #[test]
+    fn regress_s323_h1_after_entry_is_an_item() {
+        // F-ITM-1: a level-one heading after an entry remains work.
+        let titles: Vec<_> = parse("plan.md", "- Alpha\n# Beta")
             .expect("source")
             .into_iter()
             .map(|entry| entry.title)

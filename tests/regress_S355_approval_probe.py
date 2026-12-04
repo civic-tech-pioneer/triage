@@ -32,11 +32,15 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
     stage = 'reload notice'; await notice.waitFor({timeout:10000});
     for (let round=0; round<4; round++) {
       const grant = await context.newPage();
+      stage = `round ${round} attitudes page`;
       await grant.goto(attitudes);
+      stage = `round ${round} attitudes space`;
       await grant.locator('#space').fill('approval-probe');
       await grant.getByRole('button', {name:'Load space'}).click();
       const section = grant.locator('section[aria-labelledby="access-title"]');
+      stage = `round ${round} attitudes access`;
       await section.locator('article').first().waitFor({timeout:60000});
+      stage = `round ${round} attitudes approvals`;
       for (const article of await section.locator('article').all()) {
         for (const label of await article.locator('label.choice').all()) {
           const box = label.locator('input[type="checkbox"]');

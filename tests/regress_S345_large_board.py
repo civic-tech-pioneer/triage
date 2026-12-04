@@ -1,6 +1,6 @@
 """S355-1 AC1 (F-RAT-2, F-RNK-2): 300 real-program items import and refresh.
 
-Pass the size as the first argument. Uses sibling checkouts, with RATING_MOD_DIR
+Defaults to 300 items; pass a different size as the first argument. Uses sibling checkouts, with RATING_MOD_DIR
 to point at rating main. Slow: it builds
 all providers and confirms a draft on Attitudes to exercise scores-changed.
 """
@@ -49,13 +49,16 @@ def main():
                     approve_all(preview)
             else:
                 failures.append(('regress_S345_import_done', str(done)[:300]))
+            if failures:
+                print(json.dumps(failures))
+                assert not failures, failures
             views = {}
             for population in ['both', 'people']:
                 view = call(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': population}})
                 views[population] = view
                 if 'ok' not in view or len(view['ok']['items']) != size:
                     failures.append((f'regress_S345_get_{population}', str(view)[:300]))
-            if 'ok' in views['both']:
+            if 'ok' in views['both'] and len(views['both']['ok']['items']) >= 6:
                 current = views['both']['ok']
                 importance = next(dim['id'] for dim in current['dimensions'] if dim['name'] == 'importance')
                 subject = current['items'][5]['subject']

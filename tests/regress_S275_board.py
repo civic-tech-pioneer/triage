@@ -130,8 +130,11 @@ def main():
                     reloaded = page(preview, 'triage', 'api.reload', {'board': opened['ok'], 'markdown': PLAN})
                     if 'err' in reloaded: failures.append(('regress_S275_get_after_use', reloaded))
                     for _ in range(30):
-                        if page(preview, 'triage', 'api.continue-import', {'board': opened['ok']}) == {'ok': True}:
+                        reimport = page(preview, 'triage', 'api.continue-import', {'board': opened['ok']})
+                        if reimport == {'ok': True}:
                             break
+                    else:
+                        failures.append(('regress_S275_get_after_use_reload_import', reimport))
                     for lens_name in ['people', 'both', 'agents']:
                         after = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': lens_name}})
                         if 'ok' not in after or len(after['ok']['items']) != ITEMS:

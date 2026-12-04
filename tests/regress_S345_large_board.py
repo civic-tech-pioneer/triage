@@ -13,6 +13,7 @@ entries. This test passes once rating reads them in one call. Pass the size as t
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # no __pycache__ in the mod folder
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from regress_S345_triage_item_read import call, serve  # noqa: E402  (the shared real-programs set-up)
 

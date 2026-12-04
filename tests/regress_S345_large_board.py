@@ -1,14 +1,7 @@
-"""S345-1 (#70): a board of 300 items loads and refreshes on rating's scores-changed without a fuel error.
+"""S355-1 AC1 (F-RAT-2, F-RNK-2): 300 real-program items import and refresh.
 
-Runs the real programs from the sibling checkouts (override with RATING_MOD_DIR and the like,
-AGENT_MOCK_DIR) on a fresh home: opens a 300-item board, approves every declared kind, imports it through
-`continue-import`, reads it with `get` under both lenses, then rates one item's importance through triage's
-page as a draft, confirms it on Attitudes as the person does (the stated rating fires `scores-changed`,
-which bridges a prior) and reads the board again.
-
-Slow: about five minutes. The cause found in S345 is rating's `scores`, which read each entry's override
-in its own C1 call (a whole-space read each); that call alone runs out of the host's fuel near 230
-entries. This test passes once rating reads them in one call. Pass the size as the first argument.
+Uses sibling checkouts, with RATING_MOD_DIR to point at rating main. Slow: it builds
+all providers and confirms a draft on Attitudes to exercise scores-changed.
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path

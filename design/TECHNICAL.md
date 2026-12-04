@@ -186,14 +186,11 @@ deliberation, the merged worklist order.
 
 ## 7. Known limits
 
-- **A board of about 230 items or more runs out of fuel** (#70). Rating's `scores`
-  reads each entry's override in its own C1 call, a whole-space read each, so that
-  call alone exhausts the host's fuel for one call chain; every `get`, the last
-  `continue-import` and each `scores-changed` bridge call it. Measured in S345: with
-  a rating that reads the overrides in one call, a 300-item board imports, loads
-  and refreshes. The fix is rating's; `tests/regress_S345_large_board.py` checks it
-  against any rating checkout (`RATING_MOD_DIR`). Space reads still cost the whole
-  space until attitudes shards them per subject.
+- **Provider reads still cost the whole space.** Rating S351 removed its
+  per-entry whole-space override read, so a 300-item board imports, loads under
+  both lenses, and refreshes after a confirmed rating. S355 runs that proof in
+  CI against rating main. A home with many unrelated attitudes can still
+  exhaust fuel until attitudes shards its store per subject (#35).
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own
   `api.rate`, since it receives no event for a rating made on rating's own page.

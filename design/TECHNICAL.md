@@ -113,8 +113,10 @@ Claims (`F-WRK-3`) are the foundation's.
 | GitHub issues (stage 4) | one item per open issue | network: `api.github.com` |
 
 Triage hashes the source and entry's stable id (heading text or issue
-number) into a private key-to-subject map. An item's title is that text as a
-person reads it: link and image text kept, their targets, emphasis, code marks
+number) into a private key-to-subject map. The first level-one heading before
+any entry is the document title and is skipped; other headings remain entries.
+An item's title is that text as a person reads it: link and image text kept,
+their targets, emphasis, code marks
 and a heading's closing hashes dropped; an entry with no such text is not an
 item. The key stays on the raw text, so a reload keeps boards made before.
 An item links back to its line (`<source>#L<n>`): with a web address as the

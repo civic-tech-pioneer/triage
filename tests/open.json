@@ -98,7 +98,7 @@
       "args": {
         "space": "s",
         "source": "plan.md",
-        "markdown": "# Alpha\nbody",
+        "markdown": "## Alpha\nbody",
         "rater-profile": null,
         "comparer-profile": null,
         "deliberation-roles": []

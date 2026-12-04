@@ -171,7 +171,7 @@
       "args": {
         "space": "s",
         "source": "plan.md",
-        "markdown": "# Alpha\nbody",
+        "markdown": "## Alpha\nbody",
         "rater-profile": "careful",
         "comparer-profile": null,
         "deliberation-roles": []

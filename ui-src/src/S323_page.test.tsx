@@ -97,7 +97,7 @@ it('regress_S323_other_refusal_not_hidden', async () => {
   Array.from(section.querySelectorAll('button')).find(b => b.textContent === 'Add')!.click();
   await vi.waitFor(() => expect(window.watane.call).toHaveBeenCalledWith('api.add-dimension', expect.anything()));
   await sleep(50);
-  expect(Array.from(host.querySelectorAll('[role="alert"]')).map(a => a.textContent).join(' | ')).toContain('Approve triage, rating and ranking');
+  expect(Array.from(host.querySelectorAll('[role="alert"]')).map(a => a.textContent).join(' | ')).toContain('Approve triage, rating, ranking and deliberation');
   dispose();
 });
 it('s333_ac1_f_itm_2_steady_stream_still_refreshes', async () => {

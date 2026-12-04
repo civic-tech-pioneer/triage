@@ -21,18 +21,22 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
   let page; let stage = 'start';
   try {
     const context = await browser.newContext();
+    stage = 'triage new page';
     page = await context.newPage();
+    stage = 'triage navigation';
     await page.goto(triage);
     await page.getByLabel('Space').fill('approval-probe');
     await page.locator('input[type="file"]').setInputFiles({name:'plan.md', mimeType:'text/markdown', buffer:Buffer.from('- Alpha\n- Beta\n')});
     await page.getByRole('button', {name:'Create board'}).click();
     const notice = page.getByRole('alert').filter({hasText:'The board is made when you come back to this page.'});
     stage = 'first notice'; await notice.waitFor({timeout:10000});
+    stage = 'first triage reload';
     await page.reload();
     stage = 'reload notice'; await notice.waitFor({timeout:10000});
     for (let round=0; round<4; round++) {
+      stage = `round ${round} attitudes new page`;
       const grant = await context.newPage();
-      stage = `round ${round} attitudes page`;
+      stage = `round ${round} attitudes navigation`;
       await grant.goto(attitudes);
       stage = `round ${round} attitudes space`;
       await grant.locator('#space').fill('approval-probe');
@@ -53,6 +57,7 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
       }
       await grant.close();
       await page.bringToFront();
+      stage = `round ${round} triage reload`;
       await page.reload();
       stage = `round ${round} return`;
       await page.getByText('Board from').or(notice).first().waitFor({timeout:60000});

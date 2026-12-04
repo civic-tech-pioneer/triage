@@ -46,3 +46,9 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 
 /* Long option labels must not set the Order panel width. */
 .compare select { width: 100%; }
+
+/* A single unbroken source title must stay inside the phone viewport. */
+.panel { min-width: 0; overflow-wrap: anywhere; }
+.link-back { overflow-wrap: anywhere; }
+.items article { min-width: 0; overflow-wrap: anywhere; }
+.kit-subject, .order li, .tested li, .kit-worklist { overflow-wrap: anywhere; }

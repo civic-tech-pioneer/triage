@@ -189,8 +189,8 @@ deliberation, the merged worklist order.
 - **Provider reads still cost the whole space.** Rating S351 removed its
   per-entry whole-space override read, so a 300-item board imports, loads under
   both lenses, and refreshes after a confirmed rating. S355 runs that proof in
-  CI against rating main. A home with many unrelated attitudes can still
-  exhaust fuel until attitudes shards its store per subject (#35).
+  CI against rating main. A space with many attitudes can still exhaust fuel
+  until attitudes shards its space reads per subject (attitudes#35).
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own
   `api.rate`, since it receives no event for a rating made on rating's own page.

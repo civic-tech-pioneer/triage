@@ -25,6 +25,7 @@ it('s323_ac2_test_top_refusal_has_one_true_grant_line', async () => {
   host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
   await vi.waitFor(() => expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1));
   expect(host.querySelector('[role="alert"]')!.textContent).toContain("deliberation's access to triage items");
+  expect(host.querySelector('[role="alert"]')!.textContent).toContain('Attitudes, then try again.');
   dispose();
 });
 it('regress_S323_spaced_burst_gets_once', async () => {

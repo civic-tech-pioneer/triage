@@ -185,6 +185,16 @@ mod tests {
         assert_eq!(titles, ["First task", "Second task"]); // F-ITM-1: entries become items, the document title does not.
     }
     #[test]
+    fn regress_s323_only_first_h1_is_title() {
+        // F-ITM-1: only the first level-one heading is the title; later ones stay entries.
+        let titles: Vec<_> = parse("plan.md", "# Plan\n# Alpha\nbody\n# Beta")
+            .expect("source")
+            .into_iter()
+            .map(|entry| entry.title)
+            .collect();
+        assert_eq!(titles, ["Alpha", "Beta"]);
+    }
+    #[test]
     fn ac1_rejects_large_source() {
         assert_eq!(
             parse("p", &"x".repeat(1_048_577)),

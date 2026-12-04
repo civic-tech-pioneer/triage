@@ -198,7 +198,7 @@ describe('triage page', () => {
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
     const alert = host.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toBe('Access not granted yet. Approve triage, rating and ranking in Attitudes, then try again.');
+    expect(alert.textContent).toBe('Access not granted yet. Approve triage, rating, ranking and deliberation in Attitudes, then try again.');
     expect(alert.querySelector('a')?.getAttribute('href')).toMatch(/^http:\/\/attitudes\b.*\/$/);
     dispose();
   });
@@ -255,7 +255,7 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(panel()).not.toBeNull());
     expect(panel().textContent).toContain('answer 0.40');
     expect(panel().textContent).toContain('holds up draft 4.2');
-    expect(panel().textContent).toContain('q:9');
+    expect(panel().textContent).not.toContain('q:9'); // S345-3 AC7 (#72): no raw question id
     expect(panel().textContent).toContain('no answer yet');
     expect(panel().textContent).toContain("Approve deliberation's access to triage items in Attitudes");
     expect(panel().textContent).toContain('counts once confirmed in Attitudes');

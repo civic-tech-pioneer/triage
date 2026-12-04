@@ -164,11 +164,16 @@ page tries a refused Create board again when the person comes back to it (sectio
   the items not placed yet, with a note on how they get placed. A loaded board
   sets the form's space and source label. A Create board refused with
   `not_granted` names the space to approve and is tried again, without a click,
-  when the person comes back to the page.
+  when the person comes back to the page. The page keeps that request in the
+  browser's storage, so a reload tries it again too; when the browser refuses to
+  keep it, a reload drops the notice with it (#71). A board grant notice is
+  checked again when the person comes back to the page, since no event tells the
+  page that Attitudes approved; a refused board load names all four mods the
+  board reads.
   An unavailable deliberation is explained in plain language. A later board
   grant notice replaces the old Test top action error so only one alert shows.
-  Known limit: a failed detail load right after a failed Test top is hidden
-  behind a stored test issue.
+  Known limit (accepted, S339): a Test top while the board itself cannot be read
+  can show the stored deliberation notice instead of the board grant notice.
 
 ## 6. Tests
 
@@ -197,7 +202,8 @@ deliberation, the merged worklist order.
   was made before, the second attempt asks for those reads (S294 spike: three attempts, down
   from four). A new space on a used home needs one round.
 - **The page cannot open one question.** Deliberation's page has no deep link,
-  so the triage page links to it and shows the question id.
+  so a tested row names its item and links to deliberation's page, without the
+  question id (#72).
 
 ## 8. Open questions
 

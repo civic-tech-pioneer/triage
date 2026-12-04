@@ -25,7 +25,7 @@ it('regress_S289_refused_test_top_refreshes', async () => {
   const panel = () => host.querySelector('section[aria-label="Top, tested"]')!;
   await vi.waitFor(() => expect(panel()).not.toBeNull());
   expect(panel().textContent).not.toContain("Approve deliberation's access");
-  Array.from(panel().querySelectorAll('button')).find(button => button.textContent === 'Test the top again')!.click();
+  Array.from(panel().querySelectorAll('button')).find(button => button.textContent === 'Test the top')!.click();
   await vi.waitFor(() => expect(panel().textContent).toContain("Approve deliberation's access to triage items in Attitudes"));
   dispose();
 });

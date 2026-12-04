@@ -95,6 +95,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
             // The first level-one heading labels the document, rather than a work entry.
             if before_entries && heading && heading_depth == 1 {
                 before_entries = false;
+                // Count the title so later same-text entries keep their keys across reloads (F-ITM-2).
                 *seen.entry(trimmed[2..].trim().to_lowercase()).or_default() += 1;
                 continue;
             }

@@ -14,8 +14,11 @@ board = {
     'items': [{'subject': 'i', 'title': title, 'body': '', 'link': 'plan.md#L1', 'gone': False}],
     'dimensions': [{'id': 'd', 'name': 'importance'}], 'ratings': [{'subject': 'i', 'score': 8, 'quadrant': 'do'}],
     'order': [{'subject': 'i', 'title': title, 'score-milli': 800, 'certainty': 'likely', 'comparisons': 1}],
-    'work': [], 'rater-profile': None, 'comparer-profile': None, 'population': 'both',
-    'import-pending': 0, 'tested': [], 'test-issue': None, 'deliberation-roles': [],
+    'work': [{'subject': 'i', 'other': None, 'need': 'split', 'reason': title,
+              'priority': 900, 'source': 'rating'}],
+    'rater-profile': None, 'comparer-profile': None, 'population': 'both',
+    'import-pending': 0, 'tested': [{'subject': 'i', 'question': 'q:1', 'answer': None,
+                                   'holds-up': None}], 'test-issue': None, 'deliberation-roles': [],
 }
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -23,7 +26,10 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/watane.js':
             body = ('window.watane = { on: () => {}, call: async name => ({ ok: name === "api.get" ? '
-                    + json.dumps(board) + ' : true }) };').encode()
+                    + json.dumps(board) + ' : name === "api.inspect-ratings" ? '
+                    + json.dumps([{'subject': 'i', 'dimension': 'importance', 'author': title,
+                                   'voice': 'self', 'basis': 'opinion', 'state': 'stated',
+                                   'value': 8000, 'source': title}]) + ' : true }) };').encode()
             self.send_response(200)
             self.send_header('Content-Type', 'text/javascript')
             self.send_header('Content-Length', str(len(body)))
@@ -45,9 +51,11 @@ const { chromium } = require('playwright');
       await page.addInitScript(() => localStorage.setItem('triage-board', 'board:1'));
       await page.goto(process.argv[1]);
       await page.locator('.items article').waitFor();
+      await page.getByRole('button', { name: /^Ratings for/ }).click();
+      await page.locator('.row-detail tbody tr').waitFor();
       const sizes = await page.evaluate(() => ({
         page: document.documentElement.scrollWidth,
-        panels: [...document.querySelectorAll('.panel, .items article, .link-back')]
+        panels: [...document.querySelectorAll('.panel, .items article, .link-back, .row-detail, .work li, .tested li')]
           .map(el => ({ selector: el.className || el.tagName, right: el.getBoundingClientRect().right,
                         width: el.scrollWidth, client: el.clientWidth }))
       }));

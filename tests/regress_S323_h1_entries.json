@@ -1,0 +1,111 @@
+{
+  "fakes": {
+    "mods:attitudes/api": {
+      "declare": {
+        "ok": null
+      },
+      "subject": {
+        "ok": "item:1"
+      }
+    },
+    "mods:rating/api": {
+      "open-scale": {
+        "ok": "scale:1"
+      },
+      "add": {
+        "ok": null
+      },
+      "scores": {
+        "ok": []
+      },
+      "allow-kind": {
+        "ok": null
+      },
+      "scales": {
+        "ok": []
+      },
+      "rate": {
+        "ok": "rating:1"
+      },
+      "set-dim": {
+        "ok": "dim:holds"
+      }
+    },
+    "mods:ranking/api": {
+      "open-ranking": {
+        "ok": "ranking:1"
+      },
+      "choose-prior": {
+        "ok": null
+      },
+      "add": {
+        "ok": null
+      },
+      "standings": {
+        "ok": []
+      }
+    },
+    "mods:deliberation/api": {
+      "open": {
+        "ok": "deliberation.question:1"
+      },
+      "govern": {
+        "ok": null
+      },
+      "answer": {
+        "ok": [
+          {
+            "root": "deliberation.claim:root",
+            "per-mille": 400,
+            "semantics": "dfquad-1",
+            "settled": true,
+            "judge-disagrees": false
+          }
+        ]
+      },
+      "cruxes": {
+        "ok": [
+          {
+            "node": "deliberation.claim:9",
+            "voi": 1.2,
+            "sway": -0.6
+          }
+        ]
+      },
+      "map": {
+        "ok": {
+          "question": "deliberation.question:1",
+          "nodes": [
+            {
+              "id": "deliberation.claim:9",
+              "text": "It depends on an unanswered question.",
+              "kind": "claim",
+              "polarity": "attack",
+              "source": null,
+              "target": null,
+              "credence": 700,
+              "settled": true,
+              "raised": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "call": "api.open-board",
+      "args": {
+        "space": "s",
+        "source": "plan.md",
+        "markdown": "# Plan\n# Alpha\nbody",
+        "rater-profile": null,
+        "comparer-profile": null,
+        "deliberation-roles": []
+      },
+      "returns": {
+        "ok": "board:7785a7ea461677a6"
+      }
+    }
+  ]
+}

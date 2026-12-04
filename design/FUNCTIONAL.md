@@ -18,7 +18,7 @@ What triage does, without technology. The terms of
 ### 2.1 Items
 
 - **F-ITM-1** The person makes a board from a source. Each entry becomes an item with a title, a body and a link back to the source.
-  A markdown file's first level-one heading is its document title and does not become an item.
+  A markdown file's first level-one heading before any entry is its document title and does not become an item.
 - **F-ITM-2** Reloading the source adds new items and marks removed ones as gone; attitudes on existing items stay.
 - **F-ITM-3** Triage never changes the source.
 

@@ -6,6 +6,8 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 SPACE = 'alice'
 PLAN = '# Plan\n\n' + ''.join(f'## S{100 + i}: task {i}\n\nBody {i}.\n\n' for i in range(29))
+# The first level-one heading is the document title since S333 (TECHNICAL 4): 29 items, not 30.
+ITEMS = 29
 
 def command(*args, cwd=None, env=None):
     p = subprocess.run(args, cwd=cwd, env=env, text=True, capture_output=True)
@@ -51,7 +53,7 @@ def main():
         preview = json.loads(out.splitlines()[-1])['result']
         failures = []
         try:
-            warm = {'space': 'warm', 'source': 'warm-up.md', 'markdown': '# Warm up\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
+            warm = {'space': 'warm', 'source': 'warm-up.md', 'markdown': '- Warm up\n', 'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             opened = {}
             for _ in range(5):
                 opened = page(preview, 'triage', 'api.open-board', warm)
@@ -116,10 +118,9 @@ def main():
                         break
                 view = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': 'both'}})
                 if 'err' in view and '"limit":"fuel"' in view['err']:
-                    # Known limit: a board's get can exhaust fuel once the home holds
-                    # many attitudes, until attitudes#35 shards the store.
-                    print('regress_S275_get_after_many_attitudes: expected fuel limit (attitudes#35)')
-                elif 'ok' not in view or len(view['ok']['items']) != 30:
+                    # Known limit (TECHNICAL 7, #70): rating's scores reads each entry's override in its own call.
+                    print('regress_S275_get_after_many_attitudes: expected fuel limit (#70)')
+                elif 'ok' not in view or len(view['ok']['items']) != ITEMS:
                     failures.append(('regress_S275_open_thirty_items', view))
                 else:
                     subjects = [item['subject'] for item in view['ok']['items']]
@@ -136,7 +137,7 @@ def main():
                             break
                     for lens_name in ['people', 'both', 'agents']:
                         after = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': lens_name}})
-                        if 'ok' not in after or len(after['ok']['items']) != 30:
+                        if 'ok' not in after or len(after['ok']['items']) != ITEMS:
                             failures.append(('regress_S275_get_after_use', lens_name, after))
                         elif after['ok']['population'] != 'people':
                             failures.append(('regress_S275_person_lens_after_rating', after['ok']['population']))

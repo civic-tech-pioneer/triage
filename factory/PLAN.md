@@ -6,6 +6,17 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S345 triage upkeep: large boards, a lost pending board, the S339 leftovers (upkeep lane)
+Sketched 2026-12-04 10:40 UTC by Deputy Paper. Builder Claude (rule 3: S343 and S344 are Codex), reviewer Codex. Upkeep lane; exempt from the size rule. spec-check: spec-lint only at 8f3f5c9 (PASS, warnings only).
+Outcomes are each issue's check, guards and core first:
+1. #70 (core): a board of 300 items loads and refreshes on rating's scores-changed without a fuel error.
+2. #71 (core): after a page reload, either a pending Create board is still made when the person comes back, or its notice is gone.
+3. #73: the S339 alert ruling pinned by the tests the r3 review gives; the stale-notice risk recorded in design/TECHNICAL.md section 5 beside the detail-load limit; the pre-existing page wording it lists (mods named on a failing board load, stale grant notice, raw clipboard error, the Test-the-top label before a first test) fixed where cheap.
+4. #72 (polish): a tested row names its question by title, or shows no id.
+5. #60: check on current attitudes main that ranking's read of `local/triage#triage.item` can be approved on the Attitudes page; close #60 with the commit that did it, or fix triage's declaration.
+- Touches: logic/ (board read size), ui-src/ + ui/, tests/, design/TECHNICAL.md. Interfaces: none changed; C2/C4 calls as on main.
+- `deputy compares` the board's alerts and a tested row at 375 and 1280, light and dark, against main.
+
 ## Done
 
 ## Deputy decisions

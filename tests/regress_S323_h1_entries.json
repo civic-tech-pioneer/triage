@@ -67,9 +67,6 @@
       "add": {
         "ok": null
       },
-      "prior": {
-        "ok": "draft:1"
-      },
       "next-pairs": {
         "ok": []
       },

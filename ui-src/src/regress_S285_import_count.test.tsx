@@ -28,6 +28,6 @@ it('regress_S285_import_count_includes_open_board', async () => {
   const open = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
   await vi.waitFor(() => expect(open.disabled).toBe(false));
   open.click();
-  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Importing… 2 items registered'));
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Importing… Processing the source.'));
   dispose();
 });

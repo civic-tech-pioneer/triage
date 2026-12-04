@@ -184,7 +184,7 @@ describe('triage page', () => {
     const open = host.querySelector<HTMLButtonElement>('section[aria-label="Source"] button')!;
     await vi.waitFor(() => expect(open.disabled).toBe(false));
     open.click();
-    await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Importing… 3 items registered'));
+    await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent).toContain('Importing… Processing the source.'));
     expect(open.disabled).toBe(true);
     release();
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));

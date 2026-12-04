@@ -95,6 +95,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
             // The first level-one heading labels the document, rather than a work entry.
             if before_entries && heading && heading_depth == 1 {
                 before_entries = false;
+                *seen.entry(trimmed[2..].trim().to_lowercase()).or_default() += 1;
                 continue;
             }
             let raw = if heading {
@@ -184,6 +185,12 @@ mod tests {
         let entries = parse("plan.md", "# Plan\n\n## First task\n- Second task").expect("source");
         let titles: Vec<_> = entries.iter().map(|entry| entry.title.as_str()).collect();
         assert_eq!(titles, ["First task", "Second task"]); // F-ITM-1: entries become items, the document title does not.
+    }
+    #[test]
+    fn s333_ac1_f_itm_2_skipped_title_keeps_later_key() {
+        // F-ITM-2: a pre-S323 entry named like the title keeps its second occurrence key.
+        let entries = parse("plan.md", "# Tasks\n## Tasks").expect("source");
+        assert_eq!(entries[0].key, hash(&format!("{}:Tasks:2", hash("plan.md"))));
     }
     #[test]
     fn regress_s323_only_first_h1_is_title() {

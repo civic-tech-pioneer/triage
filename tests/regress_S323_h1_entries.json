@@ -16,19 +16,98 @@
         "ok": null
       },
       "scores": {
-        "ok": []
+        "ok": [
+          {
+            "subject": "item:1",
+            "score": 6.0,
+            "override-value": null,
+            "place": 1,
+            "value": 6.0,
+            "factor": null,
+            "cost": null,
+            "parts": [],
+            "missing": [],
+            "splits": [],
+            "divergences": [],
+            "quadrant": "do"
+          }
+        ]
       },
       "allow-kind": {
         "ok": null
       },
+      "get": {
+        "ok": {
+          "id": "scale:1",
+          "space": "s",
+          "creator": "local/triage",
+          "frame": {
+            "title": "Triage: plan.md",
+            "purpose": "",
+            "open-entries": true,
+            "preset": "eisenhower",
+            "archived": false,
+            "muted": []
+          },
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
+            }
+          ],
+          "entries": [],
+          "roles": []
+        }
+      },
+      "worklist": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "dimension": "dim:1",
+            "need": "split",
+            "reason": "disagreement",
+            "priority": 700
+          }
+        ]
+      },
       "scales": {
         "ok": []
+      },
+      "set-dim": {
+        "ok": "dim:extra"
       },
       "rate": {
         "ok": "rating:1"
       },
-      "set-dim": {
-        "ok": "dim:holds"
+      "inspect": {
+        "ok": [
+          {
+            "id": "r:1",
+            "author": "person:alice",
+            "voice": "self",
+            "basis": "opinion",
+            "state": "stated",
+            "value": 8000,
+            "source": "triage page",
+            "seq": 1
+          },
+          {
+            "id": "r:2",
+            "author": "agent:x",
+            "voice": "agent:x/rater",
+            "basis": "opinion",
+            "state": "draft",
+            "value": null,
+            "source": "rater",
+            "seq": 2
+          }
+        ]
       }
     },
     "mods:ranking/api": {
@@ -41,8 +120,72 @@
       "add": {
         "ok": null
       },
+      "prior": {
+        "ok": "draft:1"
+      },
+      "next-pairs": {
+        "ok": [
+          {
+            "id": "pair:1",
+            "a": "item:1",
+            "b": "item:2",
+            "need": "close pair",
+            "reason": "uncertain",
+            "priority": 900
+          }
+        ]
+      },
       "standings": {
-        "ok": []
+        "ok": [
+          {
+            "subject": "item:1",
+            "title": "Alpha",
+            "fused-milli": 667,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 2,
+            "split": false,
+            "certainty": "sure",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:2",
+            "title": "Unplaced",
+            "fused-milli": null,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 0,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:3",
+            "title": "Gamma",
+            "fused-milli": 300,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 1,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          }
+        ]
       }
     },
     "mods:deliberation/api": {
@@ -105,6 +248,102 @@
       },
       "returns": {
         "ok": "board:7785a7ea461677a6"
+      }
+    },
+    {
+      "call": "api.get",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "both"
+        }
+      },
+      "returns": {
+        "ok": {
+          "comparer-profile": null,
+          "deliberation-roles": [],
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance"
+            }
+          ],
+          "id": "board:7785a7ea461677a6",
+          "import-pending": 0,
+          "items": [
+            {
+              "body": "body",
+              "gone": false,
+              "link": "plan.md#L2",
+              "subject": "item:1",
+              "title": "Alpha"
+            }
+          ],
+          "order": [
+            {
+              "certainty": "sure",
+              "comparisons": 2,
+              "score-milli": 667,
+              "subject": "item:1",
+              "title": "Alpha"
+            },
+            {
+              "certainty": "likely",
+              "comparisons": 1,
+              "score-milli": 300,
+              "subject": "item:3",
+              "title": "Gamma"
+            }
+          ],
+          "population": "both",
+          "ranking": "ranking:1",
+          "rater-profile": null,
+          "ratings": [
+            {
+              "quadrant": "do",
+              "score": 6.0,
+              "subject": "item:1"
+            }
+          ],
+          "scale": "scale:1",
+          "source": "plan.md",
+          "space": "s",
+          "test-issue": null,
+          "tested": [
+            {
+              "answer": 400,
+              "holds-up": 4200,
+              "question": "deliberation.question:1",
+              "subject": "item:1"
+            }
+          ],
+          "work": [
+            {
+              "need": "split",
+              "other": null,
+              "priority": 700,
+              "reason": "importance: disagreement",
+              "source": "rating",
+              "subject": "item:1"
+            },
+            {
+              "need": "crux",
+              "other": null,
+              "priority": 600,
+              "reason": "It depends on an unanswered question.",
+              "source": "deliberation",
+              "subject": "item:1"
+            },
+            {
+              "need": "close pair",
+              "other": "item:2",
+              "priority": 90,
+              "reason": "uncertain",
+              "source": "ranking",
+              "subject": "item:1"
+            }
+          ]
+        }
       }
     }
   ]

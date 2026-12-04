@@ -146,3 +146,15 @@ Sketched 2026-12-03 13:05 UTC by Deputy Rock. Upkeep slice (exempt from the size
 - `deputy compares` the Order panel and a board with an error line at 375 and 1280 against the S313 shots.
 
 Done 2026-12-03 (PR #56, 932b62f8): requirement pins tightened, the kit re-synced to attitudes 094de11, error lines that stay until the person acts again with words for role_conflict and role_disabled, the Lens following the board (F-AGT-2), and Compare fitting at 375 px. Builder Codex, reviewer Claude, 1 round (4/4) + deputy check and compare. Issues found outside the slice: #57-#61. About 3.5 h in flight.
+
+### S323 triage upkeep: one refresh per burst, no page wider than the screen, one true grant line, no title item (upkeep lane)
+Sketched 2026-12-04 00:10 UTC by Deputy Scissors. Upkeep slice (exempt from the size rule). Builder Codex, reviewer Claude. Issues: #57, #58, #59, #61.
+1. #57: a burst of board-changed or changed events makes one api.get, not one per event; no raw `WataneError: too many page calls` reaches the page. Fixes #57.
+2. #58: with a one-word 300-character title nothing on the page scrolls sideways at 375 px (.link-back, the Rating panel's articles, every panel). Fixes #58.
+3. #59: on test-top not_granted exactly one line shows, and it names the grant that is missing. Fixes #59.
+4. #61: a file's title heading (`# Plan`) is not imported as an item; check the import rule in design/FUNCTIONAL and cite its id in the test. Fixes #61.
+- Touches: ui-src/ (page, tests), ui/ (rebuilt), the import code and its tests. Interfaces: none change. The kit copy stays equal to attitudes main (kit-sync green).
+- Leaves out: #60 (approving ranking's cross-mod read may belong in attitudes: the build team says in the PR body where it belongs), #42, #16, #3.
+- `deputy compares` the board at 375 and 1280 px with a long title and with the not_granted line against the S321 shots.
+
+Done 2026-12-04 (PR #63, 3db7bae8): a burst of board events now makes one refresh with no raw page-call error, a one-word 300-character title no longer widens the page at 375 px, test-top not_granted shows one line naming the missing grant, and a file's title heading is no longer an item. Builder Codex, reviewer Claude, 2 rounds (4/7, 0/7) + deputy compare finding D2.1 (1280 px label gap, fixed). Issues found: #64 (polish). About 2 h in flight.

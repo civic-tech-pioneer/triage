@@ -20,8 +20,8 @@ const button = (host: HTMLElement, text: string) => Array.from(host.querySelecto
 const input = (host: HTMLElement, label: string) => Array.from(host.querySelectorAll('label')).find(entry => entry.textContent?.startsWith(label))!.querySelector('input')!;
 const NOTICE = 'Approve triage, rating and ranking for space “fresh” in Attitudes. The board is made when you come back to this page.';
 const opens = (call: ReturnType<typeof vi.fn>) => call.mock.calls.filter(([name]) => name === 'api.open-board');
-/** Creates a board in space "fresh" that Attitudes refuses, as the person does before a reload. */
-const refusedCreate = async (refusal = 'not_granted') => {
+/** Creates a board in space "fresh" that Attitudes refuses, as the person does before a reload; `check` sees the page before it goes. */
+const refusedCreate = async (refusal = 'not_granted', check: (host: HTMLElement) => void = () => {}) => {
   const first = mount(async name => name === 'api.open-board' ? { err: refusal } : { ok: true });
   const space = input(first.host, 'Space'); space.value = 'fresh'; space.dispatchEvent(new Event('input', { bubbles: true }));
   const field = input(first.host, 'Markdown file');
@@ -30,6 +30,7 @@ const refusedCreate = async (refusal = 'not_granted') => {
   await vi.waitFor(() => expect(button(first.host, 'Create board')?.disabled).toBe(false));
   button(first.host, 'Create board')!.click();
   await vi.waitFor(() => expect(first.host.querySelector('[role="alert"]')).not.toBeNull());
+  check(first.host);
   first.dispose(); document.body.replaceChildren();
 };
 
@@ -69,7 +70,8 @@ it('s345_2_ac1_f_itm_1_the_kept_board_is_made_when_the_person_comes_back', async
 it('s345_2_ac2_f_itm_1_no_notice_after_a_reload_when_the_request_could_not_be_kept', async () => {
   const setItem = Storage.prototype.setItem;
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) { if (key === 'triage-pending-open') throw new DOMException('full', 'QuotaExceededError'); setItem.call(this, key, value); });
-  await refusedCreate();
+  // F1.1 (S345 r1): the page that could not keep the request does not promise it either.
+  await refusedCreate('not_granted', host => expect(host.textContent).not.toContain('The board is made when you come back'));
   const page = mount(async name => name === 'api.open-board' ? { err: 'not_granted' } : { ok: true });
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(page.host.querySelector('[role="alert"]')).toBeNull();

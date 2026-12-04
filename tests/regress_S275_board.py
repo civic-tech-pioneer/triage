@@ -117,10 +117,7 @@ def main():
                         failures.append(('regress_S275_open_thirty_items', done))
                         break
                 view = page(preview, 'triage', 'api.get', {'board': opened['ok'], 'lens': {'population': 'both'}})
-                if 'err' in view and '"limit":"fuel"' in view['err']:
-                    # Known limit (TECHNICAL 7, #70): rating's scores reads each entry's override in its own call.
-                    print('regress_S275_get_after_many_attitudes: expected fuel limit (#70)')
-                elif 'ok' not in view or len(view['ok']['items']) != ITEMS:
+                if 'ok' not in view or len(view['ok']['items']) != ITEMS:
                     failures.append(('regress_S275_open_thirty_items', view))
                 else:
                     subjects = [item['subject'] for item in view['ok']['items']]

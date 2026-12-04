@@ -1,6 +1,7 @@
 """S355-1 AC1 (F-RAT-2, F-RNK-2): 300 real-program items import and refresh.
 
-Uses sibling checkouts, with RATING_MOD_DIR to point at rating main. Slow: it builds
+Pass the size as the first argument. Uses sibling checkouts, with RATING_MOD_DIR
+to point at rating main. Slow: it builds
 all providers and confirms a draft on Attitudes to exercise scores-changed.
 """
 import json, os, subprocess, sys, tempfile, time
@@ -46,6 +47,8 @@ def main():
                     break
                 if 'err' in done:
                     approve_all(preview)
+            else:
+                failures.append(('regress_S345_import_done', str(done)[:300]))
             views = {}
             for population in ['both', 'people']:
                 view = call(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': population}})

@@ -40,6 +40,35 @@ it('regress_S323_spaced_burst_gets_once', async () => {
   expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1);
   dispose();
 });
+it('regress_S323_events_during_get_wait_for_one_followup', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let notify: (event: { type: string }) => void = () => {};
+  let release: (() => void) | undefined;
+  let hold = false;
+  let active = 0;
+  let peak = 0;
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.get' && hold) {
+      active++; peak = Math.max(peak, active);
+      await new Promise<void>(resolve => { release = resolve; });
+      active--;
+    }
+    return { ok: name === 'api.continue-import' ? true : board };
+  });
+  window.watane = { call, on: fn => { notify = fn; } } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
+  call.mockClear(); hold = true;
+  notify({ type: 'changed' });
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1));
+  for (let i = 0; i < 10; i++) notify({ type: 'changed' });
+  await sleep(100);
+  expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1);
+  hold = false; release?.();
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(2));
+  expect(peak).toBe(1);
+  dispose();
+});
 it('regress_S323_page_call_limit_not_raw', async () => {
   localStorage.setItem('triage-board', 'b');
   let notify: (event: { type: string; function?: string }) => void = () => {};

@@ -177,3 +177,16 @@ Sketched 2026-12-04 07:30 UTC by Deputy Scissors. Upkeep slice (exempt from the 
 - Touches: ui-src/ (page, tests), ui/ (rebuilt), logic/src/source.rs (comment, import cap), tests/. Interfaces: none change.
 
 Done 2026-12-04 10:38 UTC (triage#69, rebase). Digest: S339 merged; a failed Test top now shows one plain alert, the stored test-issue notice only when test-top itself returned an error, and a host refusal or trap the plain "unavailable" sentence. Builder Codex, reviewer Claude, 3 rounds (r1 4/5, r2 1/4 stalled -> deputy narrowing ruling, 2 risks accepted in TECHNICAL; r3 0/3, user-sim ACCEPTED, one more risk accepted by the deputy). Polish https://github.com/civic-tech-pioneer/triage/issues/73. About 3 h in flight.
+
+### S345 triage upkeep: large boards, a lost pending board, the S339 leftovers (upkeep lane)
+Sketched 2026-12-04 10:40 UTC by Deputy Paper. Builder Claude (rule 3: S343 and S344 are Codex), reviewer Codex. Upkeep lane; exempt from the size rule. spec-check: spec-lint only at 8f3f5c9 (PASS, warnings only).
+Outcomes are each issue's check, guards and core first:
+1. #70 (core): a board of 300 items loads and refreshes on rating's scores-changed without a fuel error.
+2. #71 (core): after a page reload, either a pending Create board is still made when the person comes back, or its notice is gone.
+3. #73: the S339 alert ruling pinned by the tests the r3 review gives; the stale-notice risk recorded in design/TECHNICAL.md section 5 beside the detail-load limit; the pre-existing page wording it lists (mods named on a failing board load, stale grant notice, raw clipboard error, the Test-the-top label before a first test) fixed where cheap.
+4. #72 (polish): a tested row names its question by title, or shows no id.
+5. #60: check on current attitudes main that ranking's read of `local/triage#triage.item` can be approved on the Attitudes page; close #60 with the commit that did it, or fix triage's declaration.
+- Touches: logic/ (board read size), ui-src/ + ui/, tests/, design/TECHNICAL.md. Interfaces: none changed; C2/C4 calls as on main.
+- `deputy compares` the board's alerts and a tested row at 375 and 1280, light and dark, against main.
+
+Done 2026-12-04 13:20 UTC (triage#75, rebase, 8033aaa5). Digest: a Create board waiting for approvals survives a reload and is tried again when the person comes back; tested rows show the item title, not a question id; the S339 leftovers and #60 are done; the large-board fuel failure (#70) is traced to rating's scores (rating#66, checked patch). Builder Claude, reviewer Codex, 2 rounds (r1 1/3, r2 0/0). User-sim rejected only on the accepted TECHNICAL 7 fuel limit; deputy read the UI diff (alert wording only) in place of a compare. Closes #71 #72 #73 #60, Refs #70; polish #76. About 2.5 h in flight.

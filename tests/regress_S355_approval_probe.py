@@ -56,6 +56,7 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
         if (await approve.isEnabled()) { await approve.click(); await grant.waitForTimeout(500); }
       }
       await grant.close();
+      stage = `round ${round} triage return`;
       await page.bringToFront();
       stage = `round ${round} triage reload`;
       await page.reload();
@@ -66,7 +67,11 @@ const [triage, attitudes] = JSON.parse(process.argv[1]);
     stage = 'approved board'; await page.getByText('Board from').waitFor({timeout:60000});
     await page.getByText('Alpha').first().waitFor();
     console.log(JSON.stringify({ok:true}));
-  } catch (error) { console.log(JSON.stringify({stage,error:String(error),body: page ? await page.locator('body').innerText() : null})); process.exitCode=1; }
+  } catch (error) {
+    const body = page ? await page.locator('body').innerText({timeout:2000}).catch(() => null) : null;
+    console.log(JSON.stringify({stage,error:String(error),body}));
+    process.exitCode=1;
+  }
   finally { await browser.close(); }
 })();
 """

@@ -217,6 +217,22 @@ it('s339_unrelated_action_error_keeps_test_top_grant_notice', async () => {
   host.querySelector<HTMLButtonElement>('nav button')!.click();
   await vi.waitFor(() => expect(host.textContent).toContain('This role is disabled'));
   expect(host.textContent).toContain("Approve deliberation's access");
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('This role is disabled');
+  dispose();
+});
+it('s339_provider_error_and_stored_issue_show_one_error_without_event', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let issue: string | null = null;
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.test-top') { issue = 'ranking_unavailable'; return { err: 'ranking_unavailable' }; }
+    return { ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': issue } };
+  }), on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('.error')?.textContent).toContain('ranking_unavailable'));
+  expect(host.querySelectorAll('.error')).toHaveLength(1);
   dispose();
 });
 it('s339_stored_unavailable_test_issue_is_plain', async () => {

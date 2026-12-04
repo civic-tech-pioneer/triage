@@ -1,4 +1,4 @@
-/** Regression from the S285 r1 review (P1.1): import progress counts the item open-board registered (design/TECHNICAL.md section 5). */
+/** Import status stays accurate while source registration pauses (design/TECHNICAL.md section 5). */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
@@ -10,7 +10,7 @@ const board: Board = {
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
-it('regress_S285_import_count_includes_open_board', async () => {
+it('regress_S339_import_status_has_no_misleading_count', async () => {
   let calls = 0;
   const call = vi.fn(async (name: string) => {
     if (name === 'api.open-board') return { ok: 'board:1' }; // registers item one

@@ -126,7 +126,9 @@ reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
 board. A page visit stops after 1024 non-true `continue-import` replies and
-reports the import as incomplete; reloading the page resumes it. Each
+reports the import as incomplete; reloading the page resumes it. This cap
+counts healthy progress too. The import status shows no count because a
+non-true reply does not prove that an item registered. Each
 allocated key and subject is saved before provider registration so
 a failed grant resumes the same item on retry.
 Opening a board sets up rating's scale and ranking's ranking, and registers an item with
@@ -165,6 +167,8 @@ page tries a refused Create board again when the person comes back to it (sectio
   when the person comes back to the page.
   An unavailable deliberation is explained in plain language. A later board
   grant notice replaces the old Test top action error so only one alert shows.
+  Known limit: a failed detail load right after a failed Test top is hidden
+  behind a stored test issue.
 
 ## 6. Tests
 

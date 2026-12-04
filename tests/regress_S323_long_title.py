@@ -12,7 +12,8 @@ title = 'W' * 300
 board = {
     'id': 'board:1', 'source': 'plan.md', 'space': 's', 'scale': 's', 'ranking': 'r',
     'items': [{'subject': 'i', 'title': title, 'body': '', 'link': 'plan.md#L1', 'gone': False}],
-    'dimensions': [{'id': 'd', 'name': 'importance'}], 'ratings': [{'subject': 'i', 'score': 8, 'quadrant': 'do'}],
+    'dimensions': [{'id': 'd', 'name': 'Importance'}, {'id': 'u', 'name': 'Urgency'}],
+    'ratings': [{'subject': 'i', 'score': 8, 'quadrant': 'do'}],
     'order': [{'subject': 'i', 'title': title, 'score-milli': 800, 'certainty': 'likely', 'comparisons': 1}],
     'work': [{'subject': 'i', 'other': None, 'need': 'split', 'reason': title,
               'priority': 900, 'source': 'rating'}],
@@ -61,6 +62,14 @@ const { chromium } = require('playwright');
       }));
       if (sizes.page > width || sizes.panels.some(p => p.right > width + 1 || p.width > p.client + 1))
         failures.push([width, sizes]);
+      if (width === 1280) {
+        const gap = await page.locator('.items article label').evaluateAll(labels => {
+          const first = labels[0].getBoundingClientRect();
+          const second = labels[1].getBoundingClientRect();
+          return second.left - first.right;
+        });
+        if (gap < 8) failures.push([width, 'rating label gap', gap]);
+      }
       await page.close();
     }
   } finally { await browser.close(); }

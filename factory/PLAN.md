@@ -6,16 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S323 triage upkeep: one refresh per burst, no page wider than the screen, one true grant line, no title item (upkeep lane)
-Sketched 2026-12-04 00:10 UTC by Deputy Scissors. Upkeep slice (exempt from the size rule). Builder Codex, reviewer Claude. Issues: #57, #58, #59, #61.
-1. #57: a burst of board-changed or changed events makes one api.get, not one per event; no raw `WataneError: too many page calls` reaches the page. Fixes #57.
-2. #58: with a one-word 300-character title nothing on the page scrolls sideways at 375 px (.link-back, the Rating panel's articles, every panel). Fixes #58.
-3. #59: on test-top not_granted exactly one line shows, and it names the grant that is missing. Fixes #59.
-4. #61: a file's title heading (`# Plan`) is not imported as an item; check the import rule in design/FUNCTIONAL and cite its id in the test. Fixes #61.
-- Touches: ui-src/ (page, tests), ui/ (rebuilt), the import code and its tests. Interfaces: none change. The kit copy stays equal to attitudes main (kit-sync green).
-- Leaves out: #60 (approving ranking's cross-mod read may belong in attitudes: the build team says in the PR body where it belongs), #42, #16, #3.
-- `deputy compares` the board at 375 and 1280 px with a long title and with the not_granted line against the S321 shots.
-
 ## Done
 
 ## Deputy decisions

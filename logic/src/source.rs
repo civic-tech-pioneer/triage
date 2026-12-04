@@ -73,6 +73,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     let mut fenced = false;
+    let mut before_entries = true;
     for (line_number, line) in markdown.lines().enumerate() {
         let trimmed = line.trim_end();
         if trimmed.trim_start().starts_with("```") || trimmed.trim_start().starts_with("~~~") {
@@ -91,6 +92,10 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
             at > 0 && at < 4 && trimmed[..at].bytes().all(|b| b.is_ascii_digit())
         });
         if heading || list || number {
+            // The first level-one heading labels the document, rather than a work entry.
+            if before_entries && heading && heading_depth == 1 {
+                continue;
+            }
             let raw = if heading {
                 &trimmed[heading_depth + 1..]
             } else if number {
@@ -114,6 +119,7 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
                 body: String::new(),
                 link: link(source, line_number + 1),
             });
+            before_entries = false;
         } else if let Some(last) = entries.last_mut()
             && !trimmed.trim().is_empty()
         {
@@ -131,8 +137,8 @@ mod tests {
     use super::*;
     #[test]
     fn ac1_entries_and_stable_keys() {
-        let first = parse("plan.md", "# Alpha\nbody\n- Beta\nmore").expect("source");
-        let second = parse("plan.md", "# Alpha\nchanged\n- Beta\nmore\n- Gamma").expect("source");
+        let first = parse("plan.md", "## Alpha\nbody\n- Beta\nmore").expect("source");
+        let second = parse("plan.md", "## Alpha\nchanged\n- Beta\nmore\n- Gamma").expect("source");
         assert_eq!(first.len(), 2);
         assert_eq!(first[0].key, second[0].key);
         assert_eq!(first[1].key, second[1].key);
@@ -149,7 +155,7 @@ mod tests {
     fn s285_ac4_titles_are_plain_text() {
         let entries = parse(
             "plan.md",
-            "# **Fix** the [lights](https://x.org) `now`\n## Ship ##\n- a_b and _c_ ~~d~~ ![e](f.png) \\*g\\*",
+            "## **Fix** the [lights](https://x.org) `now`\n## Ship ##\n- a_b and _c_ ~~d~~ ![e](f.png) \\*g\\*",
         )
         .expect("source");
         let titles: Vec<_> = entries.iter().map(|entry| entry.title.as_str()).collect();
@@ -165,12 +171,18 @@ mod tests {
     }
     #[test]
     fn s285_ac4_key_stays_on_the_raw_title() {
-        let entry = &parse("plan.md", "# **Alpha**").expect("source")[0];
+        let entry = &parse("plan.md", "## **Alpha**").expect("source")[0];
         assert_eq!(entry.key, hash(&format!("{}:**Alpha**:1", hash("plan.md"))));
     }
     #[test]
     fn ac1_encodes_source_path_in_link() {
         assert_eq!(link("factory/My Plan.md", 3), "factory/My%20Plan.md#L3");
+    }
+    #[test]
+    fn s323_ac1_f_itm_1_document_title_is_not_an_item() {
+        let entries = parse("plan.md", "# Plan\n\n## First task\n- Second task").expect("source");
+        let titles: Vec<_> = entries.iter().map(|entry| entry.title.as_str()).collect();
+        assert_eq!(titles, ["First task", "Second task"]); // F-ITM-1: entries become items, the document title does not.
     }
     #[test]
     fn ac1_rejects_large_source() {

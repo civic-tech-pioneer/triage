@@ -1090,12 +1090,12 @@ mod bridge_tests {
     #[test]
     // F-ITM-2: reload retains the subject, changes its body, and marks a removed item gone.
     fn ac1_reload_keeps_subjects_and_marks_removed_items_gone() {
-        let first = source::parse("plan.md", "# Alpha\nold\n# Beta").expect("first");
+        let first = source::parse("plan.md", "## Alpha\nold\n## Beta").expect("first");
         let initial =
             reconcile(&[], first, |entry| Ok(format!("item:{}", entry.key))).expect("reconcile");
         assert_eq!(initial.added.len(), 2);
         let initial = initial.items;
-        let second = source::parse("plan.md", "# Alpha\nnew\n# Gamma").expect("second");
+        let second = source::parse("plan.md", "## Alpha\nnew\n## Gamma").expect("second");
         let result = reconcile(&initial, second, |entry| Ok(format!("item:{}", entry.key)))
             .expect("reconcile");
         assert_eq!(result.added.len(), 1);
@@ -1106,19 +1106,19 @@ mod bridge_tests {
     }
     #[test]
     fn ac1_reappearing_item_keeps_subject_and_rejoins_capabilities() {
-        let first = source::parse("plan.md", "# Alpha").expect("first");
+        let first = source::parse("plan.md", "## Alpha").expect("first");
         let initial = reconcile(&[], first, |_| Ok("item:1".into()))
             .expect("initial")
             .items;
         let removed = reconcile(
             &initial,
-            source::parse("plan.md", "# Beta").expect("second"),
+            source::parse("plan.md", "## Beta").expect("second"),
             |_| Ok("item:2".into()),
         )
         .expect("removed");
         let back = reconcile(
             &removed.items,
-            source::parse("plan.md", "# Alpha").expect("third"),
+            source::parse("plan.md", "## Alpha").expect("third"),
             |_| Ok("unused".into()),
         )
         .expect("back");

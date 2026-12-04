@@ -6,13 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S355 triage upkeep: the 300-item proof and the approval probe (#76) (upkeep lane)
-Sketched 2026-12-04 13:20 UTC by Deputy Rock. Builder Codex (rule 3: S353 Claude), reviewer Claude. Upkeep lane; exempt from the size rule. rating#68 (S351) fixed the fuel cause, so the 300-item run can now pass.
-1. #76 P1.1: `tests/regress_S345_large_board.py 300` runs on the real programs in CI (a slow job is fine) against rating main, and passes: import, `get` under both lenses, a rating confirmed on Attitudes that shows in the next `get` (F-RAT-2, F-RNK-2 at 300 items).
-2. #76 P1.3: a Chromium probe shows that a Create board waiting for approvals keeps its notice across a reload and is made once the person approves on the Attitudes page.
-- Touches: `tests/`, `.github/workflows/` (the slow job and the rating ref), TECHNICAL 7 (the fuel limit line is no longer a limit). No behaviour change, no interface change. Fixes #76.
-- No page change: no deputy compare.
-
 ## Done
 
 ## Deputy decisions

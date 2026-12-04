@@ -86,6 +86,7 @@ export default function App() {
   let shownBoard = '';
   let lensInFlight = false;
   let errorOrigin: 'action' | 'refresh' | null = null;
+  let eventRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   const pendingRaters = () => pending().raters;
   const pendingPairs = () => pending().pairs;
   const keep = (next: Pending) => { setPending(next); savePending(boardId(), next); };
@@ -198,10 +199,10 @@ export default function App() {
   onMount(() => {
     window.addEventListener('focus', retryAfterGrant);
     document.addEventListener('visibilitychange', retryAfterGrant);
-    window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) void refresh().then(() => { if (errorOrigin === 'refresh') { errorOrigin = null; setError(''); } }).catch(reason => { if (errorOrigin !== 'action') { errorOrigin = 'refresh'; setError(errorMessage(reason)); } }); });
+    window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed') && !eventRefreshTimer) eventRefreshTimer = setTimeout(() => { eventRefreshTimer = undefined; void refresh().then(() => { if (errorOrigin === 'refresh') { errorOrigin = null; setError(''); } }).catch(reason => { if (errorOrigin !== 'action') { errorOrigin = 'refresh'; setError(errorMessage(reason)); } }); }, 0); });
     void run(async () => { if (boardId()) await finishImport(); await refresh(); });
   });
-  onCleanup(() => { window.removeEventListener('focus', retryAfterGrant); document.removeEventListener('visibilitychange', retryAfterGrant); });
+  onCleanup(() => { window.removeEventListener('focus', retryAfterGrant); document.removeEventListener('visibilitychange', retryAfterGrant); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
   const item = (subject: string) => board()?.items.find(entry => entry.subject === subject);
   const rating = (subject: string) => board()?.ratings.find(entry => entry.subject === subject);
@@ -231,7 +232,7 @@ export default function App() {
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
     <section class="panel" aria-label="Source"><h2>Source</h2><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Give the file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… {imported()} {imported() === 1 ? 'item' : 'items'} registered so far.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
-    <Show when={error()}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating and ranking in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a>. The board is made when you come back to this page.</>}</Show></Show></p>}</Show>
+    <Show when={error() && !(error().includes('not_granted') && board()?.['test-issue']?.includes('not_granted')) ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating and ranking in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a>. The board is made when you come back to this page.</>}</Show></Show></p>}</Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>
       <Show when={progress()}><p role="status" class="hint">{progress()}</p></Show>

@@ -82,6 +82,7 @@ it('regress_S323_page_call_limit_not_raw', async () => {
   await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
   full = true; notify({ type: 'changed' }); await sleep(300);
   expect(host.textContent).not.toContain('too many page calls');
+  expect(host.textContent).toContain('The board is busy. Wait a moment, then try again.');
   dispose();
 });
 it('regress_S323_other_refusal_not_hidden', async () => {
@@ -96,5 +97,49 @@ it('regress_S323_other_refusal_not_hidden', async () => {
   await vi.waitFor(() => expect(window.watane.call).toHaveBeenCalledWith('api.add-dimension', expect.anything()));
   await sleep(50);
   expect(Array.from(host.querySelectorAll('[role="alert"]')).map(a => a.textContent).join(' | ')).toContain('Approve triage, rating and ranking');
+  dispose();
+});
+it('s333_ac1_f_itm_2_steady_stream_still_refreshes', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let notify: (event: { type: string }) => void = () => {};
+  const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : board }));
+  window.watane = { call, on: fn => { notify = fn; } } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
+  call.mockClear();
+  for (let i = 0; i < 40; i++) {
+    notify({ type: 'changed' });
+    if (i === 30) expect(call.mock.calls.filter(([name]) => name === 'api.get').length).toBeGreaterThan(0);
+    await sleep(20);
+  }
+  dispose();
+});
+it('s333_ac2_unmount_does_not_schedule_a_followup_get', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let notify: (event: { type: string }) => void = () => {};
+  let release: (() => void) | undefined; let hold = false;
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.get' && hold) await new Promise<void>(resolve => { release = resolve; });
+    return { ok: name === 'api.continue-import' ? true : board };
+  });
+  window.watane = { call, on: fn => { notify = fn; } } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
+  call.mockClear(); hold = true; notify({ type: 'changed' });
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1));
+  notify({ type: 'changed' }); await sleep(70); dispose(); release?.(); await sleep(100);
+  expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1);
+});
+it('s333_ac3_test_top_error_survives_failed_refresh', async () => {
+  localStorage.setItem('triage-board', 'b'); let fail = false;
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.test-top') { fail = true; return { err: 'deliberation_unavailable' }; }
+    if (name === 'api.get' && fail) return { err: 'too many page calls' };
+    return { ok: name === 'api.continue-import' ? true : board };
+  }), on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('deliberation_unavailable'));
   dispose();
 });

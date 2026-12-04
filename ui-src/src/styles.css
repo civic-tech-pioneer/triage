@@ -48,6 +48,6 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 .compare select { width: 100%; }
 
 /* A single unbroken source title must stay inside the phone viewport. */
-.panel { min-width: 0; overflow-wrap: anywhere; }
+.panel { overflow-wrap: anywhere; }
 .items article label { max-width: 100%; }
 @media (max-width: 480px) { .items article label { margin-right: 0; } }

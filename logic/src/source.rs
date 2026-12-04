@@ -190,7 +190,10 @@ mod tests {
     fn s333_ac1_f_itm_2_skipped_title_keeps_later_key() {
         // F-ITM-2: a pre-S323 entry named like the title keeps its second occurrence key.
         let entries = parse("plan.md", "# Tasks\n## Tasks").expect("source");
-        assert_eq!(entries[0].key, hash(&format!("{}:Tasks:2", hash("plan.md"))));
+        assert_eq!(
+            entries[0].key,
+            hash(&format!("{}:Tasks:2", hash("plan.md")))
+        );
     }
     #[test]
     fn regress_s323_only_first_h1_is_title() {

@@ -141,6 +141,35 @@ it('s333_ac3_test_top_error_survives_failed_refresh', async () => {
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
   host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('deliberation_unavailable'));
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Deliberation is unavailable right now. Try testing the top again later.'));
+  expect(host.querySelector('[role="alert"]')?.textContent).not.toContain('deliberation_unavailable');
+  dispose();
+});
+it('s339_ac2_later_grant_notice_replaces_action_error', async () => {
+  localStorage.setItem('triage-board', 'b');
+  let issue: string | null = null;
+  let fail = false;
+  let notify: (event: { type: string }) => void = () => {};
+  window.watane = { call: vi.fn(async (name: string) => {
+    if (name === 'api.test-top') { fail = true; return { err: 'deliberation_unavailable' }; }
+    if (name === 'api.get' && fail && issue === null) return { err: 'too many page calls' };
+    return { ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': issue } };
+  }), on: fn => { notify = fn; } } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Top, tested"] button')).not.toBeNull());
+  host.querySelector<HTMLButtonElement>('section[aria-label="Top, tested"] button')!.click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Deliberation is unavailable'));
+  issue = 'not_granted'; notify({ type: 'changed' });
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain("Approve deliberation's access"));
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  dispose();
+});
+it('s339_ac3_reimport_stops_after_bounded_non_true_answers', async () => {
+  localStorage.setItem('triage-board', 'b');
+  const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? false : board }));
+  window.watane = { call, on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Import is incomplete'));
+  expect(call.mock.calls.filter(([name]) => name === 'api.continue-import').length).toBeLessThanOrEqual(1024);
   dispose();
 });

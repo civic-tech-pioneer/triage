@@ -7,7 +7,7 @@ afterEach(() => { localStorage.clear(); document.body.replaceChildren(); vi.unst
 it('ac1_F_OUT_1_copies_order_with_source_links', async () => {
   localStorage.setItem('triage-board', board.id);
   const writeText = vi.fn(async () => {}); vi.stubGlobal('navigator', { clipboard: { writeText } });
-  const call = vi.fn(async (name: string) => name === 'api.copy-order' ? { ok: '1. [Alpha](plan.md#L1)' } : { ok: board });
+  const call = vi.fn(async (name: string) => name === 'api.copy-order' ? { ok: '1. [Alpha](plan.md#L1)' } : { ok: name === 'api.continue-import' ? true : board });
   window.watane = { call, on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('nav button')).not.toBeNull()); host.querySelector<HTMLButtonElement>('nav button')!.click();

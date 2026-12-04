@@ -16,6 +16,7 @@ it('regress_S289_refused_test_top_refreshes', async () => {
   let refused = false;
   const call = vi.fn(async (name: string) => {
     if (name === 'api.test-top') { refused = true; return { err: 'not_granted' }; }
+    if (name === 'api.continue-import') return { ok: true };
     return { ok: refused ? { ...board, 'test-issue': 'not_granted' } : board };
   });
   window.watane = { call, on: vi.fn() };

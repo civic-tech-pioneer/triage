@@ -17,7 +17,7 @@ afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 describe('triage page', () => {
   it('ac2_F_RAT_2_F_RNK_2_shows_quadrant_score_order_certainty_and_merged_work', async () => {
     localStorage.setItem('triage-board', sample.id);
-    window.watane = { call: vi.fn(async () => ({ ok: sample })), on: vi.fn() };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : sample })), on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
@@ -30,7 +30,7 @@ describe('triage page', () => {
   });
   it('ac2_refreshes_after_a_composed_board_event', async () => {
     localStorage.setItem('triage-board', sample.id);
-    const call = vi.fn(async () => ({ ok: sample }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : sample }));
     let handler: ((event: { type: string; function?: string }) => void) | undefined;
     window.watane = { call, on: next => { handler = next; } };
     const host = document.createElement('div'); document.body.append(host);
@@ -44,7 +44,7 @@ describe('triage page', () => {
   });
   it('ac3_switches_lens_and_reloads_board', async () => {
     localStorage.setItem('triage-board', sample.id);
-    const call = vi.fn(async () => ({ ok: sample }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : sample }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -57,7 +57,7 @@ describe('triage page', () => {
   it('f1_3_compares_an_offered_worklist_pair', async () => {
     localStorage.setItem('triage-board', sample.id);
     const offered = { ...sample, items: [...sample.items, { subject: 'item:2', title: 'Repair bridge', body: '', link: 'plan.md#L3', gone: false }], work: [{ subject: 'item:1', other: 'item:2', need: 'compare', reason: 'Close', priority: 900, source: 'ranking' }] };
-    const call = vi.fn(async () => ({ ok: offered }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : offered }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -74,7 +74,7 @@ describe('triage page', () => {
       { subject: 'missing:1', other: 'item:2', need: 'compare', reason: 'Unknown pair', priority: 800, source: 'ranking' },
       { subject: 'item:1', other: 'missing:2', need: 'compare', reason: 'Unknown other', priority: 700, source: 'ranking' },
     ] };
-    const call = vi.fn(async () => ({ ok: offered }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : offered }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -92,7 +92,7 @@ describe('triage page', () => {
   });
   it('f1_4_restores_the_effective_people_lens', async () => {
     localStorage.setItem('triage-board', sample.id);
-    const call = vi.fn(async () => ({ ok: { ...sample, population: 'people' } }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : { ...sample, population: 'people' } }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -147,7 +147,7 @@ describe('triage page', () => {
     const call = vi.fn(async (name: string, args: { pair?: string }) => {
       if (name === 'api.run-comparer') { if (claimed) return { err: 'already_claimed' }; if (next > 3) return { err: 'no_pair' }; claimed = `pair:${next++}`; return { ok: claimed }; }
       if (name === 'api.complete-comparer') { if (args.pair === claimed) claimed = null; return { ok: 'a:1' }; }
-      return { ok: comparing };
+      return { ok: name === 'api.continue-import' ? true : comparing };
     });
     window.watane = { call, on: vi.fn() } as unknown as typeof window.watane;
     const host = document.createElement('div'); document.body.append(host);
@@ -213,7 +213,7 @@ describe('triage page', () => {
   it('s285_absolute_links_back_open_in_a_new_tab', async () => {
     localStorage.setItem('triage-board', sample.id);
     const linked = { ...sample, items: [{ ...sample.items[0], link: 'https://example.org/plan.md#L2' }] };
-    window.watane = { call: vi.fn(async () => ({ ok: linked })), on: vi.fn() };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : linked })), on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
@@ -247,7 +247,7 @@ describe('triage page', () => {
   it('ac2_ac5_lists_the_tested_top_and_tests_again', async () => {
     localStorage.setItem('triage-board', sample.id);
     const tested = { ...sample, tested: [{ subject: 'item:1', question: 'q:9', answer: 400, 'holds-up': 4200 }, { subject: 'item:2', question: 'q:10', answer: null, 'holds-up': null }], 'test-issue': 'not_granted' };
-    const call = vi.fn(async () => ({ ok: tested }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : tested }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -282,7 +282,7 @@ describe('triage page', () => {
   it('ac2_ac5_tested_rows_name_and_link_each_item_and_test_top_refreshes', async () => {
     localStorage.setItem('triage-board', sample.id);
     const two = { ...sample, 'rater-profile': 'rater', items: [...sample.items, { subject: 'item:2', title: 'Fix benches', body: '', link: 'plan.md#L5', gone: false }], tested: [{ subject: 'item:1', question: 'q:9', answer: 400, 'holds-up': 4200 }, { subject: 'item:2', question: 'q:10', answer: null, 'holds-up': null }] };
-    const call = vi.fn(async (name: string) => ({ ok: name === 'api.test-top' ? null : two }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.test-top' ? null : name === 'api.continue-import' ? true : two }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
@@ -304,7 +304,7 @@ describe('triage page', () => {
   it('ac3_ac4_crux_rows_lead_to_deliberation_and_holds_up_is_not_rated_by_hand', async () => {
     localStorage.setItem('triage-board', sample.id);
     const crux = { ...sample, dimensions: [...sample.dimensions, { id: 'dim:2', name: 'holds up' }], 'rater-profile': 'rater', work: [{ subject: 'item:1', other: 'item:2', need: 'crux', reason: 'Judges disagree', priority: 900, source: 'deliberation' }] };
-    const call = vi.fn(async () => ({ ok: crux }));
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : crux }));
     window.watane = { call, on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);

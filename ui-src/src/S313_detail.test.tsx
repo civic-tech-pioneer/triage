@@ -7,7 +7,7 @@ const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'sca
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 it('ac1_F_RAT_2_score_uses_rating_units_with_one_decimal', async () => {
   localStorage.setItem('triage-board', board.id);
-  window.watane = { call: vi.fn(async name => name === 'api.inspect-ratings' ? { ok: [{ subject: item.subject, dimension: 'importance', author: 'Alice', voice: 'self', basis: 'opinion', state: 'stated', value: 8000, source: 'triage page' }] } : { ok: board }), on: vi.fn() } as typeof window.watane;
+  window.watane = { call: vi.fn(async name => name === 'api.inspect-ratings' ? { ok: [{ subject: item.subject, dimension: 'importance', author: 'Alice', voice: 'self', basis: 'opinion', state: 'stated', value: 8000, source: 'triage page' }] } : { ok: name === 'api.continue-import' ? true : board }), on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.textContent).toMatch(/Score 8\.0(?!\d)/));
   host.querySelector<HTMLButtonElement>('.order button')!.click();
@@ -17,7 +17,7 @@ it('ac1_F_RAT_2_score_uses_rating_units_with_one_decimal', async () => {
 it('ac2_empty_row_says_no_ratings_after_loading', async () => {
   localStorage.setItem('triage-board', board.id);
   let answer: ((value: { ok: unknown }) => void) | undefined;
-  window.watane = { call: vi.fn(async name => name === 'api.inspect-ratings' ? await new Promise(resolve => { answer = resolve; }) : { ok: board }), on: vi.fn() } as typeof window.watane;
+  window.watane = { call: vi.fn(async name => name === 'api.inspect-ratings' ? await new Promise(resolve => { answer = resolve; }) : { ok: name === 'api.continue-import' ? true : board }), on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.order button')).not.toBeNull()); host.querySelector<HTMLButtonElement>('.order button')!.click();
   expect(host.querySelector('.row-detail')?.textContent).toContain('Loading ratings'); await vi.waitFor(() => expect(answer).toBeDefined()); answer!({ ok: [] });

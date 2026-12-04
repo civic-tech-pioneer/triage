@@ -125,7 +125,9 @@ place as text, since the page cannot open it. C1 allocates the subject id; a
 reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
-board. Each allocated key and subject is saved before provider registration so
+board. A page visit stops after 1024 non-true `continue-import` replies and
+reports the import as incomplete; returning to the page resumes it. Each
+allocated key and subject is saved before provider registration so
 a failed grant resumes the same item on retry.
 Opening a board sets up rating's scale and ranking's ranking, and registers an item with
 both, even when one of them refuses: each provider declares its kinds on that call, so one
@@ -161,6 +163,8 @@ page tries a refused Create board again when the person comes back to it (sectio
   sets the form's space and source label. A Create board refused with
   `not_granted` names the space to approve and is tried again, without a click,
   when the person comes back to the page.
+  An unavailable deliberation is explained in plain language. A later board
+  grant notice replaces the old Test top action error so only one alert shows.
 
 ## 6. Tests
 

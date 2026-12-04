@@ -190,3 +190,12 @@ Outcomes are each issue's check, guards and core first:
 - `deputy compares` the board's alerts and a tested row at 375 and 1280, light and dark, against main.
 
 Done 2026-12-04 13:20 UTC (triage#75, rebase, 8033aaa5). Digest: a Create board waiting for approvals survives a reload and is tried again when the person comes back; tested rows show the item title, not a question id; the S339 leftovers and #60 are done; the large-board fuel failure (#70) is traced to rating's scores (rating#66, checked patch). Builder Claude, reviewer Codex, 2 rounds (r1 1/3, r2 0/0). User-sim rejected only on the accepted TECHNICAL 7 fuel limit; deputy read the UI diff (alert wording only) in place of a compare. Closes #71 #72 #73 #60, Refs #70; polish #76. About 2.5 h in flight.
+
+### S355 triage upkeep: the 300-item proof and the approval probe (#76) (upkeep lane)
+Sketched 2026-12-04 13:20 UTC by Deputy Rock. Builder Codex (rule 3: S353 Claude), reviewer Claude. Upkeep lane; exempt from the size rule. rating#68 (S351) fixed the fuel cause, so the 300-item run can now pass.
+1. #76 P1.1: `tests/regress_S345_large_board.py 300` runs on the real programs in CI (a slow job is fine) against rating main, and passes: import, `get` under both lenses, a rating confirmed on Attitudes that shows in the next `get` (F-RAT-2, F-RNK-2 at 300 items).
+2. #76 P1.3: a Chromium probe shows that a Create board waiting for approvals keeps its notice across a reload and is made once the person approves on the Attitudes page.
+- Touches: `tests/`, `.github/workflows/` (the slow job and the rating ref), TECHNICAL 7 (the fuel limit line is no longer a limit). No behaviour change, no interface change. Fixes #76.
+- No page change: no deputy compare.
+
+Done 2026-12-04 (PR #78, cf8d0517): the 300-item board proof runs green in CI against rating main, and a probe shows the pending-board notice survives reloads until the board is made (mutant caught). Fixes #76. Builder Codex, reviewer Claude; 1 round (0/5). Polish #79. About 55 min in flight.

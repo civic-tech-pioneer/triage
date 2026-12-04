@@ -166,7 +166,9 @@ page tries a refused Create board again when the person comes back to it (sectio
   `not_granted` names the space to approve and is tried again, without a click,
   when the person comes back to the page. The page keeps that request in the
   browser's storage, so a reload tries it again too; when the browser refuses to
-  keep it, a reload drops the notice with it (#71). A board grant notice is
+  keep it, the notice says a reload loses the request, and a reload drops the
+  notice with it (#71). Known limit (accepted, S345): a failed load of an older
+  board can prevent retry of a saved pending board after reload. A board grant notice is
   checked again when the person comes back to the page, since no event tells the
   page that Attitudes approved; a refused board load names all four mods the
   board reads.

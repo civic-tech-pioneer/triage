@@ -1,4 +1,5 @@
 # S355: slow real-program proofs for F-RAT-2, F-RNK-2, and F-ITM-1.
+# This checks rating main; a change there can turn this job red.
 name: S355 real programs
 on:
   pull_request:
@@ -6,6 +7,9 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
+concurrency:
+  group: s355-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   proof:
     runs-on: ubuntu-latest

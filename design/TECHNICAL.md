@@ -126,7 +126,7 @@ reload uses the map to keep that id and every attitude on it (F-ITM-2).
 The file is parsed in one call, then triage registers items in bounded batches
 through `continue-import`; the page finishes those calls before showing the
 board. A page visit stops after 1024 non-true `continue-import` replies and
-reports the import as incomplete; returning to the page resumes it. Each
+reports the import as incomplete; reloading the page resumes it. Each
 allocated key and subject is saved before provider registration so
 a failed grant resumes the same item on retry.
 Opening a board sets up rating's scale and ranking's ranking, and registers an item with

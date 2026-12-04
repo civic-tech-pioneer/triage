@@ -169,7 +169,7 @@ it('s339_ac3_reimport_stops_after_bounded_non_true_answers', async () => {
   const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? false : board }));
   window.watane = { call, on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Import is incomplete'));
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toBe('Import is incomplete. Reload this page to continue it.'));
   expect(call.mock.calls.filter(([name]) => name === 'api.continue-import').length).toBeLessThanOrEqual(1024);
   dispose();
 });
@@ -217,5 +217,14 @@ it('s339_unrelated_action_error_keeps_test_top_grant_notice', async () => {
   host.querySelector<HTMLButtonElement>('nav button')!.click();
   await vi.waitFor(() => expect(host.textContent).toContain('This role is disabled'));
   expect(host.textContent).toContain("Approve deliberation's access");
+  dispose();
+});
+it('s339_stored_unavailable_test_issue_is_plain', async () => {
+  localStorage.setItem('triage-board', 'b');
+  window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': 'deliberation_unavailable' } })), on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
+  expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Deliberation is unavailable right now. Try testing the top again later.');
   dispose();
 });

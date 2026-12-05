@@ -236,3 +236,10 @@ Builder Codex, reviewer Claude. Upkeep, exempt from the size rule.
 - Touches: tests/regress_S364_triage_hang_stage.py, tests/regress_S355_approval_probe.py, tests/regress_S345_large_board.py; nothing under logic/, ui/ or design/. Interfaces: none change.
 - Leaves out: #42 and #16 (ui-parity, need spec rules first).
 Done 2026-12-05 06:05 UTC (#92). The probe tests report each step under its own stage, the hang-stage regression covers reload and the Attitudes steps and fails without the stages, a non-number size gives a usage line. Fixes #88. Builder Codex, reviewer Claude, 1 round (r1 0/2; polish left on the PR, not scheduled). About 0.5 h in flight.
+
+### S389 triage upkeep: F-TOP-4 pinned (upkeep lane, #93)
+Sketched 2026-12-05 08:30 UTC by Deputy Paper. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (upkeep). Protects: core.
+1. #93: each part of F-TOP-4 triage builds is named by a test (`..._f_top_4` with `// F-TOP-4` or `// F-TOP-4 (part): checks ...; not ...` above it) that fails when the behaviour breaks: a carried value (score-to-prior, answer-to-rating) is labelled with where it came from and opens that capability's page; it is a draft until the person confirms it in Attitudes and counts once confirmed. Each part with no behaviour behind it is listed in the PR body, not built. F-TOP-4. Fixes #93.
+- Touches: tests and ui-src tests; product code only where a pin shows a bug (then say so in the PR body). Interfaces: none change.
+- Leaves out: triage's own agent voice (waits on the human), step 4 (GitHub source; needs a ledger part).
+Done 2026-12-05 (PR #95, rebase c355e490): F-TOP-4 pinned by tests that fail under mutation; the triage kit is synced again (main kit-sync green). Builder Codex, reviewer Claude, 2 rounds (r1 4/2, r2 0/4 approve). Polish #96-#98.

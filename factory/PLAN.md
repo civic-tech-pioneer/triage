@@ -6,16 +6,10 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S389 triage upkeep: F-TOP-4 pinned (upkeep lane, #93)
-Sketched 2026-12-05 08:30 UTC by Deputy Paper. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (upkeep). Protects: core.
-1. #93: each part of F-TOP-4 triage builds is named by a test (`..._f_top_4` with `// F-TOP-4` or `// F-TOP-4 (part): checks ...; not ...` above it) that fails when the behaviour breaks: a carried value (score-to-prior, answer-to-rating) is labelled with where it came from and opens that capability's page; it is a draft until the person confirms it in Attitudes and counts once confirmed. Each part with no behaviour behind it is listed in the PR body, not built. F-TOP-4. Fixes #93.
-- Touches: tests and ui-src tests; product code only where a pin shows a bug (then say so in the PR body). Interfaces: none change.
-- Leaves out: triage's own agent voice (waits on the human), step 4 (GitHub source; needs a ledger part).
-
-
 ## Done
 
 ## Deputy decisions
+- 2026-12-05 Deputy Scissors: S389 merged with user-sim REJECTED (1) on comment wording only (P2.1), ruled polish: every behaviour held under mutation. Polish issues #96 (P2.1), #97 (P2.2, core), #98.
 - S382 (Scissors, 2026-12-05): sketched with no spec-check: it touches only three test files and no spec document. #3 closed: its design half is done; own voice waits on the human (rating, ranking).
 - S321 F1.3 (Paper, 2026-12-03): option B. F-AGT-2 stands; the page follows the board's stored population, and #53 is by design.
 

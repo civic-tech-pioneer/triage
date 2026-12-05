@@ -1,4 +1,5 @@
 /** F-TOP-4 page routes for carried values, owned by design/TECHNICAL.md sections 2 and 5. */
+/** @vitest-environment-options {"url": "http://triage.home.test:8080/b?x=1#h"} */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
@@ -16,12 +17,14 @@ it('ac1_answer_origin_and_confirmation_f_top_4', async () => {
   await vi.waitFor(() => expect(host.querySelector('.tested li')).not.toBeNull());
   const panel = host.querySelector('section[aria-label="Top, tested"]')!;
   expect(panel.querySelector('li')?.textContent).toContain('holds up draft 4.2');
-  expect(panel.querySelector<HTMLAnchorElement>('li a')?.href).toMatch(/^http:\/\/deliberation\b.*\/$/);
+  const origin = panel.querySelector<HTMLAnchorElement>('li a');
+  expect(origin?.href).toBe('http://deliberation.home.test:8080/');
+  expect(origin?.textContent).toBe('Open in Deliberation');
   expect(panel.textContent).toContain('counts once confirmed in Attitudes');
   dispose();
 });
 
-// F-TOP-4 (part): checks a pending score-to-prior draft gives an Attitudes route; ranking provider confirmation is outside the page.
+// F-TOP-4 (part): checks the unplaced-order hint routes draft priors to Attitudes and their source scores to Rating; ranking provider confirmation is outside the page.
 it('ac2_prior_draft_confirmation_route_f_top_4', async () => {
   localStorage.setItem('triage-board', board.id);
   window.watane = { call: vi.fn(async name => ({ ok: name === 'api.continue-import' ? true : board })), on: vi.fn() } as typeof window.watane;
@@ -30,7 +33,10 @@ it('ac2_prior_draft_confirmation_route_f_top_4', async () => {
   await vi.waitFor(() => expect(host.querySelector('.unplaced')).not.toBeNull());
   const panel = host.querySelector('.grid .panel')!;
   expect(panel.textContent).toContain('confirm its draft prior in Attitudes');
-  expect(panel.querySelector<HTMLAnchorElement>('a[href*="rating"]')?.href).toMatch(/^http:\/\/rating\b.*\/$/);
-  expect(panel.querySelector<HTMLAnchorElement>('a[href*="attitudes"]')?.href).toMatch(/^http:\/\/attitudes\b.*\/$/);
+  const hint = panel.querySelector('.hint')!;
+  expect(Array.from(hint.querySelectorAll('a')).map(a => [a.textContent, a.href])).toEqual([
+    ['Attitudes', 'http://attitudes.home.test:8080/'],
+    ['Open Rating', 'http://rating.home.test:8080/'],
+  ]);
   dispose();
 });

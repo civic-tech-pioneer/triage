@@ -243,3 +243,11 @@ Sketched 2026-12-05 08:30 UTC by Deputy Paper. Builder Codex, reviewer Claude. U
 - Touches: tests and ui-src tests; product code only where a pin shows a bug (then say so in the PR body). Interfaces: none change.
 - Leaves out: triage's own agent voice (waits on the human), step 4 (GitHub source; needs a ledger part).
 Done 2026-12-05 (PR #95, rebase c355e490): F-TOP-4 pinned by tests that fail under mutation; the triage kit is synced again (main kit-sync green). Builder Codex, reviewer Claude, 2 rounds (r1 4/2, r2 0/4 approve). Polish #96-#98.
+
+### S393 triage: upkeep after S389 (upkeep lane; #97, #96, #98)
+Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
+1. core: the public wrappers' wiring to the real providers is pinned: a no-op rate closure or a swapped draft_prior/open fails a test (#97; lib.rs:459-466, ranking_adapter.rs).
+2. polish: the F-TOP-4 logic-pin comments say "checks ...; not ..." and none overclaims (#96); send_holds_up takes FnOnce and the S389 PR body note is settled (#98).
+- Touches: triage's logic crate (lib.rs, ranking_adapter.rs, its tests). Interfaces: none change. Fixes #97, #96, #98.
+
+Done 2026-12-05 11:52 UTC (triage#100, rebase, 6fab6ea9). Digest: a no-op, dropped or swapped call from triage's public wrappers to the real rating and ranking providers now fails a test; the F-TOP-4 pins say what they check; send_holds_up takes FnOnce. Builder Codex, reviewer Claude; 1 round (0/3) after a kit-sync follow-up (attitudes S387 moved the shared kit). Accepted: R1.1 (wrapper arguments pinned only by review; same class as S389 P2.2). Polish #101. About 1 h 35 min in flight. Fixes #97 #96 #98.

@@ -226,3 +226,13 @@ Sketched 2026-12-04 15:40 UTC by Deputy Scissors. Builder Codex (rule 3: S362 Co
 - Touches: `tests/` only. No behaviour, interface or page change: no deputy compare.
 
 Done 2026-12-04 (PR #87, 8a13e395): when the approval probe hangs in triage or Attitudes, the hang is reported under its own stage and round, and the body read is bounded, so no second timeout hides the stage. The polish chain on the three probe test files is closed in #88. Builder Codex, reviewer Claude; 2 rounds (1/3, 0/4). About 2 h in flight. Suite times not recorded.
+
+### S382 triage upkeep: the probe tests' closing polish (#88) (upkeep lane)
+Builder Codex, reviewer Claude. Upkeep, exempt from the size rule.
+1. #88 P2.1: the triage hang-stage regression covers triage navigation, triage reload (AC2) and the Attitudes grant steps (AC3); it fails when the stages are removed (shown red under that mutant), and still runs in about 33 s. (*guard*)
+2. #88 P1.2: each step of the approval probe is reported under the stage it belongs to (Space fill, file choice, Create board, Load space). (*polish*)
+3. #88 P1.3: a large-board size that is not a number ends in a one-line usage error, not a traceback. (*polish*)
+4. #88 P2.2: the hang-stage docstring states the real run time. Fixes #88. (*polish*)
+- Touches: tests/regress_S364_triage_hang_stage.py, tests/regress_S355_approval_probe.py, tests/regress_S345_large_board.py; nothing under logic/, ui/ or design/. Interfaces: none change.
+- Leaves out: #42 and #16 (ui-parity, need spec rules first).
+Done 2026-12-05 06:05 UTC (#92). The probe tests report each step under its own stage, the hang-stage regression covers reload and the Attitudes steps and fails without the stages, a non-number size gives a usage line. Fixes #88. Builder Codex, reviewer Claude, 1 round (r1 0/2; polish left on the PR, not scheduled). About 0.5 h in flight.

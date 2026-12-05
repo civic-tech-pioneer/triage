@@ -21,7 +21,10 @@ def approve_all(preview):
 
 
 def main():
-    size = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+    try:
+        size = int(sys.argv[1]) if len(sys.argv) > 1 else 300
+    except ValueError:
+        raise SystemExit('usage: regress_S345_large_board.py [size: integer >= 6]') from None
     if size < 6:
         raise SystemExit('large-board size must be at least 6 to test rating refresh')
     failures = []

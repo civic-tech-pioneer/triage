@@ -415,12 +415,32 @@ fn open_and_govern(
     }
     Ok(())
 }
-fn answer_args(question: &str) -> (&'static str, bool, String) {
-    (
+fn send_holds_up(
+    mut rate: impl FnMut(
+        &str,
+        &str,
+        &str,
+        rating::RatingValue,
+        &str,
+        bool,
+        Option<&str>,
+    ) -> Result<String, String>,
+    scale: &str,
+    subject: &str,
+    dimension: &str,
+    milli: u32,
+    question: &str,
+) -> Result<(), String> {
+    rate(
+        scale,
+        subject,
+        dimension,
+        rating::RatingValue::Milli(milli),
         "assessment",
         true,
-        format!("deliberation answer@1 {question}"),
-    )
+        Some(&format!("deliberation answer@1 {question}")),
+    )?;
+    Ok(())
 }
 
 /// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
@@ -436,15 +456,13 @@ fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     let milli = holds_up_milli(per_mille);
     if board.held.get(subject) != Some(&milli) {
         let dimension = holds_up_dimension(board)?;
-        let (basis, draft, source) = answer_args(&question);
-        rating::rate(
+        send_holds_up(
+            rating::rate,
             &board.scale,
             subject,
             &dimension,
-            rating::RatingValue::Milli(milli),
-            basis,
-            draft,
-            Some(&source),
+            milli,
+            &question,
         )?;
         board.held.insert(subject.to_string(), milli);
     }
@@ -1096,19 +1114,42 @@ export!(Mod);
 #[cfg(test)]
 mod bridge_tests {
     use super::*;
-    // F-TOP-4 (part): checks answer-to-rating provenance identifies the question; provider confirmation is outside this unit test.
+    // F-TOP-4 (part): records the actual rating call, including question source and draft state.
     #[test]
     fn ac2_answer_to_rating_provenance_f_top_4() {
+        let mut calls = Vec::new();
+        send_holds_up(
+            |scale, subject, dimension, value, basis, draft, source| {
+                calls.push((
+                    scale.to_string(),
+                    subject.to_string(),
+                    dimension.to_string(),
+                    value,
+                    basis.to_string(),
+                    draft,
+                    source.map(str::to_string),
+                ));
+                Ok("rating:1".into())
+            },
+            "scale:1",
+            "item:1",
+            "holds-up:1",
+            4200,
+            "question:7",
+        )
+        .expect("rating");
+        assert_eq!(calls.len(), 1);
+        let (scale, subject, dimension, value, basis, draft, source) = &calls[0];
         assert_eq!(
-            answer_args("question:7"),
-            (
-                "assessment",
-                true,
-                "deliberation answer@1 question:7".into()
-            )
+            (scale.as_str(), subject.as_str(), dimension.as_str()),
+            ("scale:1", "item:1", "holds-up:1")
+        );
+        assert!(matches!(value, rating::RatingValue::Milli(4200)));
+        assert_eq!(
+            (basis.as_str(), *draft, source.as_deref()),
+            ("assessment", true, Some("deliberation answer@1 question:7"))
         );
     }
-
     #[test]
     // F-ITM-2: reload retains the subject, changes its body, and marks a removed item gone.
     fn ac1_reload_keeps_subjects_and_marks_removed_items_gone() {

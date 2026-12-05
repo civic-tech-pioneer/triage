@@ -2,6 +2,22 @@
 use crate::mods::ranking::api as ranking;
 
 pub fn open(space: &str, title: &str, comparer: Option<&str>) -> Result<String, String> {
+    open_with(
+        ranking::open_ranking,
+        ranking::choose_prior,
+        space,
+        title,
+        comparer,
+    )
+}
+
+fn open_with(
+    open_ranking: impl FnOnce(&str, &ranking::Frame) -> Result<String, String>,
+    choose_prior: impl FnOnce(&str, &str) -> Result<(), String>,
+    space: &str,
+    title: &str,
+    comparer: Option<&str>,
+) -> Result<String, String> {
     let profile = comparer.map(str::to_string).into_iter().collect();
     let frame = ranking::Frame {
         title: title.into(),
@@ -14,8 +30,8 @@ pub fn open(space: &str, title: &str, comparer: Option<&str>) -> Result<String, 
         muted_voices: vec![],
         archived: false,
     };
-    let id = ranking::open_ranking(space, &frame)?;
-    ranking::choose_prior(&id, "stated")?;
+    let id = open_ranking(space, &frame)?;
+    choose_prior(&id, "stated")?;
     Ok(id)
 }
 
@@ -27,26 +43,83 @@ pub fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
     ranking::remove(id, subjects)
 }
 
-fn prior_args(scale: &str) -> (&'static str, String, &'static str) {
-    ("rating score", format!("rating scores@1 {scale}"), "draft")
+fn send_prior(
+    mut prior: impl FnMut(&str, &str, u32, &str, &str, &str) -> Result<String, String>,
+    id: &str,
+    subject: &str,
+    milli: u32,
+    scale: &str,
+) -> Result<(), String> {
+    prior(
+        id,
+        subject,
+        milli,
+        "rating score",
+        &format!("rating scores@1 {scale}"),
+        "draft",
+    )?;
+    Ok(())
 }
 
 pub fn draft_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
-    let (label, source, mode) = prior_args(scale);
-    ranking::prior(id, subject, milli, label, &source, mode)?;
-    Ok(())
+    send_prior(ranking::prior, id, subject, milli, scale)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // F-TOP-4 (part): checks the scale appears in score-to-prior provenance; provider draft persistence is outside this unit test.
+    // F-TOP-4 (part): records the actual prior call, including source label and draft mode.
     #[test]
     fn ac1_score_to_prior_provenance_f_top_4() {
+        let mut calls = Vec::new();
+        send_prior(
+            |id, subject, milli, label, source, mode| {
+                calls.push((
+                    id.to_string(),
+                    subject.to_string(),
+                    milli,
+                    label.to_string(),
+                    source.to_string(),
+                    mode.to_string(),
+                ));
+                Ok("draft:1".into())
+            },
+            "ranking:1",
+            "item:1",
+            600,
+            "scale:7",
+        )
+        .expect("prior");
         assert_eq!(
-            prior_args("scale:7"),
-            ("rating score", "rating scores@1 scale:7".into(), "draft")
+            calls,
+            [(
+                "ranking:1".into(),
+                "item:1".into(),
+                600,
+                "rating score".into(),
+                "rating scores@1 scale:7".into(),
+                "draft".into()
+            )]
         );
+    }
+
+    // F-TOP-4 (part): ranking counts stated (confirmed) priors after opening.
+    #[test]
+    fn ac2_open_chooses_stated_priors_f_top_4() {
+        let mut calls = Vec::new();
+        let id = open_with(
+            |_, _| Ok("ranking:1".into()),
+            |id, mode| {
+                calls.push((id.to_string(), mode.to_string()));
+                Ok(())
+            },
+            "space",
+            "board",
+            None,
+        )
+        .expect("open");
+        assert_eq!(id, "ranking:1");
+        assert_eq!(calls, [("ranking:1".into(), "stated".into())]);
     }
 }

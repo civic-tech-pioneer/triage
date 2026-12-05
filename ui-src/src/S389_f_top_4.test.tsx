@@ -30,6 +30,7 @@ it('ac2_prior_draft_confirmation_route_f_top_4', async () => {
   await vi.waitFor(() => expect(host.querySelector('.unplaced')).not.toBeNull());
   const panel = host.querySelector('.grid .panel')!;
   expect(panel.textContent).toContain('confirm its draft prior in Attitudes');
+  expect(panel.querySelector<HTMLAnchorElement>('a[href*="rating"]')?.href).toMatch(/^http:\/\/rating\b.*\/$/);
   expect(panel.querySelector<HTMLAnchorElement>('a[href*="attitudes"]')?.href).toMatch(/^http:\/\/attitudes\b.*\/$/);
   dispose();
 });

@@ -6,9 +6,19 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S382 triage upkeep: the probe tests' closing polish (#88) (upkeep lane)
+Builder Codex, reviewer Claude. Upkeep, exempt from the size rule.
+1. #88 P2.1: the triage hang-stage regression covers triage navigation, triage reload (AC2) and the Attitudes grant steps (AC3); it fails when the stages are removed (shown red under that mutant), and still runs in about 33 s. (*guard*)
+2. #88 P1.2: each step of the approval probe is reported under the stage it belongs to (Space fill, file choice, Create board, Load space). (*polish*)
+3. #88 P1.3: a large-board size that is not a number ends in a one-line usage error, not a traceback. (*polish*)
+4. #88 P2.2: the hang-stage docstring states the real run time. Fixes #88. (*polish*)
+- Touches: tests/regress_S364_triage_hang_stage.py, tests/regress_S355_approval_probe.py, tests/regress_S345_large_board.py; nothing under logic/, ui/ or design/. Interfaces: none change.
+- Leaves out: #42 and #16 (ui-parity, need spec rules first).
+
 ## Done
 
 ## Deputy decisions
+- S382 (Scissors, 2026-12-05): sketched with no spec-check: it touches only three test files and no spec document. #3 closed: its design half is done; own voice waits on the human (rating, ranking).
 - S321 F1.3 (Paper, 2026-12-03): option B. F-AGT-2 stands; the page follows the board's stored population, and #53 is by design.
 
 - 2026-12-02 (Deputy Rock, rung 1, S275 BLOCKED 0f8a256): ranking's page-only guards break its F-API-1 and ledger D5; fixed in ranking S276 as a provider bug, not a C3 change. S275 builds the rest behind a C3 adapter, runs its ranking outcomes on slice/S276, merges main once S276 merges. Undo: none needed (implements the written spec).

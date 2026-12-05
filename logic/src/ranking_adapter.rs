@@ -69,7 +69,8 @@ pub fn draft_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(
 mod tests {
     use super::*;
 
-    // F-TOP-4 (part): records the actual prior call, including source label and draft mode.
+    // F-TOP-4 (part): checks the prior sent to ranking carries label "rating score", source
+    // "rating scores@1 <scale>" and mode draft; not that ranking stores the draft.
     #[test]
     fn ac1_score_to_prior_provenance_f_top_4() {
         let mut calls = Vec::new();
@@ -104,9 +105,9 @@ mod tests {
         );
     }
 
-    // F-TOP-4 (part): ranking counts stated (confirmed) priors after opening.
+    // F-TOP-4 (part): checks open asks ranking for stated prior mode; not ranking's counting.
     #[test]
-    fn ac2_open_chooses_stated_priors_f_top_4() {
+    fn ac1_open_chooses_stated_priors_f_top_4() {
         let mut calls = Vec::new();
         let id = open_with(
             |_, _| Ok("ranking:1".into()),

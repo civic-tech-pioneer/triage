@@ -416,7 +416,7 @@ fn open_and_govern(
     Ok(())
 }
 fn send_holds_up(
-    mut rate: impl FnMut(
+    rate: impl FnOnce(
         &str,
         &str,
         &str,
@@ -1114,7 +1114,8 @@ export!(Mod);
 #[cfg(test)]
 mod bridge_tests {
     use super::*;
-    // F-TOP-4 (part): records the actual rating call, including question source and draft state.
+    // F-TOP-4 (part): checks the holds-up rating triage sends is an assessment draft sourced
+    // "deliberation answer@1 <question>"; not that rating stores it or Attitudes confirms it.
     #[test]
     fn ac2_answer_to_rating_provenance_f_top_4() {
         let mut calls = Vec::new();

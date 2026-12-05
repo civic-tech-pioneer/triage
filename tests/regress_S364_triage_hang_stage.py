@@ -1,9 +1,14 @@
-"""S364 #1 (F-ITM-1): a hanging triage navigation is reported under its own stage.
+"""S382 AC1 (#88 P2.1, F-ITM-1): browser hangs retain the action's stage.
 
-Runs the approval probe's browser script against a stub triage page that never answers, and
-expects the probe's failure JSON to name 'triage navigation'. Needs Node's playwright; about a minute.
+Four independent cases run concurrently against stub pages; the longest browser timeout is about 33 s.
 """
-import importlib.util, json, subprocess, sys, threading, time
+import importlib.util
+import json
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -14,24 +19,62 @@ spec = importlib.util.spec_from_file_location('probe', TESTS / 'regress_S355_app
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 
+TRIAGE = b'''<label>Space<input aria-label="Space"></label><input type="file">
+<button>Create board</button><div role="alert">The board is made when you come back to this page.</div>'''
+ATTITUDES = b'''<input id="space"><button>Load space</button>
+<section aria-labelledby="access-title"><article><button disabled>Approve selected</button></article></section>'''
 
-class Hang(BaseHTTPRequestHandler):
-    def do_GET(self):
-        time.sleep(600)
 
-    def log_message(self, *args):
-        pass
+def check(case, expected):
+    visits = {'triage': 0, 'attitudes': 0}
+
+    class Stub(BaseHTTPRequestHandler):
+        def do_GET(self):
+            side = self.path.strip('/')
+            if side not in visits:
+                self.send_error(404)
+                return
+            visits[side] += 1
+            hang = (case == 'triage navigation' and side == 'triage'
+                    or case == 'first triage reload' and side == 'triage' and visits[side] == 2
+                    or case == 'round 0 attitudes navigation' and side == 'attitudes'
+                    or case == 'round 0 triage reload' and side == 'triage' and visits[side] == 3)
+            if hang:
+                time.sleep(60)
+                return
+            body = TRIAGE if side == 'triage' else ATTITUDES
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Stub)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    root = f'http://127.0.0.1:{server.server_port}'
+    try:
+        result = subprocess.run(['node', '-e', probe.BROWSER,
+                                 json.dumps([root + '/triage', root + '/attitudes'])],
+                                text=True, capture_output=True, timeout=90)
+        lines = result.stdout.strip().splitlines()
+        assert lines, f'{case}: no failure JSON; {result.stderr[-600:]}'
+        actual = json.loads(lines[-1]).get('stage')
+        assert actual == expected, f'{case}: expected {expected}, got {actual}: {lines[-1]}'
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def main():
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Hang)
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f'http://127.0.0.1:{server.server_port}/'
-    result = subprocess.run(['node', '-e', probe.BROWSER, json.dumps([url, url])], text=True, capture_output=True, timeout=300)
-    lines = result.stdout.strip().splitlines()
-    assert lines, f'no failure JSON; the stage is lost:\n{result.stderr[-600:]}'
-    assert json.loads(lines[-1]).get('stage') == 'triage navigation', lines[-1]
+    cases = ['triage navigation', 'first triage reload',
+             'round 0 attitudes navigation', 'round 0 triage reload']
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda stage: check(stage, stage), cases))
     print('regress_S364_triage_hang_stage: ok')
 
 

@@ -7,7 +7,7 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 ## Sketched
 
 ### S393 triage: upkeep after S389 (upkeep lane; #97, #96, #98)
-Sketched 2026-12-05 11:20 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
+Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Upkeep: exempt from the size rule; no spec-check (no requirement changes).
 1. core: the public wrappers' wiring to the real providers is pinned: a no-op rate closure or a swapped draft_prior/open fails a test (#97; lib.rs:459-466, ranking_adapter.rs).
 2. polish: the F-TOP-4 logic-pin comments say "checks ...; not ..." and none overclaims (#96); send_holds_up takes FnOnce and the S389 PR body note is settled (#98).
 - Touches: triage's logic crate (lib.rs, ranking_adapter.rs, its tests). Interfaces: none change. Fixes #97, #96, #98.

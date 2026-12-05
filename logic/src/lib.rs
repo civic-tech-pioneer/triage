@@ -415,6 +415,14 @@ fn open_and_govern(
     }
     Ok(())
 }
+fn answer_args(question: &str) -> (&'static str, bool, String) {
+    (
+        "assessment",
+        true,
+        format!("deliberation answer@1 {question}"),
+    )
+}
+
 /// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
 /// 2, interim: a draft the person confirms on Attitudes, its source naming the question).
 fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
@@ -428,14 +436,15 @@ fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     let milli = holds_up_milli(per_mille);
     if board.held.get(subject) != Some(&milli) {
         let dimension = holds_up_dimension(board)?;
+        let (basis, draft, source) = answer_args(&question);
         rating::rate(
             &board.scale,
             subject,
             &dimension,
             rating::RatingValue::Milli(milli),
-            "assessment",
-            true,
-            Some(&format!("deliberation answer@1 {question}")),
+            basis,
+            draft,
+            Some(&source),
         )?;
         board.held.insert(subject.to_string(), milli);
     }
@@ -1087,6 +1096,19 @@ export!(Mod);
 #[cfg(test)]
 mod bridge_tests {
     use super::*;
+    // F-TOP-4 (part): checks answer-to-rating provenance identifies the question; provider confirmation is outside this unit test.
+    #[test]
+    fn ac2_answer_to_rating_provenance_f_top_4() {
+        assert_eq!(
+            answer_args("question:7"),
+            (
+                "assessment",
+                true,
+                "deliberation answer@1 question:7".into()
+            )
+        );
+    }
+
     #[test]
     // F-ITM-2: reload retains the subject, changes its body, and marks a removed item gone.
     fn ac1_reload_keeps_subjects_and_marks_removed_items_gone() {

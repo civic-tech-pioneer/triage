@@ -6,15 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S382 triage upkeep: the probe tests' closing polish (#88) (upkeep lane)
-Builder Codex, reviewer Claude. Upkeep, exempt from the size rule.
-1. #88 P2.1: the triage hang-stage regression covers triage navigation, triage reload (AC2) and the Attitudes grant steps (AC3); it fails when the stages are removed (shown red under that mutant), and still runs in about 33 s. (*guard*)
-2. #88 P1.2: each step of the approval probe is reported under the stage it belongs to (Space fill, file choice, Create board, Load space). (*polish*)
-3. #88 P1.3: a large-board size that is not a number ends in a one-line usage error, not a traceback. (*polish*)
-4. #88 P2.2: the hang-stage docstring states the real run time. Fixes #88. (*polish*)
-- Touches: tests/regress_S364_triage_hang_stage.py, tests/regress_S355_approval_probe.py, tests/regress_S345_large_board.py; nothing under logic/, ui/ or design/. Interfaces: none change.
-- Leaves out: #42 and #16 (ui-parity, need spec rules first).
-
 ## Done
 
 ## Deputy decisions

@@ -251,3 +251,11 @@ Sketched 2026-12-05 10:00 UTC by Deputy Rock. Builder Codex, reviewer Claude. Up
 - Touches: triage's logic crate (lib.rs, ranking_adapter.rs, its tests). Interfaces: none change. Fixes #97, #96, #98.
 
 Done 2026-12-05 11:52 UTC (triage#100, rebase, 6fab6ea9). Digest: a no-op, dropped or swapped call from triage's public wrappers to the real rating and ranking providers now fails a test; the F-TOP-4 pins say what they check; send_holds_up takes FnOnce. Builder Codex, reviewer Claude; 1 round (0/3) after a kit-sync follow-up (attitudes S387 moved the shared kit). Accepted: R1.1 (wrapper arguments pinned only by review; same class as S389 P2.2). Polish #101. About 1 h 35 min in flight. Fixes #97 #96 #98.
+
+### S413 triage: guard: refresh the copied deliberation interface, and fail CI on a drifted copy (watane-mods#37)
+Sketched 2026-12-06 ~22:10 UTC by Deputy Paper. Guard: the collection's scheduled demo on `main` has been red three days (2026-12-04 to 12-06): `watane-dev add` of deliberation in triage says "provider dependency differs". Smaller than the size rule: a guard. Builder Claude, reviewer Codex.
+1. `wit/deps/` holds each provider's interface as that provider's `main` has it (deliberation first; check the other five), refreshed with `watane-dev add <provider folder>`, and triage's own tests still pass against it.
+2. Triage's CI fails, naming the provider, when a copy under `wit/deps/` differs from what `watane-dev add` would write from the provider's released or `main` interface, so the next drift shows on the PR that causes it, not on the daily demo.
+- Touches: `wit/deps/`, `wit/world.wit` only if imports change, triage's code only where a refreshed interface needs it, `.github/workflows/` (the drift check). Interfaces: none change; triage follows deliberation's.
+- Constraints: `Fixes` watane-mods#37 in the PR body (cross-repo). The collection-wide version of the check is a factory change for the human, not this slice.
+- Done 2026-12-07 (triage#105, 7bdf9915): triage installs beside its providers' main again, and CI names the provider whose copied interface drifts. Builder Claude, reviewer Codex, 1 round (0/1), about 2 hours in flight. Polish left: an issue for the --write test.

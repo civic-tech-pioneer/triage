@@ -1,0 +1,49 @@
+"""S413-2 AC2: the provider-interface check names the provider whose copy drifted, and only it.
+
+Copies triage, changes its copy of deliberation's interface, and runs scripts/provider_wit.py on
+the copy: exit 1 with a DRIFT line for wit/deps/deliberation and no other; on the untouched copy,
+exit 0. Needs what the check needs: provider checkouts beside triage (or PROVIDERS_DIR) and the
+pinned watane-dev on PATH. CI runs it in .github/workflows/provider-wit.yml before the real check.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # no __pycache__ in the mod folder
+ROOT = Path(__file__).resolve().parent.parent
+IGNORE = shutil.ignore_patterns('.git', 'target', 'node_modules', 'logic.wasm')
+
+
+def check(folder, env):
+    done = subprocess.run([sys.executable, str(folder / 'scripts/provider_wit.py')], env=env, text=True, capture_output=True)
+    return done.returncode, done.stdout + done.stderr
+
+
+def main():
+    env = dict(os.environ, PROVIDERS_DIR=os.environ.get('PROVIDERS_DIR', str(ROOT.parent)))
+    failures = []
+    with tempfile.TemporaryDirectory(prefix='triage-s413-') as tmp:
+        copy = Path(tmp) / 'triage'
+        shutil.copytree(ROOT, copy, ignore=IGNORE)
+        code, out = check(copy, env)
+        if code != 0:
+            failures.append(f'untouched copy: exit {code}, want 0\n{out}')
+        wit = copy / 'wit/deps/deliberation/deliberation.wit'
+        wit.write_text(wit.read_text().replace('claim-id: func', 'claim-id-drifted: func', 1))
+        code, out = check(copy, env)
+        drifted = [line for line in out.splitlines() if 'DRIFT in' in line]
+        if code != 1:
+            failures.append(f'drifted copy: exit {code}, want 1\n{out}')
+        if drifted != [line for line in drifted if 'DRIFT in wit/deps/deliberation (deliberation.wit)' in line] or not drifted:
+            failures.append(f'drifted copy: want one DRIFT line naming wit/deps/deliberation, got\n{out}')
+    for failure in failures:
+        print('FAIL', failure)
+    print('regress_S413_provider_wit:', 'FAIL' if failures else 'ok')
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

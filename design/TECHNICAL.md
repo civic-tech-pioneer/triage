@@ -184,6 +184,14 @@ change opens exactly the new deliberations, a score change restates the
 priors, a low answer drops an item out of the top and its successor gets a
 deliberation, the merged worklist order.
 
+**Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
+rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
+what `watane-dev add` writes from each provider's `main`, with the watane-dev that triage's CI pins
+(`factory-ci.yml`), which follows what the providers' `main` needs. `scripts/provider_wit.py --write`
+refreshes them; without `--write` it checks them, and the workflow `provider-wit.yml` runs that
+check on each pull request and daily before the collection's demo, failing with the name of each
+provider whose copy drifted (S413, watane-mods#37).
+
 ## 7. Known limits
 
 - **Provider reads still cost the whole space.** Rating S351 removed its

@@ -1,5 +1,6 @@
 # S355: slow real-program proofs for F-RAT-2, F-RNK-2, and F-ITM-1.
-# This checks rating main; a change there can turn this job red.
+# This checks the providers' main; a change there can turn this job red. Its watane pin follows
+# what their main needs (S413: attitudes imports watane:host/followed-read, new in 0.1.5-rc.1).
 name: S355 real programs
 on:
   pull_request:
@@ -52,8 +53,8 @@ jobs:
           persist-credentials: false
       - name: Install watane-dev
         env:
-          WATANE_VERSION: 0.1.4
-          WATANE_SHA256: 03789f96930b83ec0d83dc618943210a4a5391bef0244cf5811156a83aab28e5
+          WATANE_VERSION: 0.1.5-rc.1
+          WATANE_SHA256: 1259369776a83141cc18b686af1c6f5e5117b11a8db34747877872b58cc508c2
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"

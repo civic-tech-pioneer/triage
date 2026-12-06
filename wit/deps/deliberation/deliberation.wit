@@ -13,6 +13,8 @@ interface api {
   record map-node { id: string, text: string, kind: string, polarity: option<polarity>, source: option<string>, target: option<string>, credence: u16, settled: bool, raised: bool }
   record map-view { question: string, nodes: list<map-node> }
   record root-credence { root: string, per-mille: u16, semantics: string, settled: bool, judge-disagrees: bool }
+  record semantics-reading { semantics: string, per-mille: option<u16> }
+  record research-node { node: string, readings: list<semantics-reading>, consensus: option<u16>, spread-low: option<u16>, spread-high: option<u16> }
   record crux { node: string, voi: f64, sway: f64 }
   record work-item { kind: string, node: string, priority: f64, detail: string }
   record attitude-entry { author: string, voice: string, kind: string, per-mille: u16, basis: string, state: string, provenance: string }
@@ -27,6 +29,7 @@ interface api {
   archive: func(space: string, question: string) -> result<_, string>;
   %map: func(space: string, question: string, lens: lens) -> result<map-view, string>;
   answer: func(space: string, question: string, lens: lens, semantics: option<string>) -> result<list<root-credence>, string>;
+  research: func(space: string, question: string, lens: lens) -> result<list<research-node>, string>;
   cruxes: func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
   worklist: func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
   inspect: func(space: string, node: string, lens: lens) -> result<node-detail, string>;
@@ -34,8 +37,32 @@ interface api {
   raise-edge: func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
   stance: func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
   retract: func(space: string, node: string, kind: string, mode: write-mode) -> result<_, string>;
+  /// S360: an enabled outside judge's impression; none is "outside my knowledge" (counts 500).
+  impression: func(space: string, question: string, node: string, per-mille: option<u16>, model: string) -> result<string, string>;
+  record speaker-mapping { speaker: string, target: string }
+  record transcript-line { turn: u32, speaker: string, text: option<string>, claims: list<string>, nodes: list<string> }
+  record transcript-rejection { turn: u32, reason: string }
+  record transcript-record { id: string, lines: list<transcript-line>, rejected: list<transcript-rejection> }
+  record transcript-node { id: string, text: string, kind: string }
+  record utterance-record { transcript: string, turn: u32, speaker: string, quote: option<string> }
+  record attitude-target { subject: string, kind: string }
+  stance-target: func(space: string, node: string) -> result<attitude-target, string>;
+  import-transcript: func(space: string, question: string, text: string, speakers: list<speaker-mapping>, quotes: bool, agent: bool) -> result<transcript-record, string>;
+  transcripts: func(space: string, question: string) -> result<list<transcript-record>, string>;
+  transcript-nodes: func(space: string, question: string) -> result<list<transcript-node>, string>;
+  utterances: func(space: string, node: string) -> result<list<utterance-record>, string>;
   claim-id: func(text: string) -> string;
   demo-item: func(space: string, node: string) -> result<string, string>;
+  run-demo: func(space: string) -> result<string, string>;
+  record node-sway { node: string, root: string, voi: f64, if-true: u16, if-false: u16 }
+  sways: func(space: string, question: string, lens: lens) -> result<list<node-sway>, string>;
+  enum steer-mode { auto, expand, stop }
+  record queue-item { node: string, voi: f64, rounds: u32, priority: f64, steer: steer-mode }
+  record exploration-record { state: string, now: option<string>, next: option<string>, queue: list<queue-item>, stopped: option<string>, claims-used: u32, rounds-used: u32, budget: budget, threshold: f64 }
+  exploration: func(space: string, question: string) -> result<exploration-record, string>;
+  steer: func(space: string, question: string, node: string, mode: steer-mode) -> result<_, string>;
+  record proposal-record { round: u32, proposer: string, text: string, polarity: polarity, outcome: string, node: option<string>, note: string }
+  proposals: func(space: string, question: string, node: string) -> result<list<proposal-record>, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.

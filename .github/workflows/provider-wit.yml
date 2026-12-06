@@ -1,0 +1,82 @@
+# S413: fails when a copy under wit/deps/ differs from what `watane-dev add` writes from its
+# provider's main (watane-mods#37), naming the provider; scripts/provider_wit.py --write refreshes.
+# Daily an hour before the collection's demo (04:30 UTC), so a provider's drift shows here first.
+# The watane pin is factory-ci.yml's (version and digest): bump both together.
+name: provider interfaces
+on:
+  pull_request:
+    branches: [main]
+  schedule: [{cron: '30 3 * * *'}]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: provider-wit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: triage
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/attitudes
+          path: attitudes
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/rating
+          path: rating
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/ranking
+          path: ranking
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/deliberation
+          path: deliberation
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/system-one
+          path: system-one
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/agentic-harness
+          path: agentic-harness
+          persist-credentials: false
+      - name: Install watane-dev
+        env:
+          WATANE_VERSION: 0.1.5-rc.1
+          WATANE_SHA256: 1259369776a83141cc18b686af1c6f5e5117b11a8db34747877872b58cc508c2
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          a=watane-$WATANE_VERSION-x86_64-unknown-linux-gnu
+          u=https://github.com/civic-tech-pioneer/watane/releases/download/v$WATANE_VERSION
+          curl -fsSL --retry 3 -O "$u/$a.tar.gz"
+          echo "$WATANE_SHA256  $a.tar.gz" | sha256sum --check -
+          tar xzf "$a.tar.gz"
+          echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
+      - name: The pin matches the gate's
+        run: |
+          set -eu
+          for key in WATANE_VERSION WATANE_SHA256; do
+            gate=$(sed -n "s/^ *$key: *\([0-9A-Za-z.-]*\).*/\1/p" .github/workflows/factory-ci.yml | head -1)
+            here=$(sed -n "s/^ *$key: *\([0-9A-Za-z.-]*\).*/\1/p" .github/workflows/provider-wit.yml | head -1)
+            [ "$gate" = "$here" ] || { echo "$key: factory-ci.yml has $gate, provider-wit.yml $here"; exit 1; }
+          done
+        working-directory: triage
+      - name: S413 AC2 — the check names a drifted provider
+        run: python3 tests/regress_S413_provider_wit.py
+        working-directory: triage
+      - name: Each copy under wit/deps/ is its provider's main
+        run: python3 scripts/provider_wit.py
+        working-directory: triage

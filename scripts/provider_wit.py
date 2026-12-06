@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """S413: checks (or, with --write, refreshes) triage's copies of its providers' WIT under wit/deps/.
 
-design/TECHNICAL.md section 6 ("Provider interfaces") owns it. The copies must be what
+design/TECHNICAL.md section 6, "Provider interfaces", owns it. The copies must be what
 `watane-dev add <provider folder>` writes from each provider's checkout (its `main`, beside this
 repository as ../<name>) with the watane-dev on PATH, the version triage's CI pins. The script
 works on copies in a temporary folder, so no checkout changes unless --write is given:

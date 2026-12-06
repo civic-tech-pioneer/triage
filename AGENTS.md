@@ -47,6 +47,7 @@ how each part works; the template's rules hold here.
 | `tests/*.json` | contract tests, run by `watane-dev test` | yes |
 | `ui-src/` | the page's source: SolidJS, TypeScript (strict), Vite, Vitest | no |
 | `ui/` | the built page, committed: `npm run build` in `ui-src/` writes it; script files only, no inline script, no CDN | yes |
+| `scripts/provider_wit.py` | refreshes (`--write`) or checks the copies under `wit/deps/` against the providers' `main` (`design/TECHNICAL.md` section 6) | no |
 | `check.sh`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `.cargo/`, `deny.toml` | the guardrails below | no |
 
 Start the logic, the WIT world and the page when the first story needs them, not before.

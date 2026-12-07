@@ -222,23 +222,6 @@
         "comparer-profile": null,
         "deliberation-roles": [
           "proposer",
-          "nobody"
-        ]
-      },
-      "returns": {
-        "err": "invalid_role"
-      }
-    },
-    {
-      "call": "api.open-board",
-      "args": {
-        "space": "s",
-        "source": "plan.md",
-        "markdown": "## Alpha\nbody",
-        "rater-profile": null,
-        "comparer-profile": null,
-        "deliberation-roles": [
-          "proposer",
           "judge"
         ]
       },
@@ -359,6 +342,105 @@
           }
         }
       ]
+    },
+    {
+      "call": "api.get",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "both"
+        }
+      },
+      "returns": {
+        "ok": {
+          "comparer-profile": null,
+          "deliberation-roles": [
+            "proposer",
+            "judge"
+          ],
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance"
+            }
+          ],
+          "id": "board:7785a7ea461677a6",
+          "import-pending": 0,
+          "items": [
+            {
+              "body": "body",
+              "gone": false,
+              "link": "plan.md#L1",
+              "subject": "item:1",
+              "title": "Alpha"
+            }
+          ],
+          "order": [
+            {
+              "certainty": "sure",
+              "comparisons": 2,
+              "score-milli": 667,
+              "subject": "item:1",
+              "title": "Alpha"
+            },
+            {
+              "certainty": "likely",
+              "comparisons": 1,
+              "score-milli": 300,
+              "subject": "item:3",
+              "title": "Gamma"
+            }
+          ],
+          "population": "both",
+          "ranking": "ranking:1",
+          "rater-profile": null,
+          "ratings": [
+            {
+              "quadrant": "do",
+              "score": 6.0,
+              "subject": "item:1"
+            }
+          ],
+          "scale": "scale:1",
+          "source": "plan.md",
+          "space": "s",
+          "test-issue": "not_granted",
+          "tested": [
+            {
+              "answer": 400,
+              "holds-up": null,
+              "question": "deliberation.question:1",
+              "subject": "item:1"
+            }
+          ],
+          "work": [
+            {
+              "need": "split",
+              "other": null,
+              "priority": 700,
+              "reason": "importance: disagreement",
+              "source": "rating",
+              "subject": "item:1"
+            },
+            {
+              "need": "crux",
+              "other": null,
+              "priority": 600,
+              "reason": "It depends on an unanswered question.",
+              "source": "deliberation",
+              "subject": "item:1"
+            },
+            {
+              "need": "close pair",
+              "other": "item:2",
+              "priority": 90,
+              "reason": "uncertain",
+              "source": "ranking",
+              "subject": "item:1"
+            }
+          ]
+        }
+      }
     },
     {
       "deliver": "changes.changed",

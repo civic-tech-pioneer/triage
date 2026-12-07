@@ -194,6 +194,11 @@ provider whose copy drifted (S413, watane-mods#37).
 
 ## 7. Known limits
 
+- **Provider fake arguments are not observable in contract tests.** Contract tests
+  cannot see the arguments sent to provider fakes; the one-line wrappers'
+  arguments are pinned only by review (S393 R1.1). Refusal contracts do catch
+  omitted real provider calls.
+
 - **Provider reads still cost the whole space.** Rating S351 removed its
   per-entry whole-space override read, so a 300-item board imports, loads under
   both lenses, and refreshes after a confirmed rating. S355 runs that proof in

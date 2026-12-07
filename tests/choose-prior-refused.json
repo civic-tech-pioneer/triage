@@ -1,8 +1,78 @@
 {
   "fakes": {
+    "mods:attitudes/api": {
+      "declare": {
+        "ok": null
+      },
+      "subject": {
+        "ok": "item:1"
+      }
+    },
     "mods:rating/api": {
       "open-scale": {
         "ok": "scale:1"
+      },
+      "add": {
+        "ok": null
+      },
+      "scores": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "score": 6.0,
+            "override-value": null,
+            "place": 1,
+            "value": 6.0,
+            "factor": null,
+            "cost": null,
+            "parts": [],
+            "missing": [],
+            "splits": [],
+            "divergences": [],
+            "quadrant": "do"
+          }
+        ]
+      },
+      "allow-kind": {
+        "ok": null
+      },
+      "get": {
+        "ok": {
+          "id": "scale:1",
+          "space": "s",
+          "creator": "local/triage",
+          "frame": {
+            "title": "Triage: plan.md",
+            "purpose": "",
+            "open-entries": true,
+            "preset": "eisenhower",
+            "archived": false,
+            "muted": []
+          },
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
+            }
+          ],
+          "entries": [],
+          "roles": []
+        }
+      },
+      "scales": {
+        "ok": []
+      },
+      "set-dim": {
+        "ok": "dim:extra"
+      },
+      "rate": {
+        "ok": "rating:1"
       }
     },
     "mods:ranking/api": {
@@ -11,6 +81,12 @@
       },
       "choose-prior": {
         "err": "not_granted"
+      },
+      "add": {
+        "ok": null
+      },
+      "prior": {
+        "ok": "draft:1"
       }
     }
   },

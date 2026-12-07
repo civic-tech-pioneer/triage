@@ -1,5 +1,13 @@
 {
   "fakes": {
+    "mods:attitudes/api": {
+      "declare": {
+        "ok": null
+      },
+      "subject": {
+        "ok": "item:1"
+      }
+    },
     "mods:rating/api": {
       "open-scale": {
         "ok": "scale:1"
@@ -8,10 +16,63 @@
         "ok": null
       },
       "scores": {
-        "ok": []
+        "ok": [
+          {
+            "subject": "item:1",
+            "score": 6.0,
+            "override-value": null,
+            "place": 1,
+            "value": 6.0,
+            "factor": null,
+            "cost": null,
+            "parts": [],
+            "missing": [],
+            "splits": [],
+            "divergences": [],
+            "quadrant": "do"
+          }
+        ]
       },
       "allow-kind": {
         "ok": null
+      },
+      "get": {
+        "ok": {
+          "id": "scale:1",
+          "space": "s",
+          "creator": "local/triage",
+          "frame": {
+            "title": "Triage: plan.md",
+            "purpose": "",
+            "open-entries": true,
+            "preset": "eisenhower",
+            "archived": false,
+            "muted": []
+          },
+          "dimensions": [
+            {
+              "id": "dim:1",
+              "name": "importance",
+              "description": "",
+              "low": "low",
+              "high": "high",
+              "direction": "value",
+              "weight": 1000,
+              "dropped": false
+            }
+          ],
+          "entries": [],
+          "roles": []
+        }
+      },
+      "scales": {
+        "ok": []
+      },
+      "set-dim": {
+        "ok": "dim:extra"
+      },
+      "rate": {
+        "ok": "rating:1"
       }
     },
     "mods:ranking/api": {
@@ -26,14 +87,58 @@
       },
       "prior": {
         "err": "not_granted"
-      }
-    },
-    "mods:attitudes/api": {
-      "declare": {
-        "ok": null
       },
-      "subject": {
-        "ok": "item:1"
+      "standings": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "title": "Alpha",
+            "fused-milli": 667,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 2,
+            "split": false,
+            "certainty": "sure",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:2",
+            "title": "Unplaced",
+            "fused-milli": null,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 0,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          },
+          {
+            "subject": "item:3",
+            "title": "Gamma",
+            "fused-milli": 300,
+            "tier-label": "",
+            "strength-milli": null,
+            "prior-milli": null,
+            "prior-label": "",
+            "prior-source": "",
+            "comparisons": 1,
+            "split": false,
+            "certainty": "",
+            "low-milli": 0,
+            "high-milli": 0,
+            "places": []
+          }
+        ]
       }
     }
   },

@@ -4,6 +4,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S418 triage: upkeep: pin the public wrappers to the real providers, and clear the polish backlog
+Sketched 2026-12-07 ~03:50 UTC by Deputy Scissors. Upkeep lane (exempt from the size rule): triage's open `upkeep` issues, core first. No spec-check: it changes no spec document. Builder Codex, reviewer Claude.
+1. #97 (core): a test fails when a public wrapper (`lib.rs` around 459-466, `ranking_adapter.rs` `draft_prior` and `open`) stops calling the real rating or ranking provider; the no-op `rate` closure that now survives is gone or caught.
+2. #96, #101, #98 (polish): the F-TOP-4 logic-pin comments say what they check and what they do not, with no overclaim; the refused-contract leftovers are trimmed; `send_prior` and `send_holds_up` take `FnOnce`; the board is read after delivery; R1.1 recorded where #101 says.
+3. #106 (polish): a test covers the drift refresh (`--write`) and a clean recheck after it.
+- Touches: `logic/src/` (`lib.rs`, `ranking_adapter.rs`), triage's tests, the drift-check script or workflow from S413. Interfaces: none change.
+- Constraints: the PR body lists `Fixes #<n>` for each issue it fixes; an item found already fixed on `main` is closed with the commit that fixed it. #98's "PR #95 body out of date" is fixed by editing that PR body, no code. #42 and #16 (ui-parity, needs-spec) stay out.
+
 ## Sketched
 
 ## Done

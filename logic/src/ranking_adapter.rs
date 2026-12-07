@@ -44,7 +44,7 @@ pub fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
 }
 
 fn send_prior(
-    mut prior: impl FnMut(&str, &str, u32, &str, &str, &str) -> Result<String, String>,
+    prior: impl FnOnce(&str, &str, u32, &str, &str, &str) -> Result<String, String>,
     id: &str,
     subject: &str,
     milli: u32,

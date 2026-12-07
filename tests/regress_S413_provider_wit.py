@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 IGNORE = shutil.ignore_patterns('.git', 'target', 'node_modules', 'logic.wasm')
 
 
-def check(folder, env):
-    done = subprocess.run([sys.executable, str(folder / 'scripts/provider_wit.py')], env=env, text=True, capture_output=True)
+def check(folder, env, *args):
+    done = subprocess.run([sys.executable, str(folder / 'scripts/provider_wit.py'), *args], env=env, text=True, capture_output=True)
     return done.returncode, done.stdout + done.stderr
 
 
@@ -28,9 +28,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix='triage-s413-') as tmp:
         copy = Path(tmp) / 'triage'
         shutil.copytree(ROOT, copy, ignore=IGNORE)
-        code, out = check(copy, env)
+        # Normalize the copy to the providers currently checked out beside this repo.
+        code, out = check(copy, env, '--write')
         if code != 0:
-            failures.append(f'untouched copy: exit {code}, want 0\n{out}')
+            failures.append(f'baseline refresh: exit {code}, want 0\n{out}')
         wit = copy / 'wit/deps/deliberation/deliberation.wit'
         wit.write_text(wit.read_text().replace('claim-id: func', 'claim-id-drifted: func', 1))
         code, out = check(copy, env)
@@ -39,6 +40,12 @@ def main():
             failures.append(f'drifted copy: exit {code}, want 1\n{out}')
         if drifted != [line for line in drifted if 'DRIFT in wit/deps/deliberation (deliberation.wit)' in line] or not drifted:
             failures.append(f'drifted copy: want one DRIFT line naming wit/deps/deliberation, got\n{out}')
+        code, out = check(copy, env, '--write')
+        if code != 0:
+            failures.append(f'refresh: exit {code}, want 0\n{out}')
+        code, out = check(copy, env)
+        if code != 0:
+            failures.append(f'after refresh: exit {code}, want 0\n{out}')
     for failure in failures:
         print('FAIL', failure)
     print('regress_S413_provider_wit:', 'FAIL' if failures else 'ok')

@@ -98,7 +98,7 @@ describe('S294-4 the order lists every item', () => {
   });
 });
 describe('S294-5 batch runs report progress', () => {
-  it('s294_5_ac1_ac2_raters_show_n_of_n_and_complete_all', async () => {
+  it('s294_5_ac1_ac2_raters_show_n_of_n_and_complete_each_before_the_next', async () => {
     localStorage.setItem('triage-board', board.id);
     let release: () => void = () => {};
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -112,10 +112,10 @@ describe('S294-5 batch runs report progress', () => {
     await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
     button(host, 'Run raters for all items')!.click();
     await vi.waitFor(() => expect(status(host)).toContain('Running raters: 3 of 6…'));
+    // The two raters before the gated one were completed before it started (at most 4 sessions live).
+    expect(completed).toHaveLength(2);
     release();
     await vi.waitFor(() => expect(status(host)).toContain('Ran 6 raters.'));
-    button(host, 'Complete all raters')!.click();
-    await vi.waitFor(() => expect(status(host)).toContain('Completed 6 raters.'));
     expect(completed).toHaveLength(6);
     expect(button(host, 'Complete all raters')).toBeUndefined();
     dispose();

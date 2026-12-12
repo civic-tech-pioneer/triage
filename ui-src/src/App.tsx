@@ -202,7 +202,9 @@ export default function App() {
   const completeRaters = async (subject: string) => { for (const rater of pendingRaters().filter(item => item.subject === subject)) await completeRater(rater); };
   const runAllRaters = () => batch(async () => {
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
-    for (const [index, job] of jobs.entries()) { setProgress(`Running raters: ${index + 1} of ${jobs.length}…`); await runRater(job.subject, job.dimension); }
+    // Each rater's answer before the next: a participant holds at most four live agent sessions,
+    // and completing a role ends its session (TECHNICAL, batch runs).
+    for (const [index, job] of jobs.entries()) { setProgress(`Running raters: ${index + 1} of ${jobs.length}…`); await runRater(job.subject, job.dimension); await completeRater(job); }
     setProgress(`Ran ${jobs.length} ${jobs.length === 1 ? 'rater' : 'raters'}.`);
     await refresh();
   });

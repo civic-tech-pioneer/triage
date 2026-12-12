@@ -16,63 +16,19 @@
         "ok": null
       },
       "scores": {
-        "ok": [
-          {
-            "subject": "item:1",
-            "score": 6.0,
-            "override-value": null,
-            "place": 1,
-            "value": 6.0,
-            "factor": null,
-            "cost": null,
-            "parts": [],
-            "missing": [],
-            "splits": [],
-            "divergences": [],
-            "quadrant": "do"
-          }
-        ]
+        "ok": []
       },
       "allow-kind": {
         "ok": null
       },
-      "get": {
-        "ok": {
-          "id": "scale:1",
-          "space": "s",
-          "creator": "local/triage",
-          "frame": {
-            "title": "Triage: plan.md",
-            "purpose": "",
-            "open-entries": true,
-            "preset": "eisenhower",
-            "archived": false,
-            "muted": []
-          },
-          "dimensions": [
-            {
-              "id": "dim:1",
-              "name": "importance",
-              "description": "",
-              "low": "low",
-              "high": "high",
-              "direction": "value",
-              "weight": 1000,
-              "dropped": false
-            }
-          ],
-          "entries": [],
-          "roles": []
-        }
-      },
       "scales": {
         "ok": []
       },
-      "set-dim": {
-        "ok": "dim:extra"
-      },
       "rate": {
         "ok": "rating:1"
+      },
+      "set-dim": {
+        "ok": "dim:holds"
       }
     },
     "mods:ranking/api": {
@@ -85,8 +41,54 @@
       "add": {
         "ok": null
       },
-      "prior": {
-        "ok": "draft:1"
+      "standings": {
+        "ok": []
+      }
+    },
+    "mods:deliberation/api": {
+      "open": {
+        "ok": "deliberation.question:1"
+      },
+      "govern": {
+        "ok": null
+      },
+      "answer": {
+        "ok": [
+          {
+            "root": "deliberation.claim:root",
+            "per-mille": 400,
+            "semantics": "dfquad-1",
+            "settled": true,
+            "judge-disagrees": false
+          }
+        ]
+      },
+      "cruxes": {
+        "ok": [
+          {
+            "node": "deliberation.claim:9",
+            "voi": 1.2,
+            "sway": -0.6
+          }
+        ]
+      },
+      "map": {
+        "ok": {
+          "question": "deliberation.question:1",
+          "nodes": [
+            {
+              "id": "deliberation.claim:9",
+              "text": "It depends on an unanswered question.",
+              "kind": "claim",
+              "polarity": "attack",
+              "source": null,
+              "target": null,
+              "credence": 700,
+              "settled": true,
+              "raised": true
+            }
+          ]
+        }
       }
     }
   },
@@ -99,10 +101,7 @@
         "markdown": "## Alpha\nbody",
         "rater-profile": null,
         "comparer-profile": null,
-        "deliberation-roles": [
-          "proposer",
-          "judge"
-        ]
+        "deliberation-roles": []
       },
       "returns": {
         "err": "not_granted"

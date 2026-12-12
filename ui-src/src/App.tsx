@@ -204,6 +204,9 @@ export default function App() {
   };
   const completeRaters = async (subject: string) => { for (const rater of pendingRaters().filter(item => item.subject === subject)) await completeRater(rater); };
   const runAllRaters = () => batch(async () => {
+    // Claims left by earlier actions hold live sessions: complete them before any new one starts.
+    const held = [...pendingRaters()];
+    for (const [index, rater] of held.entries()) { setProgress(`Completing raters: ${index + 1} of ${held.length}…`); await completeRater(rater); }
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
     // Each rater's answer before the next: a participant holds at most four live agent sessions,
     // and completing a role ends its session (TECHNICAL, batch runs).
@@ -254,9 +257,9 @@ export default function App() {
     document.addEventListener('visibilitychange', comeBack);
     window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) scheduleEventRefresh(); });
     // A reload is the person coming back: a kept Create board is tried again once the old board is shown.
-    // Mod windows keep no storage once closed, so a page with no kept board asks the logic which
-    // boards it holds and shows the newest; the Board choice switches between them.
-    void run(async () => { if (!boardId()) await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
+    // Mod windows keep no storage once closed, so the page asks the logic which boards it holds:
+    // a kept board stays shown, else the newest; the Board choice switches between them.
+    void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
   onCleanup(() => { disposed = true; window.removeEventListener('focus', comeBack); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];

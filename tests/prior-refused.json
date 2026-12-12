@@ -36,6 +36,15 @@
       "allow-kind": {
         "ok": null
       },
+      "scales": {
+        "ok": []
+      },
+      "rate": {
+        "ok": "rating:1"
+      },
+      "set-dim": {
+        "ok": "dim:holds"
+      },
       "get": {
         "ok": {
           "id": "scale:1",
@@ -64,15 +73,6 @@
           "entries": [],
           "roles": []
         }
-      },
-      "scales": {
-        "ok": []
-      },
-      "set-dim": {
-        "ok": "dim:extra"
-      },
-      "rate": {
-        "ok": "rating:1"
       }
     },
     "mods:ranking/api": {
@@ -85,60 +85,57 @@
       "add": {
         "ok": null
       },
+      "standings": {
+        "ok": []
+      },
       "prior": {
         "err": "not_granted"
+      }
+    },
+    "mods:deliberation/api": {
+      "open": {
+        "ok": "deliberation.question:1"
       },
-      "standings": {
+      "govern": {
+        "ok": null
+      },
+      "answer": {
         "ok": [
           {
-            "subject": "item:1",
-            "title": "Alpha",
-            "fused-milli": 667,
-            "tier-label": "",
-            "strength-milli": null,
-            "prior-milli": null,
-            "prior-label": "",
-            "prior-source": "",
-            "comparisons": 2,
-            "split": false,
-            "certainty": "sure",
-            "low-milli": 0,
-            "high-milli": 0,
-            "places": []
-          },
-          {
-            "subject": "item:2",
-            "title": "Unplaced",
-            "fused-milli": null,
-            "tier-label": "",
-            "strength-milli": null,
-            "prior-milli": null,
-            "prior-label": "",
-            "prior-source": "",
-            "comparisons": 0,
-            "split": false,
-            "certainty": "",
-            "low-milli": 0,
-            "high-milli": 0,
-            "places": []
-          },
-          {
-            "subject": "item:3",
-            "title": "Gamma",
-            "fused-milli": 300,
-            "tier-label": "",
-            "strength-milli": null,
-            "prior-milli": null,
-            "prior-label": "",
-            "prior-source": "",
-            "comparisons": 1,
-            "split": false,
-            "certainty": "",
-            "low-milli": 0,
-            "high-milli": 0,
-            "places": []
+            "root": "deliberation.claim:root",
+            "per-mille": 400,
+            "semantics": "dfquad-1",
+            "settled": true,
+            "judge-disagrees": false
           }
         ]
+      },
+      "cruxes": {
+        "ok": [
+          {
+            "node": "deliberation.claim:9",
+            "voi": 1.2,
+            "sway": -0.6
+          }
+        ]
+      },
+      "map": {
+        "ok": {
+          "question": "deliberation.question:1",
+          "nodes": [
+            {
+              "id": "deliberation.claim:9",
+              "text": "It depends on an unanswered question.",
+              "kind": "claim",
+              "polarity": "attack",
+              "source": null,
+              "target": null,
+              "credence": 700,
+              "settled": true,
+              "raised": true
+            }
+          ]
+        }
       }
     }
   },
@@ -151,10 +148,7 @@
         "markdown": "## Alpha\nbody",
         "rater-profile": null,
         "comparer-profile": null,
-        "deliberation-roles": [
-          "proposer",
-          "judge"
-        ]
+        "deliberation-roles": []
       },
       "returns": {
         "err": "not_granted"

@@ -204,6 +204,11 @@ provider whose copy drifted (S413, watane-mods#37).
 
 ## 7. Known limits
 
+- **Pending sessions can block another board.** Rater claims outlive the page and the
+  session limit belongs to the participant across boards and mods. Four pending claims
+  on board A can fill it; a run on board B then receives `session_limit`, even though
+  B starts its own raters one at a time (#119, accepted at #111).
+
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'
   arguments are pinned only by review (S393 R1.1). Refusal contracts do catch

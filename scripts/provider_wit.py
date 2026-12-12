@@ -2,8 +2,8 @@
 """S413: checks (or, with --write, refreshes) triage's copies of its providers' WIT under wit/deps/.
 
 design/TECHNICAL.md section 6, "Provider interfaces", owns it. The copies must be what
-`watane-dev add <provider folder>` writes from each provider's checkout (its `main`, beside this
-repository as ../<name>) with the watane-dev on PATH, the version triage's CI pins. The script
+`watane-dev add <provider folder>` writes from each pinned provider checkout
+(materialized by scripts/provider_pins.py) with the watane-dev on PATH, the version triage's CI pins. The script
 works on copies in a temporary folder, so no checkout changes unless --write is given:
 
 1. copies triage, each mod triage needs directly or through another provider, and the agent mock
@@ -25,8 +25,11 @@ import re
 import shutil
 import subprocess
 import sys
+sys.dont_write_bytecode = True
 import tempfile
 from pathlib import Path
+
+import provider_pins
 
 ROOT = Path(__file__).resolve().parent.parent
 IGNORE = shutil.ignore_patterns('.git', 'target', 'node_modules', 'logic.wasm', '.watane-dev.json')
@@ -126,6 +129,13 @@ def main():
     args = parser.parse_args()
     base = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)).resolve()
     mock = Path(os.environ.get('AGENT_MOCK_DIR', base / 'agentic-harness/mock')).resolve()
+    try:
+        provider_pins.checked(base)
+        if mock != base / 'agentic-harness/mock':
+            raise ValueError(f'agent mock must be from pinned {base / "agentic-harness/mock"}')
+    except ValueError as error:
+        print(f'provider-wit: could not check: {error}', file=sys.stderr)
+        return 2
     with tempfile.TemporaryDirectory(prefix='triage-provider-wit-') as tmp:
         work = Path(tmp)
         env = dict(os.environ, WATANE_HOME=str(work / 'home'))  # never the real home
@@ -148,7 +158,7 @@ def main():
     version = subprocess.run(['watane-dev', '--version'], text=True, capture_output=True).stdout.strip()
     for name, what in found:
         where = name if name == 'deps.json' else f'wit/deps/{name}'
-        origin = f'the host interface of {version}' if name == 'watane-host' else f'{name} main, with {version}'
+        origin = f'the host interface of {version}' if name == 'watane-host' else f'{name} pin, with {version}'
         print(f'provider-wit: DRIFT in {where} ({what}): not what `watane-dev add` writes from {origin}; '
               'refresh with scripts/provider_wit.py --write')
     if found:

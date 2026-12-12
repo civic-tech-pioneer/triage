@@ -6,6 +6,14 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S477 triage upkeep: host 0.2.0 WIT in the vendored copies, and S393/#111 leftovers
+Sketched 2026-12-12 by Deputy Paper. Upkeep lane (size rule exempt; #118 guards main: every PR's drift and proof jobs are red). Builder Codex, reviewer Claude.
+1. The provider-interface drift checks and the s345 proof pass on the PR and on main's nightly: every vendored provider and mock WIT copy (`wit/deps/watane-host` and the provider copies) declares the `watane:host` version that attitudes and agentic-harness now ship (0.2.0), refreshed from them rather than hand-edited (#118, guard).
+2. The cross-board session-limit risk accepted at #111 is one line in `design/TECHNICAL.md` section 7 (#119).
+3. The S393 polish: refused-contract fixtures start from `tests/open.json` with one refusing fake; `send_prior` takes `FnOnce`; `top-rate-refused.json` reads the board after the `changes.changed` delivery and expects `holds-up: null`; R1.1 recorded (#101, polish).
+- Touches: `wit/deps/`, the provider copies the drift job compares, the s345 proof's mock, `tests/*refused*.json`, `logic/src/ranking_adapter.rs`, `design/TECHNICAL.md`. Interfaces: none changed; only copies refreshed to what providers already publish.
+- Constraints: no change to triage's own WIT or behaviour. PR body `Fixes #118`, `Fixes #119`, `Fixes #101`. Triage merges by hand.
+
 ## Done
 
 ## Deputy decisions

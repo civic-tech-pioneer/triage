@@ -159,7 +159,11 @@ page tries a refused Create board again when the person comes back to it (sectio
   `already_claimed` counts as pending: after a reload both can still be
   completed.
   The batch runs show their progress (n of N) and end with what they did, or
-  that no pairs are left; "Complete all raters" completes every pending rater.
+  that no pairs are left. Each batch waits for one session's answer before it
+  starts the next, raters as pairs: a participant holds at most four live agent
+  sessions (agentic-harness 9.5, Slots), and a role's session ends when it is
+  completed. "Complete all raters" completes every pending rater (one run singly,
+  or left by an earlier visit).
   The order lists every active item: the placed ones as ranking gives them, then
   the items not placed yet, with a note on how they get placed. A loaded board
   sets the form's space and source label. A Create board refused with

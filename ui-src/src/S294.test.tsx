@@ -120,6 +120,27 @@ describe('S294-5 batch runs report progress', () => {
     expect(button(host, 'Complete all raters')).toBeUndefined();
     dispose();
   });
+  it('s294_5_run_all_completes_pending_raters_before_starting_new_sessions', async () => {
+    localStorage.setItem('triage-board', board.id);
+    const seeded = [{ subject: 'local/triage#triage.item:9', dimension: 'dim:1' }, { subject: 'local/triage#triage.item:9', dimension: 'dim:2' }, { subject: items[0].subject, dimension: 'dim:1' }, { subject: items[0].subject, dimension: 'dim:2' }];
+    localStorage.setItem(`triage-pending:${board.id}`, JSON.stringify({ raters: seeded, pairs: [] }));
+    let live = seeded.length;
+    const log: string[] = [];
+    const { host, dispose } = mount(async (name, args) => {
+      if (name === 'api.run-rater') { log.push('run'); if (live >= 4) return { err: 'session_limit: four live sessions' }; live++; return { ok: 'session:1' }; }
+      if (name === 'api.complete-rater') { log.push('complete'); live--; return { ok: 'a:1' }; }
+      if (name === 'api.continue-import') return { ok: true };
+      return { ok: board };
+    });
+    await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
+    button(host, 'Run raters for all items')!.click();
+    await vi.waitFor(() => expect(status(host)).toContain('Ran 6 raters.'));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(log.slice(0, 4)).toEqual(['complete', 'complete', 'complete', 'complete']);
+    expect(log.indexOf('run')).toBe(4);
+    expect(live).toBe(0);
+    dispose();
+  });
   it('s294_5_ac3_no_pairs_left_is_said', async () => {
     localStorage.setItem('triage-board', board.id);
     const { host, dispose } = mount(async name => name === 'api.run-comparer' ? { err: 'no_pair' } : name === 'api.continue-import' ? { ok: true } : { ok: board });

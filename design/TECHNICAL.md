@@ -162,13 +162,15 @@ page tries a refused Create board again when the person comes back to it (sectio
   that no pairs are left. Each batch waits for one session's answer before it
   starts the next, raters as pairs: a participant holds at most four live agent
   sessions (agentic-harness 9.5, Slots), and a role's session ends when it is
-  completed. "Complete all raters" completes every pending rater (one run singly,
-  or left by an earlier visit).
+  completed. "Run raters for all items" first completes the raters still
+  pending from earlier actions, so it never starts a fifth live session.
+  "Complete all raters" completes every pending rater (one run singly, or left
+  by an earlier visit).
   The page finds its board through the logic: mod windows keep no browser
-  storage once closed (watane app, mod windows are private), so a page with no
-  kept board calls `list-boards` (id, space and source of each board triage
-  holds) and shows the newest; with more than one, a Board choice switches
-  between them. The order lists every active item: the placed ones as ranking gives them, then
+  storage once closed (watane app, mod windows are private), so the page calls
+  `list-boards` (id, space and source of each board triage holds) on load: a
+  kept board stays shown, else the newest; with more than one, a Board choice
+  lists them all and switches between them. The order lists every active item: the placed ones as ranking gives them, then
   the items not placed yet, with a note on how they get placed. A loaded board
   sets the form's space and source label. A Create board refused with
   `not_granted` names the space to approve and is tried again, without a click,

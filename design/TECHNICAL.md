@@ -196,11 +196,12 @@ deliberation, the merged worklist order.
 
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
 rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
-what `watane-dev add` writes from each provider's `main`, with the watane-dev that triage's CI pins
-(`factory-ci.yml`), which follows what the providers' `main` needs. `scripts/provider_wit.py --write`
-refreshes them; without `--write` it checks them, and the workflow `provider-wit.yml` runs that
-check on each pull request and daily before the collection's demo, failing with the name of each
-provider whose copy drifted (S413, watane-mods#37).
+what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
+with the watane-dev that triage's CI pins (`factory-ci.yml`). The provider pin moves explicitly
+with the 0.2.0 migration, so a provider's `main` moving does not break every triage PR (#118).
+`scripts/provider_pins.py` materializes the set for both the drift and S345 proof jobs;
+`scripts/provider_wit.py --write` refreshes the copies, and without `--write` checks them,
+failing with the name of each provider whose copy drifted (S413, watane-mods#37).
 
 ## 7. Known limits
 
@@ -217,7 +218,7 @@ provider whose copy drifted (S413, watane-mods#37).
 - **Provider reads still cost the whole space.** Rating S351 removed its
   per-entry whole-space override read, so a 300-item board imports, loads under
   both lenses, and refreshes after a confirmed rating. S355 runs that proof in
-  CI against rating main. A space with many attitudes can still exhaust fuel
+  CI against the pinned provider set. A space with many attitudes can still exhaust fuel
   until attitudes shards its space reads per subject (attitudes#35).
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own

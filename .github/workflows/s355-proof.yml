@@ -1,6 +1,5 @@
 # S355: slow real-program proofs for F-RAT-2, F-RNK-2, and F-ITM-1.
-# This checks the providers' main; a change there can turn this job red. Its watane pin follows
-# what their main needs (S413: attitudes imports watane:host/followed-read, new in 0.1.5-rc.1).
+# Uses the exact provider set pinned in provider-wit.yml. Bumps are explicit.
 name: S355 real programs
 on:
   pull_request:
@@ -20,37 +19,8 @@ jobs:
         with:
           path: triage
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/attitudes
-          path: attitudes
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/rating
-          ref: main
-          path: rating
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/ranking
-          path: ranking
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/deliberation
-          path: deliberation
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/system-one
-          path: system-one
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: civic-tech-pioneer/agentic-harness
-          path: agentic-harness
-          persist-credentials: false
+      - name: Check out pinned provider set
+        run: python3 triage/scripts/provider_pins.py "$GITHUB_WORKSPACE"
       - name: Install watane-dev
         env:
           WATANE_VERSION: 0.1.5-rc.1

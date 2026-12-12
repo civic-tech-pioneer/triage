@@ -6,6 +6,7 @@ exit 0. Needs what the check needs: provider checkouts beside triage (or PROVIDE
 pinned watane-dev on PATH. CI runs it in .github/workflows/provider-wit.yml before the real check.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -46,6 +47,13 @@ def main():
         code, out = check(copy, env)
         if code != 0:
             failures.append(f'after refresh: exit {code}, want 0\n{out}')
+        # S477 AC1 (#118): a different pin cannot silently compare moving provider main.
+        manifest = copy / '.github/workflows/provider-wit.yml'
+        pinned = manifest.read_text()
+        manifest.write_text(re.sub(r'(?<=PIN_ATTITUDES: )[0-9a-f]{40}', '0' * 40, pinned, count=1))
+        code, out = check(copy, env)
+        if code != 2 or 'expected pinned commit' not in out:
+            failures.append(f'wrong pin: exit {code}, want 2 and pinned-commit error\n{out}')
     for failure in failures:
         print('FAIL', failure)
     print('regress_S413_provider_wit:', 'FAIL' if failures else 'ok')

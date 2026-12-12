@@ -41,6 +41,17 @@ it('the_board_choice_switches_to_another_board', async () => {
   dispose();
 });
 
+it('a_kept_board_stays_selected_and_the_choice_lists_the_others', async () => {
+  localStorage.setItem('triage-board', 'board:old');
+  const { host, call, dispose } = mount(answer);
+  await vi.waitFor(() => expect(sourceLabel(host).value).toBe('old.md'));
+  const choice = () => Array.from(host.querySelectorAll('label')).find(entry => entry.textContent?.startsWith('Board'))?.querySelector('select');
+  await vi.waitFor(() => expect(Array.from(choice()?.options ?? []).map(option => option.value)).toContain('board:new'));
+  expect(choice()!.value).toBe('board:old');
+  expect(call).not.toHaveBeenCalledWith('api.get', expect.objectContaining({ board: 'board:new' }));
+  dispose();
+});
+
 it('a_logic_without_the_list_leaves_the_form', async () => {
   const { host, dispose } = mount(async name => name === 'api.list-boards' ? { err: 'unknown function' } : { ok: null });
   await vi.waitFor(() => expect(host.querySelector('button')?.textContent).toBe('Create board'));

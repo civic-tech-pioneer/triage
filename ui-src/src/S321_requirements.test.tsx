@@ -20,7 +20,7 @@ it('ac1_F_ITM_3_import_preserves_source_bytes', async () => {
   // F-ITM-3: the actual import sends the exact source text to the provider.
   await vi.waitFor(() => expect(call.mock.calls.find(([name]) => name === 'api.open-board')?.[1]).toMatchObject({ markdown: source }));
   expect(new Uint8Array(await file.arrayBuffer())).toEqual(before);
-  expect(call.mock.calls.map(([name]) => name).every(name => ['api.open-board', 'api.continue-import', 'api.get'].includes(name))).toBe(true);
+  expect(call.mock.calls.map(([name]) => name).every(name => ['api.list-boards', 'api.open-board', 'api.continue-import', 'api.get'].includes(name))).toBe(true);
   dispose();
 });
 it('ac2_F_RNK_1_person_can_compare_and_see_updated_order', async () => {

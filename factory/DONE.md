@@ -268,3 +268,14 @@ Sketched 2026-12-07 ~03:50 UTC by Deputy Scissors. Upkeep lane (exempt from the 
 - Touches: `logic/src/` (`lib.rs`, `ranking_adapter.rs`), triage's tests, the drift-check script or workflow from S413. Interfaces: none change.
 - Constraints: the PR body lists `Fixes #<n>` for each issue it fixes; an item found already fixed on `main` is closed with the commit that fixed it. #98's "PR #95 body out of date" is fixed by editing that PR body, no code. #42 and #16 (ui-parity, needs-spec) stay out.
 - Done 2026-12-07 (triage#108, 90131468): the public wrappers are pinned to the real rating and ranking calls, the drift refresh has its test, and deliberation's copied interface is current again. Builder Codex, reviewer Claude, 1 round (0/3) plus one drift refresh before review, about 1.2 hours in flight. Polish left: #101 (reopened).
+
+### S477 triage upkeep: host 0.2.0 WIT in the vendored copies, and S393/#111 leftovers
+Sketched 2026-12-12 by Deputy Paper. Upkeep lane (size rule exempt; #118 guards main: every PR's drift and proof jobs are red). Builder Codex, reviewer Claude.
+1. The provider-interface drift checks and the s345 proof pass on the PR and on main's nightly: every vendored provider and mock WIT copy (`wit/deps/watane-host` and the provider copies) declares the `watane:host` version that attitudes and agentic-harness now ship (0.2.0), refreshed from them rather than hand-edited (#118, guard).
+2. The cross-board session-limit risk accepted at #111 is one line in `design/TECHNICAL.md` section 7 (#119).
+3. The S393 polish: refused-contract fixtures start from `tests/open.json` with one refusing fake; `send_prior` takes `FnOnce`; `top-rate-refused.json` reads the board after the `changes.changed` delivery and expects `holds-up: null`; R1.1 recorded (#101, polish).
+- Touches: `wit/deps/`, the provider copies the drift job compares, the s345 proof's mock, `tests/*refused*.json`, `logic/src/ranking_adapter.rs`, `design/TECHNICAL.md`. Interfaces: none changed; only copies refreshed to what providers already publish.
+- Constraints: no change to triage's own WIT or behaviour. PR body `Fixes #118`, `Fixes #119`, `Fixes #101`. Triage merges by hand.
+
+Ruling (Deputy Paper, 2026-12-12, on BLOCKED S477): the 0.2.0 refresh of outcome 1 was impossible (providers mid-migration: the agent mock at mods:agent 0.2.0, attitudes at 0.1.0); outcome 1 became: drift, the s345 proof and their mock follow one exact, mutually compatible provider set (provider-wit.yml PIN_*), bumped explicitly; the 0.2.0 move is async-first part T.
+Done 2026-12-12 (PR #121, bd9dca64 rebase; Fixes #118, #119; Refs #101, leftovers commented). Digest: upkeep: triage PRs' drift and proof checks are green again and stay so when a provider main moves; the cross-board session limit is recorded. Builder Codex (one BLOCKED, ruled), reviewer Claude: r1 0/8 approve. Polish #122. In flight 2026-12-12 20:08Z to 21:10Z.

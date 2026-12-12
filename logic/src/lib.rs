@@ -752,6 +752,16 @@ impl deliberation_changes::Guest for Mod {
     }
 }
 impl api::Guest for Mod {
+    fn list_boards() -> Result<Vec<api::BoardRef>, String> {
+        Ok(boards()?
+            .into_iter()
+            .map(|board| api::BoardRef {
+                id: board.id,
+                space: board.space,
+                source: board.source,
+            })
+            .collect())
+    }
     fn open_board(
         space: String,
         source: String,

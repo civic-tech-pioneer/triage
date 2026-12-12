@@ -14,6 +14,7 @@ type Rating = { subject: string; score: number | null; quadrant: string | null }
 type RatingDetail = { subject: string; dimension: string; author: string; voice: string; basis: string; state: string; value: number | null; source: string };
 type Ordered = { subject: string; title: string; 'score-milli': number; certainty: string; comparisons: number };
 type Work = { subject: string; other: string | null; need: string; reason: string; priority: number; source: string };
+type BoardRef = { id: string; space: string; source: string };
 type Tested = { subject: string; question: string; answer: number | null; 'holds-up': number | null };
 export type Board = { id: string; source: string; space: string; scale: string; ranking: string; items: Item[]; dimensions: Dimension[]; ratings: Rating[]; order: Ordered[]; work: Work[]; 'rater-profile': string | null; 'comparer-profile': string | null; population: Population; 'import-pending': number; tested: Tested[]; 'test-issue': string | null; 'deliberation-roles': string[] };
 const call = async <T,>(name: string, args: unknown): Promise<T> => {
@@ -69,6 +70,7 @@ const rateable = (dimension: Dimension) => dimension.name !== HOLDS_UP;
 export default function App() {
   const [board, setBoard] = createSignal<Board | null>(null);
   const [boardId, setBoardId] = createSignal(localStorage.getItem('triage-board') ?? '');
+  const [boards, setBoards] = createSignal<BoardRef[]>([]);
   const [space, setSpace] = createSignal('default');
   const [file, setFile] = createSignal<File | null>(null);
   const [sourceLabel, setSourceLabel] = createSignal('');
@@ -136,6 +138,7 @@ export default function App() {
     try { id = await call<string>('open-board', args); setGrantWait(null); pendingOpen = null; keepOpen(null); }
     catch (reason) { if (String(reason).includes('not_granted')) { pendingOpen = args; setGrantWait(args.space); setOpenKept(keepOpen(args)); } else { pendingOpen = null; keepOpen(null); } throw reason; }
     setBoardId(id); localStorage.setItem('triage-board', id); setPending(loadPending(id));
+    if (!boards().some(known => known.id === id)) setBoards([...boards(), { id, space: args.space, source: args.source }]);
     await finishImport(id);
     await refresh(id);
     if (retry) {
@@ -236,12 +239,24 @@ export default function App() {
       });
     }, 50);
   };
+  const showBoard = (id: string) => { setBoardId(id); try { localStorage.setItem('triage-board', id); } catch { /* this visit still shows it */ } setPending(loadPending(id)); };
+  const findBoards = async () => {
+    let known: unknown;
+    try { known = await call<unknown>('list-boards', {}); } catch { return; } // an older logic: the form alone
+    if (!Array.isArray(known)) return;
+    setBoards(known);
+    const newest = known[known.length - 1];
+    if (newest && !boardId()) showBoard(newest.id);
+  };
+  const switchBoard = (id: string) => run(async () => { showBoard(id); await finishImport(id); await refresh(id); });
   onMount(() => {
     window.addEventListener('focus', comeBack);
     document.addEventListener('visibilitychange', comeBack);
     window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) scheduleEventRefresh(); });
     // A reload is the person coming back: a kept Create board is tried again once the old board is shown.
-    void run(async () => { if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
+    // Mod windows keep no storage once closed, so a page with no kept board asks the logic which
+    // boards it holds and shows the newest; the Board choice switches between them.
+    void run(async () => { if (!boardId()) await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
   onCleanup(() => { disposed = true; window.removeEventListener('focus', comeBack); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
@@ -272,7 +287,7 @@ export default function App() {
   onCleanup(() => clearTimeout(movementTimer));
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
-    <section class="panel" aria-label="Source"><h2>Source</h2><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Give the file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
+    <section class="panel" aria-label="Source"><h2>Source</h2><Show when={boards().length > 1}><label>Board <select value={boardId()} onChange={event => void switchBoard(event.currentTarget.value)}><For each={boards()}>{known => <option value={known.id}>{known.source} ({known.space})</option>}</For></select></label></Show><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Give the file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
     <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show></p>}</Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>

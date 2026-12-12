@@ -106,6 +106,19 @@
       "returns": {
         "ok": "board:7785a7ea461677a6"
       }
+    },
+    {
+      "call": "api.list-boards",
+      "args": {},
+      "returns": {
+        "ok": [
+          {
+            "id": "board:7785a7ea461677a6",
+            "space": "s",
+            "source": "plan.md"
+          }
+        ]
+      }
     }
   ]
 }

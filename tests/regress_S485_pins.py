@@ -4,8 +4,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True  # importing the local helper must not dirty the checkout
+sys.path.insert(0, str(ROOT / 'scripts'))
+import provider_pins  # noqa: E402
 
 
 def run(script, *args, env=None):
@@ -33,6 +37,10 @@ def main():
         output = result.stdout + result.stderr
         assert result.returncode != 0 and 'empty' in output.lower(), output
         assert 'Traceback' not in output, output
+        workspace = Path(tmp) / 'workspace'
+        (workspace / 'triage').mkdir(parents=True)
+        with patch.object(provider_pins, 'pins', return_value={}), patch.object(provider_pins, 'checked'):
+            provider_pins.materialize(workspace)  # CI checks out triage here before materializing providers.
     print('regress_S485_pins: ok')
 
 

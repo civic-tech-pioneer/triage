@@ -6,14 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S485 triage upkeep: S477 and S393 polish (triage#122, triage#101)
-Sketched 2026-12-13 by Deputy Rock. Upkeep lane: triage's main line (async-first T) waits on M3a, M3b, M3d and M4; no slice in flight touches triage. Builder Codex, reviewer Claude. Exempt from the size rule (upkeep).
-1. Each item of triage#122 (P1.4 to P1.7) is fixed: the large-board and item-read proofs name the pin when run locally against a wrong checkout; `provider_pins.py` on a non-empty directory says so in plain words; the TECHNICAL wording is qualified; the dead code and the cron get removed or a stated reason (*polish*).
-2. Each item of triage#101 (P1.1 to P1.3) is fixed, with the board read after delivery expecting `holds-up: null`, and R1.1 recorded under design/TECHNICAL.md section 7 Known limits (*polish*).
-- Touches: `tests/`, `scripts/` (provider_pins.py, provider_wit.py), `.github/workflows/provider-wit.yml`, `logic/src/ranking_adapter.rs`, `design/TECHNICAL.md` (sections 5, 7 and the claims line). Interfaces: none (no change to triage's callable functions or its calls to providers).
-- Constraints: the hold binds (no new work on host streams, `https-stream`, host durable requests, or timers used to poll). PR body: `Fixes #122`, `Fixes #101` only when every item is done; else `Refs` and a comment with what is left.
-- spec-check: not run; TECHNICAL changes are wording and a known limit (upkeep).
-
 ## Done
 
 ## Deputy decisions

@@ -163,7 +163,8 @@ page tries a refused Create board again when the person comes back to it (sectio
   starts the next, raters as pairs: a participant holds at most four live agent
   sessions (agentic-harness 9.5, Slots), and a role's session ends when it is
   completed. "Run raters for all items" first completes the raters still
-  pending from earlier actions, so it never starts a fifth live session.
+  pending from earlier actions, so it never starts a fifth live session of
+  its own (section 7).
   "Complete all raters" completes every pending rater (one run singly, or left
   by an earlier visit).
   The page finds its board through the logic: mod windows keep no browser
@@ -205,8 +206,9 @@ failing with the name of each provider whose copy drifted (S413, watane-mods#37)
 
 ## 7. Known limits
 
-- **Pending sessions can block another board.** Rater claims outlive the page and the
-  session limit belongs to the participant across boards and mods. Four pending claims
+- **Pending sessions can block another board.** Rater and comparer claims can
+  outlive the page. The session limit belongs to the participant across boards
+  and mods. Four pending claims
   on board A can fill it; a run on board B then receives `session_limit`, even though
   B starts its own raters one at a time (#119, accepted at #111).
 

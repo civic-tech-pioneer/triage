@@ -5,6 +5,7 @@ name: provider interfaces
 on:
   pull_request:
     branches: [main]
+  # Main's nightly repeats the S477 proof even during weeks with no triage PRs.
   schedule: [{cron: '30 3 * * *'}]
   workflow_dispatch: {}
 permissions:

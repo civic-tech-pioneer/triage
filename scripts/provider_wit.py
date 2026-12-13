@@ -14,9 +14,13 @@ works on copies in a temporary folder, so no checkout changes unless --write is 
 4. compares the result with triage's wit/deps/ and deps.json, and names each provider that differs.
 
 Exit 0: every copy matches. Exit 1: drift, one line per provider. Exit 2: the check could not run.
-Environment: PROVIDERS_DIR (default: the folder holding this checkout), AGENT_MOCK_DIR (default:
-$PROVIDERS_DIR/agentic-harness/mock).
+Environment: PROVIDERS_DIR (default: the folder holding this checkout); its pinned
+agentic-harness/mock is the agent provider.
 """
+import sys
+# The local provider_pins import must not leave __pycache__ in a mod checkout.
+sys.dont_write_bytecode = True
+
 import argparse
 import filecmp
 import json
@@ -24,8 +28,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
-sys.dont_write_bytecode = True
 import tempfile
 from pathlib import Path
 
@@ -128,11 +130,9 @@ def main():
     parser.add_argument('--write', action='store_true', help="refresh triage's wit/deps/ and deps.json in place")
     args = parser.parse_args()
     base = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)).resolve()
-    mock = Path(os.environ.get('AGENT_MOCK_DIR', base / 'agentic-harness/mock')).resolve()
+    mock = base / 'agentic-harness/mock'
     try:
         provider_pins.checked(base)
-        if mock != base / 'agentic-harness/mock':
-            raise ValueError(f'agent mock must be from pinned {base / "agentic-harness/mock"}')
     except ValueError as error:
         print(f'provider-wit: could not check: {error}', file=sys.stderr)
         return 2

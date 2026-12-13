@@ -88,7 +88,7 @@
     },
     "mods:ranking/api": {
       "open-ranking": {
-        "ok": "ranking:1"
+        "ok": "ranking:7"
       },
       "choose-prior": {
         "ok": null
@@ -278,7 +278,7 @@
             }
           ],
           "population": "both",
-          "ranking": "ranking:1",
+          "ranking": "ranking:7",
           "rater-profile": null,
           "ratings": [
             {
@@ -392,7 +392,7 @@
             }
           ],
           "population": "both",
-          "ranking": "ranking:1",
+          "ranking": "ranking:7",
           "rater-profile": null,
           "ratings": [
             {

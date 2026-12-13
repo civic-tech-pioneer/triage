@@ -29,14 +29,16 @@ def checked_paths(folders):
         folder = folders[name]
         result = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], text=True, capture_output=True)
         if result.returncode or result.stdout.strip() != sha:
-            raise ValueError(f'{name}: expected pinned commit {sha} at {folder}, got {result.stdout.strip() or "no checkout"}; prepare an empty provider directory with scripts/provider_pins.py')
+            raise ValueError(f'{name}: expected pinned commit {sha} at {folder}, got {result.stdout.strip() or "no checkout"}; run scripts/provider_pins.py <dir> in an empty directory, then set PROVIDERS_DIR=<dir> for the proof')
         dirty = subprocess.run(['git', '-C', str(folder), 'status', '--porcelain'], text=True, capture_output=True, check=True)
         if dirty.stdout.strip():
-            raise ValueError(f'{name}: pinned checkout has local changes; use a clean checkout')
+            raise ValueError(f'{name}: pinned checkout at {folder} has local changes; use a clean checkout')
 
 
 def materialize(base):
     # CI checks out triage in this parent before creating the provider siblings.
+    if base.exists() and not base.is_dir():
+        raise ValueError(f'{base} is not a directory; use an empty provider directory')
     if base.exists() and any(entry.name != 'triage' for entry in base.iterdir()):
         raise ValueError(f'{base} is not empty; use an empty provider directory')
     base.mkdir(parents=True, exist_ok=True)

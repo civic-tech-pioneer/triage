@@ -105,6 +105,20 @@ mod tests {
         );
     }
 
+    // F-TOP-4 (part): the bridge can call a sender that consumes its captured draft id.
+    #[test]
+    fn ac3_send_prior_accepts_one_use_sender() {
+        let owned = String::from("draft:1");
+        let sent = send_prior(
+            move |_, _, _, _, _, _| Ok(owned),
+            "ranking:1",
+            "item:1",
+            600,
+            "scale:7",
+        );
+        assert_eq!(sent, Ok(()));
+    }
+
     // F-TOP-4 (part): checks open asks ranking for stated prior mode; not ranking's counting.
     #[test]
     fn ac1_open_chooses_stated_priors_f_top_4() {

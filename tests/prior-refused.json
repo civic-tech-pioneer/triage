@@ -38,12 +38,6 @@
       },
       "scales": {
         "ok": []
-      },
-      "rate": {
-        "ok": "rating:1"
-      },
-      "set-dim": {
-        "ok": "dim:holds"
       }
     },
     "mods:ranking/api": {
@@ -56,59 +50,11 @@
       "add": {
         "ok": null
       },
-      "standings": {
-        "ok": []
-      },
       "prior": {
         "err": "not_granted"
       }
     },
-    "mods:deliberation/api": {
-      "open": {
-        "ok": "deliberation.question:1"
-      },
-      "govern": {
-        "ok": null
-      },
-      "answer": {
-        "ok": [
-          {
-            "root": "deliberation.claim:root",
-            "per-mille": 400,
-            "semantics": "dfquad-1",
-            "settled": true,
-            "judge-disagrees": false
-          }
-        ]
-      },
-      "cruxes": {
-        "ok": [
-          {
-            "node": "deliberation.claim:9",
-            "voi": 1.2,
-            "sway": -0.6
-          }
-        ]
-      },
-      "map": {
-        "ok": {
-          "question": "deliberation.question:1",
-          "nodes": [
-            {
-              "id": "deliberation.claim:9",
-              "text": "It depends on an unanswered question.",
-              "kind": "claim",
-              "polarity": "attack",
-              "source": null,
-              "target": null,
-              "credence": 700,
-              "settled": true,
-              "raised": true
-            }
-          ]
-        }
-      }
-    }
+    "mods:deliberation/api": {}
   },
   "steps": [
     {

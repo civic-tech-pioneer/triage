@@ -5,7 +5,7 @@ name: provider interfaces
 on:
   pull_request:
     branches: [main]
-  # S477 requires a nightly main drift check even during weeks with no triage PRs.
+  # Nightly on main catches pinned provider commits or the watane-dev release becoming unfetchable, even without PRs (S477 outcome 1).
   schedule: [{cron: '30 3 * * *'}]
   workflow_dispatch: {}
 permissions:
@@ -55,6 +55,9 @@ jobs:
         working-directory: triage
       - name: S413 AC2 — the check names a drifted provider
         run: python3 tests/regress_S413_provider_wit.py
+        working-directory: triage
+      - name: S485 AC1/AC2 — local pin and destination diagnostics
+        run: python3 tests/regress_S485_pins.py
         working-directory: triage
       - name: Each copy under wit/deps/ matches the pinned provider set
         run: python3 scripts/provider_wit.py

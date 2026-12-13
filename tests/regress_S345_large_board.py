@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # no __pycache__ in the mod folder
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from regress_S345_triage_item_read import call, serve  # noqa: E402  (the shared real-programs set-up)
+from regress_S345_triage_item_read import call, check_pins, serve  # noqa: E402  (the shared real-programs set-up)
 
 SPACE = 'big'
 FUEL = '"limit":"fuel"'
@@ -21,6 +21,7 @@ def approve_all(preview):
 
 
 def main():
+    check_pins()
     try:
         size = int(sys.argv[1]) if len(sys.argv) > 1 else 300
     except ValueError:

@@ -20,17 +20,24 @@ def pins():
 
 def checked(base):
     """Require every checkout at the exact pinned revision; no moving main fallback."""
+    checked_paths({name: base / name for name in NAMES})
+
+
+def checked_paths(folders):
+    """Check explicit paths, including local proof overrides, against the shared pins."""
     for name, sha in pins().items():
-        folder = base / name
+        folder = folders[name]
         result = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], text=True, capture_output=True)
         if result.returncode or result.stdout.strip() != sha:
-            raise ValueError(f'{name}: expected pinned commit {sha}, got {result.stdout.strip() or "no checkout"}; run scripts/provider_pins.py {base}')
+            raise ValueError(f'{name}: expected pinned commit {sha} at {folder}, got {result.stdout.strip() or "no checkout"}; prepare an empty provider directory with scripts/provider_pins.py')
         dirty = subprocess.run(['git', '-C', str(folder), 'status', '--porcelain'], text=True, capture_output=True, check=True)
         if dirty.stdout.strip():
             raise ValueError(f'{name}: pinned checkout has local changes; use a clean checkout')
 
 
 def materialize(base):
+    if base.exists() and any(base.iterdir()):
+        raise ValueError(f'{base} is not empty; use an empty provider directory')
     base.mkdir(parents=True, exist_ok=True)
     for name, sha in pins().items():
         folder = base / name
@@ -48,7 +55,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path, help='empty parent directory for pinned provider checkouts')
     args = parser.parse_args()
-    materialize(args.directory.resolve())
+    try:
+        materialize(args.directory.resolve())
+    except ValueError as error:
+        parser.exit(2, f'provider pins: {error}\n')
     print('provider pins: ok')
 
 

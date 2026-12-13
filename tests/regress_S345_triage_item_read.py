@@ -13,6 +13,9 @@ import json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import provider_pins  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 SPACE = 'reads'
 PLAN = '- Alpha\n- Beta\n- Gamma\n'
@@ -34,12 +37,24 @@ def sibling(name, default):
     return Path(os.environ.get(name.upper().replace('-', '_') + '_MOD_DIR', default)).resolve()
 
 
+def check_pins():
+    """Fail before building if any local proof input differs from the CI provider set."""
+    base = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)).resolve()
+    folders = {name: sibling(name, base / name) for name in provider_pins.NAMES}
+    folders['agentic-harness'] = Path(os.environ.get('AGENT_MOCK_DIR', folders['agentic-harness'] / 'mock')).resolve().parent
+    try:
+        provider_pins.checked_paths(folders)
+    except ValueError as error:
+        raise SystemExit(f'S345 proof: {error}') from None
+
+
 def serve(tmp, env):
     """Copies the mods into tmp, wires their local providers and starts a preview."""
+    base = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)).resolve()
     mock = tmp / 'mock'
-    copy_mod(Path(os.environ.get('AGENT_MOCK_DIR', ROOT.parent / 'agentic-harness/mock')), mock)
+    copy_mod(Path(os.environ.get('AGENT_MOCK_DIR', base / 'agentic-harness/mock')), mock)
     for name in ['attitudes', 'rating', 'ranking', 'deliberation', 'system-one']:
-        copy_mod(sibling(name, ROOT.parent / name), tmp / name)
+        copy_mod(sibling(name, base / name), tmp / name)
     copy_mod(ROOT, tmp / 'triage')
     providers = {
         'attitudes': {'agent': mock},
@@ -103,6 +118,7 @@ const [url, space] = JSON.parse(process.argv[1]);
 
 
 def main():
+    check_pins()
     with tempfile.TemporaryDirectory(prefix='triage-s345-reads-') as tmp:
         tmp = Path(tmp)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))

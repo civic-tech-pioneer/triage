@@ -13,6 +13,7 @@ import json, os, shutil, subprocess, sys, tempfile, urllib.error, urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
 
+sys.dont_write_bytecode = True  # importing the local pin helper must not dirty the checkout
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import provider_pins  # noqa: E402
 

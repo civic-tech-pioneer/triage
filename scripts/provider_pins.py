@@ -36,7 +36,8 @@ def checked_paths(folders):
 
 
 def materialize(base):
-    if base.exists() and any(base.iterdir()):
+    # CI checks out triage in this parent before creating the provider siblings.
+    if base.exists() and any(entry.name != 'triage' for entry in base.iterdir()):
         raise ValueError(f'{base} is not empty; use an empty provider directory')
     base.mkdir(parents=True, exist_ok=True)
     for name, sha in pins().items():

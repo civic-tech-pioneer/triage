@@ -1,9 +1,9 @@
 """S413-2 AC2: the provider-interface check names the provider whose copy drifted, and only it.
 
-Copies triage, changes its copy of deliberation's interface, and runs scripts/provider_wit.py on
-the copy: exit 1 with a DRIFT line for wit/deps/deliberation and no other; on the untouched copy,
-exit 0. Needs what the check needs: provider checkouts beside triage (or PROVIDERS_DIR) and the
-pinned watane-dev on PATH. CI runs it in .github/workflows/provider-wit.yml before the real check.
+Copies triage, refreshes the copy from pinned providers, then changes deliberation's interface:
+the check exits 1 with only its DRIFT line. It refreshes again and checks for exit 0, then
+changes an expected pin and checks for exit 2. Needs provider checkouts beside triage (or
+PROVIDERS_DIR) and the pinned watane-dev on PATH. CI runs it in provider-wit.yml.
 """
 import os
 import re

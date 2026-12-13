@@ -1,4 +1,7 @@
-"""regress_S485_refused_fakes_needed: every fake in a refusal contract is reached (#101 P1.1)."""
+"""regress_S485_refused_fakes_needed: every fake in a refusal contract is reached (#101 P1.1).
+
+Slow: removes each fake and runs the contract; no single normal run shows which fakes are unused.
+"""
 import json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]

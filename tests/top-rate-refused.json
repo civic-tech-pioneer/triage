@@ -36,6 +36,15 @@
       "allow-kind": {
         "ok": null
       },
+      "scales": {
+        "ok": []
+      },
+      "rate": {
+        "err": "not_granted"
+      },
+      "set-dim": {
+        "ok": "dim:holds"
+      },
       "get": {
         "ok": {
           "id": "scale:1",
@@ -75,15 +84,6 @@
             "priority": 700
           }
         ]
-      },
-      "scales": {
-        "ok": []
-      },
-      "set-dim": {
-        "ok": "dim:extra"
-      },
-      "rate": {
-        "err": "not_granted"
       }
     },
     "mods:ranking/api": {
@@ -95,21 +95,6 @@
       },
       "add": {
         "ok": null
-      },
-      "prior": {
-        "ok": "draft:1"
-      },
-      "next-pairs": {
-        "ok": [
-          {
-            "id": "pair:1",
-            "a": "item:1",
-            "b": "item:2",
-            "need": "close pair",
-            "reason": "uncertain",
-            "priority": 900
-          }
-        ]
       },
       "standings": {
         "ok": [
@@ -160,6 +145,21 @@
             "low-milli": 0,
             "high-milli": 0,
             "places": []
+          }
+        ]
+      },
+      "prior": {
+        "ok": "draft:1"
+      },
+      "next-pairs": {
+        "ok": [
+          {
+            "id": "pair:1",
+            "a": "item:1",
+            "b": "item:2",
+            "need": "close pair",
+            "reason": "uncertain",
+            "priority": 900
           }
         ]
       }

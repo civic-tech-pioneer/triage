@@ -124,7 +124,7 @@ mod tests {
     fn ac1_open_chooses_stated_priors_f_top_4() {
         let mut calls = Vec::new();
         let id = open_with(
-            |_, _| Ok("ranking:1".into()),
+            |_, _| Ok("ranking:7".into()),
             |id, mode| {
                 calls.push((id.to_string(), mode.to_string()));
                 Ok(())
@@ -134,7 +134,7 @@ mod tests {
             None,
         )
         .expect("open");
-        assert_eq!(id, "ranking:1");
-        assert_eq!(calls, [("ranking:1".into(), "stated".into())]);
+        assert_eq!(id, "ranking:7");
+        assert_eq!(calls, [("ranking:7".into(), "stated".into())]);
     }
 }

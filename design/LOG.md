@@ -4,7 +4,7 @@
 
 Proposed for Merlijn's approval; nothing here is decided until they answer.
 - statement paragraph (new, proposed).
-- Why keeps its words; "ComputeNet already ran this on its own backlog (path)" became "The method already worked on a real backlog", "Eisenhower axes" became "importance and urgency axes" (proposed).
+- Why keeps its words, without the ComputeNet prior-art sentence (to NOTES.md).
 - V3 and V4 reworded to name the person (proposed); V1 and V2 unchanged.
 - Non-goals get ids VB1, VB2, words kept.
 - Success (new, proposed, from the journeys).

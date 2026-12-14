@@ -16,9 +16,7 @@ It is also the proof that capabilities combine. Rating, ranking and
 deliberation know nothing of each other; triage is where they meet. It
 brings work items in as subjects, asks each capability through its
 interface, and carries results from one to the next as attitudes it states
-in its own labelled voice. The method already worked on a real backlog:
-importance and urgency axes, a heuristic machine rater, a coding agent
-comparing pairs, a bias-safe worklist.
+in its own labelled voice.
 
 ## Goals
 
@@ -26,11 +24,11 @@ comparing pairs, a bias-safe worklist.
   minutes, so the person starts from a draft order, not a blank list.
 - **V2 People correct, agents fill in.** The person spends their attention
   where the worklists say it matters: splits, close pairs, cruxes.
-- **V3 Sure of the top.** The person can be sure of the top: each of the top
-  three goes into a deliberation ("is this among the most important work
-  now?"), and its answer feeds back into the order.
+- **V3 Sure of the top.** The person can be sure of the top: the arguments
+  on whether each top item is among the most important work now are weighed,
+  and that answer feeds back into the order.
 - **V4 Combines, never re-implements.** Rating, ranking and deliberation
-  come from their capabilities, unchanged, and a person can inspect every
+  come from their capabilities, unchanged, and the person can inspect every
   value triage carries between them.
 
 ## Non-goals
@@ -42,11 +40,12 @@ comparing pairs, a bias-safe worklist.
 ## Success
 
 - A person makes a board from a plan of thirty items and, within minutes,
-  every item has a quadrant and the board has a draft order.
-- The worklist sends the person first to where agents disagree or the order
-  is unsure.
-- When a deliberation doubts a top item, it drops out of the top, and the
-  item that enters gets its own deliberation.
+  every item has a place on importance and urgency, and the board has a
+  draft order.
+- The board sends the person first to where agents disagree or the order is
+  unsure.
+- When the weighed arguments doubt a top item, it drops out of the top, and the
+  item that enters is weighed in turn.
 - The person copies the order, with links, into their plan; the source is
   unchanged.
 

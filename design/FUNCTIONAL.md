@@ -9,7 +9,7 @@ What triage does, without technology. The terms of
 |---|---|
 | board | One triage: a space, its items, and its settings. |
 | item | A piece of work brought in from a source, as a subject of type `item`. |
-| source | Where items come from: a file the person picks, later a GitHub repository. |
+| source | Where items come from: a file the person picks (later also a GitHub repository). |
 | order | The board's ranking of its items, from ratings, comparisons and deliberations. |
 | top | The first three items of the order. |
 
@@ -36,10 +36,8 @@ What triage does, without technology. The terms of
 - **F-TOP-3** An item leaving the top keeps its deliberation and its history.
 - **F-TOP-4** Every value triage carries from one capability to another is
   labelled with where it came from, so the person can open it in that
-  capability's page. Until interaction signatures permit triage's own agent
-  voice, every carried value (score-to-prior and answer-to-rating) is a draft
-  the person confirms in Attitudes, and it counts once confirmed (D-SBR).
-  Thereafter triage states carried values in its own agent voice.
+  capability's page. Every carried value (score-to-prior and answer-to-rating)
+  is a draft the person confirms in Attitudes, and it counts once confirmed.
 
 ### 2.4 People and agents (serves V2)
 
@@ -56,10 +54,16 @@ What triage does, without technology. The terms of
 **Alice triages the factory plan.** Alice makes a board from
 `factory/PLAN.md` with 30 items and lets the rater and comparer run. After
 three minutes every item has a quadrant and a draft order. The worklist
-opens with "split on urgency: S120" (two agents disagree). She rates it,
+opens with "split on urgency: item 12" (two agents disagree). She rates it,
 then compares the four closest pairs it offers.
 
 **The top is tested.** The top three each get a deliberation. The proposer
 finds a strong con for item 2: it depends on an unanswered question. Its
 answer drops to 0.4, item 2 falls to fifth, item 4 enters the top and
 gets its own deliberation. Alice copies the order into the plan.
+
+## 4. Later
+
+- Triage states carried values in its own agent voice, once watane lets a mod state in its own voice, instead of drafting them for the person (F-TOP-4).
+- Items from GitHub issues.
+- A team triages one shared space.

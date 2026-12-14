@@ -8,6 +8,10 @@ three capabilities through their interfaces, carries values between them
 
 Realises: –  the split of ownership between triage and the capabilities it calls (V4).
 
+Triage is a `watane:host@0.1.0` mod: its world imports the 0.1.0 host and the 0.1.0 interfaces of
+attitudes, rating, ranking and deliberation, from the provider set pinned in section 6. Its calls
+are synchronous.
+
 | Part | Owner |
 |---|---|
 | items as subjects of type `item`, from a source | triage |
@@ -32,13 +36,14 @@ source ─► items ─► rating scale (importance, urgency, holds up) ─► s
                                                      rating "holds up"
 ```
 
-The capabilities never read each other. Until interaction signatures let triage
-state in its own voice, its score-to-prior bridge writes drafts through ranking.
-The person confirms these on Attitudes into `self`; a score change re-drafts.
-The draft source is `<triage identity>: rating scores@1 <scale>`. A confirmed
-prior stays visible under the people-only lens (D-SBR). Later the bridge
-can state in `agent:triage/bridge` with basis `assessment` and provenance
-naming the source object and aggregate version (attitudes `F-AGG-4`):
+The capabilities never read each other. Triage cannot state in its own voice
+(watane has no interaction signatures), so its score-to-prior bridge writes
+drafts through ranking. The person confirms these on Attitudes into `self`; a
+score change re-drafts. The draft source is `<triage identity>: rating
+scores@1 <scale>`. A confirmed prior stays visible under the people-only lens.
+Once triage can state in its own voice, the bridge states in
+`agent:triage/bridge` with basis `assessment` and provenance naming the source
+object and aggregate version (attitudes `F-AGG-4`) (Not designed yet):
 
 - **Score to prior.** On rating's `scores-changed`, triage reads the
   scale's scores under the board's lens and drafts, through ranking's
@@ -50,7 +55,7 @@ naming the source object and aggregate version (attitudes `F-AGG-4`):
   the board's scale names the bridge voice judge of that dimension),
   milli `1000 + 8 · p` for an answer of `p` per mille. Items never put to a
   deliberation stay unrated on "holds up", which rating leaves out of
-  their score (rating `F-RAT-2`). Until interaction signatures (D-AUTH), this
+  their score (rating `F-RAT-2`). For the same reason this
   bridge too drafts through rating's interface (`rate(..., draft, source)`,
   basis `assessment`, source `<triage identity>: deliberation answer@1
   <question>`), the person confirms it on Attitudes, and a confirmed value
@@ -81,7 +86,7 @@ pass may stay ungoverned until the next `test-top`, which governs them (the
 `ungoverned` set).
 
 **Drafts and the order.** An unconfirmed draft, a prior or a "holds up"
-rating, does not enter the order until the person confirms it (D-SBR):
+rating, does not enter the order until the person confirms it:
 rating and ranking count only stated values. The journey's "draft order"
 is the order without them; a confirmed "holds up" moves the score, which
 re-drafts the prior, which once confirmed moves the order.
@@ -118,7 +123,7 @@ Realises: F-ITM-*
 | Source | Read as | Grant |
 |---|---|---|
 | a markdown file | one item per top-level list entry or heading | a file the person picks |
-| GitHub issues (stage 4) | one item per open issue | network: `api.github.com` |
+| GitHub issues (Later) | one item per open issue | network: `api.github.com` |
 
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before
@@ -154,10 +159,10 @@ Realises: F-RAT-*, F-RNK-2, F-AGT-1, F-AGT-2, F-OUT-1
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the lens switch.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`; their
-  events; private storage; later the network grant above. For steps 1 and 2,
-  triage subscribes to rating's `scores-changed` and ranking's `order-changed`
-  and emits `board-changed` for its page after recomputing the bridge; for
-  step 3, to deliberation's `changed`, after which it bridges the answer.
+  events; private storage; for GitHub issues (Later), the network grant above.
+  Triage subscribes to rating's `scores-changed` and ranking's `order-changed`
+  and emits `board-changed` for its page after recomputing the bridge, and to
+  deliberation's `changed`, after which it bridges the answer.
   Ranking holds one comparer claim per role until it is completed, so the
   page's batch run completes each pair it claims before it claims the next,
   and stops on `no_pair` or `already_claimed`. An agent answers seconds after
@@ -188,15 +193,15 @@ Realises: F-RAT-*, F-RNK-2, F-AGT-1, F-AGT-2, F-OUT-1
   when the person comes back to the page. The page keeps that request in the
   browser's storage, so a reload tries it again too; when the browser refuses to
   keep it, the notice says a reload loses the request, and a reload drops the
-  notice with it (#71). Known limit (accepted, S345): a failed load of an older
-  board can prevent retry of a saved pending board after reload. A board grant notice is
+  notice with it (#71). A failed load of an older board can prevent retry of a
+  saved pending board after reload (accepted, Decisions). A board grant notice is
   checked again when the person comes back to the page, since no event tells the
   page that Attitudes approved; a refused board load names all four mods the
   board reads.
   An unavailable deliberation is explained in plain language. A later board
   grant notice replaces the old Test top action error so only one alert shows.
-  Known limit (accepted, S339): a Test top while the board itself cannot be read
-  can show the stored deliberation notice instead of the board grant notice.
+  A Test top while the board itself cannot be read can show the stored
+  deliberation notice instead of the board grant notice (accepted, Decisions).
 
 ## 6. Tests
 
@@ -210,11 +215,13 @@ deliberation, the merged worklist order.
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
 rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
-with the watane-dev that triage's CI pins (`factory-ci.yml`). The provider pin moves explicitly
-with the 0.2.0 migration, so a provider's `main` moving does not break every triage PR (#118).
-`scripts/provider_pins.py` materializes the set for both the drift and S345 proof jobs;
-`scripts/provider_wit.py --write` refreshes the copies, and without `--write` checks them,
-failing with the name of each provider whose copy drifted (S413, watane-mods#37).
+with the watane-dev that triage's CI pins (`factory-ci.yml`). The provider pin moves only
+explicitly, so a provider's `main` moving does not break every triage PR (#118).
+`scripts/provider_pins.py` materializes the set for both the drift job and the item-read proof
+job (`tests/regress_S345_triage_item_read.py`); `scripts/provider_wit.py --write` refreshes the
+copies, and without `--write` checks them, failing with the name of each provider whose copy
+drifted (watane-mods#37). CI runs the 300-item board (import, load under both lenses, refresh after
+a confirmed rating) against the pinned provider set.
 
 ## 7. Known limits
 
@@ -228,31 +235,30 @@ Realises: F-AGT-2, F-TOP-1, F-ITM-1
 
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'
-  arguments are pinned only by review (S393 R1.1). Refusal contracts do catch
+  arguments are pinned only by review. Refusal contracts do catch
   omitted real provider calls.
 
-- **Provider reads still cost the whole space.** Rating S351 removed its
-  per-entry whole-space override read, so a 300-item board imports, loads under
-  both lenses, and refreshes after a confirmed rating. S355 runs that proof in
-  CI against the pinned provider set. A space with many attitudes can still exhaust fuel
-  until attitudes shards its space reads per subject (attitudes#35).
+- **Provider reads still cost the whole space.** Rating reads no whole space per
+  entry, so a 300-item board imports, loads under both lenses, and refreshes
+  after a confirmed rating. A read in a space with many attitudes still costs
+  time in proportion to the whole space, until attitudes shards its space reads
+  per subject (attitudes#35).
 - **The initial lens sees only ratings made through triage.** F-AGT-2 keeps
   "both" until the person has rated; triage switches to "people" only on its own
   `api.rate`, since it receives no event for a rating made on rating's own page.
-  Chosen by the S275 build team (r2), merged with S275, recorded in S285 (`LOG.md`);
-  the person can still switch the lens. The page follows the board's stored
-  population, except while a `set-lens` request is in flight (S321).
+  The person can still switch the lens. The page follows the board's stored
+  population, except while a `set-lens` request is in flight.
 
 - **Deliberation needs a read grant on items.** C4 opens an outside subject only
-  once the participant approved deliberation's read of its kind (deliberation
-  S269.3); until then the board shows `not_granted` and "Test the top again".
+  once the participant approved deliberation's read of its kind; without it the
+  board shows `not_granted` and "Test the top again".
 - **A home's first board needs two approval rounds.** Rating and ranking declare their read
   of triage's item kind only once their scale and ranking exist, so on a home where no board
-  was made before, the second attempt asks for those reads (S294 spike: three attempts, down
-  from four). A new space on a used home needs one round. So the Attitudes page
+  was made before, the second attempt asks for those reads (three attempts in all). A new
+  space on a used home needs one round. So the Attitudes page
   shows ranking's and rating's read of `local/triage#triage.item` only in the second
   round; there it can be approved (#60, checked by
-  `tests/regress_S345_triage_item_read.py` on attitudes 859872e).
+  `tests/regress_S345_triage_item_read.py`).
 - **The page cannot open one question.** Deliberation's page has no deep link,
   so a tested row names its item and links to deliberation's page, without the
   question id (#72).
@@ -261,11 +267,23 @@ Realises: F-AGT-2, F-TOP-1, F-ITM-1
 
 Realises: –  the questions the human answers.
 
-- **Q1 Bridge voice under a lens (settled for the interim by D-SBR).**
-  Draft the score-to-prior bridge through ranking for confirmation into
-  `self`; a confirmed prior remains under people only. Keep both as the
-  initial lens. The agent voice awaits interaction signatures.
+- **Q1 Bridge voice under a lens.** Settled while triage cannot state in its
+  own voice: the score-to-prior bridge drafts through ranking for confirmation
+  into `self`; a confirmed prior remains under people only; both is the
+  initial lens. Open: the lens of the bridge voice once triage states in
+  `agent:triage/bridge`.
+
+## Decisions
+
+Realises: –  the rules in force with their reasons.
+
+| Rule in force | Reason | Cost to undo |
+|---|---|---|
+| Every carried value (score-to-prior, answer-to-rating) is a draft the person confirms in Attitudes. | Watane has no interaction signatures, so triage cannot state in its own voice; a confirmed value is the person's. | One call site per bridge once triage has its own voice. |
+| A failed load of an older board can prevent retry of a saved pending board after reload. | Rare; the person can make the board again. | A retry that skips the failed board. |
+| A Test top while the board itself cannot be read can show the stored deliberation notice instead of the board grant notice. | Both notices name an action in Attitudes. | Order the notices by cause. |
 
 ## Not designed yet
 
-None: every requirement has a section above.
+- The bridge in triage's own voice, `agent:triage/bridge` (F-TOP-4): not designed yet; it needs watane's interaction signatures.
+- GitHub issues as a source (section 4): not designed yet; the slice that adds the source designs it.

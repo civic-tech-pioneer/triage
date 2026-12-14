@@ -1,5 +1,13 @@
 # Design change log
 
+## 2026-12-14: history out of the contracts
+
+Form only, with one fact corrected: each rule stays, said as what holds today; its story moved to `NOTES.md`.
+- TECHNICAL: slice ids, D-SBR and D-AUTH, "until then" and build steps removed from the rules; the accepted limits became rows of a new `## Decisions` table; section 1 states that triage is a `watane:host@0.1.0` mod (from `wit/world.wit`); the bridge in its own voice and GitHub issues moved to `## Not designed yet`.
+- TECHNICAL 7: "can still exhaust fuel" became "still costs time in proportion to the whole space": calls have no fuel limit (watane host HOST-F-7). Listed for the human.
+- FUNCTIONAL: F-TOP-4's "Until interaction signatures ... Thereafter ..." became today's rule, with the later voice under a new `## 4. Later`, beside GitHub issues and shared spaces from the vision's order of work; the journey's example item "S120" became "item 12".
+- split check: none (complexity: the whole of triage is one slice's read; its four code files compose the providers and share the board).
+
 ## 2026-12-14: goal ids T1 to T4 renamed V1 to V4
 
 Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number. Only records (factory/DONE.md, task briefs) cite them, and records are not rewritten.

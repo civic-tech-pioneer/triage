@@ -1,8 +1,8 @@
 # Triage: vision
 
 Triage is for a person with more work than they can do, and their agents, and later their team: it
-puts their work items on one board where agents and people rate and compare them, and tests the top
-few in a deliberation before anyone commits to them. Unlike an issue tracker, it never changes the
+puts their work items on one board where agents and people rate and compare them, and weighs the
+arguments for the top few before anyone commits to them. Unlike an issue tracker, it never changes the
 items; unlike a vote, its order is advice.
 
 ## Why

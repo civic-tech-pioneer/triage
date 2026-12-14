@@ -6,6 +6,12 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S520: triage upkeep (#125)
+Upkeep lane (exempt from the size rule; a single guard of a test). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Rock, without its own spec-check (upkeep only).
+1. triage#125 holds: in `ac1_open_chooses_stated_priors_f_top_4` (`logic/src/ranking_adapter.rs`) the open fake returns a ranking id distinct from any literal (`ranking:7`), and the test asserts that id and the recorded call, so the mutant `choose_prior("ranking:1", "stated")` dies. The contract half stays the accepted R1.1.
+- Touches: `logic/src/ranking_adapter.rs` only.
+- Protects: *guard* (test strength). PR body: `Fixes #125`.
+
 ## Done
 
 ## Deputy decisions

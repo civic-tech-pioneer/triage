@@ -1,5 +1,15 @@
 # Design change log
 
+## 2026-12-14: adopted by spec-adopt
+
+The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."
+
+Form only, no meaning changed:
+- `[spec] levels` and `records` in `factory/config.toml`, replacing the `spec` list.
+- Each FUNCTIONAL area serves its goals (inferred from the area's text: review them).
+- Each TECHNICAL section has a `Realises:` line (inferred from its text); `## Not designed yet` added.
+- Ids of attitudes and rating are written as attitudes `F-AGG-4`, rating `F-RAT-2`, so they are not read as this project's ids.
+
 ## 2026-12-02: D-SBR interim score-to-prior bridge
 
 Deputy decision D-SBR: "until watane's interaction-signature design (D-AUTH, JF2-V7) lets a mod state in its own agent voice, the score-to-prior bridge writes each `ranking.prior` as a draft through C3 (`prior(..., mode draft)`, source `<triage identity>: rating scores@1 <scale>`) that the person confirms on Attitudes into `self`; it re-drafts when the scores change."

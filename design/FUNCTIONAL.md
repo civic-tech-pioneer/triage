@@ -15,21 +15,21 @@ What triage does, without technology. The terms of
 
 ## 2. Requirements
 
-### 2.1 Items
+### 2.1 Items (serves V1)
 
 - **F-ITM-1** The person makes a board from a source. Each entry becomes an item with a title, a body and a link back to the source.
   A markdown file's first level-one heading before any entry is its document title and does not become an item.
 - **F-ITM-2** Reloading the source adds new items and marks removed ones as gone; attitudes on existing items stay.
 - **F-ITM-3** Triage never changes the source.
 
-### 2.2 Rating and ranking
+### 2.2 Rating and ranking (serves V1, V4)
 
 - **F-RAT-1** A board rates its items on importance and urgency by default, with rating's Eisenhower preset. The person can add dimensions.
 - **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) and score.
 - **F-RNK-1** The person and the comparer role can compare two items. The board's ranking takes each item's rating score as its prior, so the order uses both.
 - **F-RNK-2** The order shows, per item, how sure it is of its place.
 
-### 2.3 The top
+### 2.3 The top (serves V3, V4)
 
 - **F-TOP-1** When the top changes, triage opens a deliberation on each new top item, with the question "is this among the most important work now?".
 - **F-TOP-2** A deliberation's answer enters the order as a rating on the dimension "holds up". An item the deliberation doubts can drop out of the top, and the item that enters gets its own deliberation.
@@ -41,13 +41,13 @@ What triage does, without technology. The terms of
   the person confirms in Attitudes, and it counts once confirmed (D-SBR).
   Thereafter triage states carried values in its own agent voice.
 
-### 2.4 People and agents
+### 2.4 People and agents (serves V2)
 
 - **F-AGT-1** On a new board the person chooses which roles run: rater, comparer, the deliberation's roles.
 - **F-AGT-2** The board shows the order under a lens: people only, agents only, both. Both is the default until the person has rated.
 - **F-AGT-3** One worklist merges the capabilities' worklists for the board, most valuable first: a split rating, a close pair, a crux.
 
-### 2.5 Output
+### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
 

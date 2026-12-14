@@ -6,6 +6,8 @@ three capabilities through their interfaces, carries values between them
 
 ## 1. What it owns and what it calls
 
+Realises: –  the split of ownership between triage and the capabilities it calls (V4).
+
 | Part | Owner |
 |---|---|
 | items as subjects of type `item`, from a source | triage |
@@ -16,6 +18,8 @@ three capabilities through their interfaces, carries values between them
 | the score-to-prior and answer-to-rating attitudes, the merged worklist | triage (section 2, section 3) |
 
 ## 2. The flow
+
+Realises: F-RNK-1, F-TOP-*, F-AGT-1
 
 ```
 source ─► items ─► rating scale (importance, urgency, holds up) ─► scores
@@ -34,7 +38,7 @@ The person confirms these on Attitudes into `self`; a score change re-drafts.
 The draft source is `<triage identity>: rating scores@1 <scale>`. A confirmed
 prior stays visible under the people-only lens (D-SBR). Later the bridge
 can state in `agent:triage/bridge` with basis `assessment` and provenance
-naming the source object and aggregate version (`../attitudes` F-AGG-4):
+naming the source object and aggregate version (attitudes `F-AGG-4`):
 
 - **Score to prior.** On rating's `scores-changed`, triage reads the
   scale's scores under the board's lens and drafts, through ranking's
@@ -46,7 +50,7 @@ naming the source object and aggregate version (`../attitudes` F-AGG-4):
   the board's scale names the bridge voice judge of that dimension),
   milli `1000 + 8 · p` for an answer of `p` per mille. Items never put to a
   deliberation stay unrated on "holds up", which rating leaves out of
-  their score (its F-RAT-2). Until interaction signatures (D-AUTH), this
+  their score (rating `F-RAT-2`). Until interaction signatures (D-AUTH), this
   bridge too drafts through rating's interface (`rate(..., draft, source)`,
   basis `assessment`, source `<triage identity>: deliberation answer@1
   <question>`), the person confirms it on Attitudes, and a confirmed value
@@ -89,6 +93,8 @@ items only grows, so the top settles after at most one pass per item.
 
 ## 3. Its aggregate
 
+Realises: F-AGT-3
+
 `triage.worklist` v1: the union of the three capabilities' worklists for
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
@@ -103,9 +109,11 @@ Rating's rows for "holds up" are left out: the deliberation stands for that
 dimension. Deliberation's part is each tested item's cruxes (C4 `cruxes`,
 the lens of section 2): need `crux`, reason the node's text, priority its
 value of information divided by 2 (at most 2 for one root), so in [0, 1].
-Claims (`F-WRK-3`) are the foundation's.
+Claims (attitudes `F-WRK-3`) are the foundation's.
 
 ## 4. Sources
+
+Realises: F-ITM-*
 
 | Source | Read as | Grant |
 |---|---|---|
@@ -137,6 +145,8 @@ approval round in Attitudes covers all of them, and the call returns the first r
 page tries a refused Create board again when the person comes back to it (section 5).
 
 ## 5. Parts
+
+Realises: F-RAT-*, F-RNK-2, F-AGT-1, F-AGT-2, F-OUT-1
 
 - Logic: sources, the board, `triage.worklist`.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -190,6 +200,8 @@ page tries a refused Create board again when the person comes back to it (sectio
 
 ## 6. Tests
 
+Realises: –  how the requirements above are tested.
+
 Contract tests fake the three capabilities: a reload keeps attitudes, a top
 change opens exactly the new deliberations, a score change restates the
 priors, a low answer drops an item out of the top and its successor gets a
@@ -205,6 +217,8 @@ with the 0.2.0 migration, so a provider's `main` moving does not break every tri
 failing with the name of each provider whose copy drifted (S413, watane-mods#37).
 
 ## 7. Known limits
+
+Realises: F-AGT-2, F-TOP-1, F-ITM-1
 
 - **Pending sessions can block another board.** Rater and comparer claims can
   outlive the page. The session limit belongs to the participant across boards
@@ -245,7 +259,13 @@ failing with the name of each provider whose copy drifted (S413, watane-mods#37)
 
 ## 8. Open questions
 
+Realises: –  the questions the human answers.
+
 - **Q1 Bridge voice under a lens (settled for the interim by D-SBR).**
   Draft the score-to-prior bridge through ranking for confirmation into
   `self`; a confirmed prior remains under people only. Keep both as the
   initial lens. The agent voice awaits interaction signatures.
+
+## Not designed yet
+
+None: every requirement has a section above.

@@ -22,14 +22,14 @@ machine rater, a coding agent comparing pairs, a bias-safe worklist.
 
 ## Goals
 
-- **T1 A first order fast.** Agents rate and compare every item within
+- **V1 A first order fast.** Agents rate and compare every item within
   minutes, so the person starts from a draft order, not a blank list.
-- **T2 People correct, agents fill in.** The person spends their attention
+- **V2 People correct, agents fill in.** The person spends their attention
   where the worklists say it matters: splits, close pairs, cruxes.
-- **T3 Sure of the top.** The top three each go into a deliberation ("is
+- **V3 Sure of the top.** The top three each go into a deliberation ("is
   this among the most important work now?"); its answer feeds back into
   the order.
-- **T4 Combines, never re-implements.** Rating, ranking and deliberation
+- **V4 Combines, never re-implements.** Rating, ranking and deliberation
   come from their capabilities, unchanged, through their interfaces. Every
   value triage carries between them is an attitude anyone can inspect.
 

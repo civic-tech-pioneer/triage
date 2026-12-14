@@ -1,5 +1,14 @@
 # Design change log
 
+## 2026-12-14: goal ids T1 to T4 renamed V1 to V4
+
+Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number. Only records (factory/DONE.md, task briefs) cite them, and records are not rewritten.
+
+- V1 was T1
+- V2 was T2
+- V3 was T3
+- V4 was T4
+
 ## 2026-12-14: adopted by spec-adopt
 
 The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."

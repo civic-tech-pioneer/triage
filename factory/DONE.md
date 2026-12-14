@@ -288,3 +288,10 @@ Sketched 2026-12-13 by Deputy Rock. Upkeep lane: triage's main line (async-first
 - Constraints: the hold binds (no new work on host streams, `https-stream`, host durable requests, or timers used to poll). PR body: `Fixes #122`, `Fixes #101` only when every item is done; else `Refs` and a comment with what is left.
 - spec-check: not run; TECHNICAL changes are wording and a known limit (upkeep).
 Done 2026-12-13 (PR #124, c315d969 rebase; Fixes #122, #101). Digest: upkeep: triage's provider-pin proofs name the pin, path and commit when a local checkout is wrong, unreached review fakes are gone and a check proves the rest are reached. Builder Codex, reviewer Claude, 2 rounds (r1 1 blocking F1.1, r2 approve). In flight ~2 h. Leftover polish P2.1 -> #125.
+
+### S520: triage upkeep (#125)
+Upkeep lane (exempt from the size rule; a single guard of a test). Builder Codex, reviewer Claude. Sketched 2026-12-14 by Deputy Rock, without its own spec-check (upkeep only).
+1. triage#125 holds: in `ac1_open_chooses_stated_priors_f_top_4` (`logic/src/ranking_adapter.rs`) the open fake returns a ranking id distinct from any literal (`ranking:7`), and the test asserts that id and the recorded call, so the mutant `choose_prior("ranking:1", "stated")` dies. The contract half stays the accepted R1.1.
+- Touches: `logic/src/ranking_adapter.rs` only.
+- Protects: *guard* (test strength). PR body: `Fixes #125`.
+Done 2026-12-14: triage#127 merged (Fixes #125). The ac1 open test now kills the hard-coded ranking id mutant. Builder Codex, reviewer Claude, 1 round (0/1). Polish: see the S520 polish issue.

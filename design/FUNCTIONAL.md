@@ -1,7 +1,7 @@
 # Triage: functional
 
 What triage does, without technology. The terms of
-`../attitudes/design/FUNCTIONAL.md` section 1 hold here.
+`../attitudes/design/FUNCTIONAL.md` (its Terms) hold here.
 
 ## 1. Terms
 

@@ -24,3 +24,6 @@ where each rule came from. Read it to learn why; the rule in force is in the con
 - The vision's order of work: steps 1 to 3 (items from a file, ranking, deliberation on the top
   three) are built; 4 (GitHub issues) and 5 (a team in one shared space, foundation stage 5) wait,
   listed under FUNCTIONAL Later and VISION Later.
+- The vision named its prior art: ComputeNet ran this on its own backlog (`../computenet`
+  `demo/alignment/TRIAGE.md`), and called triage the first L4 app on the attitude layer, status
+  incubating (`../projects.toml`).

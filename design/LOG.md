@@ -1,5 +1,16 @@
 # Design change log
 
+## 2026-12-14: VISION follows the template (proposal)
+
+Proposed for Merlijn's approval; nothing here is decided until they answer.
+- statement paragraph (new, proposed).
+- Why keeps its words; "ComputeNet already ran this on its own backlog (path)" became "The method already worked on a real backlog", "Eisenhower axes" became "importance and urgency axes" (proposed).
+- V3 and V4 reworded to name the person (proposed); V1 and V2 unchanged.
+- Non-goals get ids VB1, VB2, words kept.
+- Success (new, proposed, from the journeys).
+- Order of work: steps 1 to 3 are built (NOTES.md); 4 and 5 moved to Later, reworded without the vendor name and the foundation stage (proposed). No Priorities: nothing else is ranked. No Trade-offs: the human stated none.
+- the intro paragraph (paths, status, layer) moved to NOTES.md.
+
 ## 2026-12-14: history out of the contracts
 
 Form only, with one fact corrected: each rule stays, said as what holds today; its story moved to `NOTES.md`.

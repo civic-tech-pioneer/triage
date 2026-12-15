@@ -2,8 +2,8 @@
 
 Copies triage, refreshes the copy from pinned providers, then changes deliberation's interface:
 the check exits 1 with only its DRIFT line. It refreshes again, probes a changed wasi-clocks
-copy, and checks for exit 0 after restoring it, then
-changes an expected pin and checks for exit 2. Needs provider checkouts beside triage (or
+copy, and checks for exit 0 after restoring it. Then it changes an expected pin and checks for
+exit 2. Needs provider checkouts beside triage (or
 PROVIDERS_DIR) and the pinned watane-dev on PATH. CI runs it in provider-wit.yml.
 """
 import os

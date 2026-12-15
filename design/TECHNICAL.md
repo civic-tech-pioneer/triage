@@ -242,10 +242,6 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   subject if its commit conflicts after subject creation; the board and
   ranking remain consistent, but that subject is not reclaimed.
 
-- **Copy order can meet a board read.** `copy-order` reads the board outside
-  the page's read queue, so it can overlap an event refresh. Ranking S544
-  resolves the index conflict that overlap previously exposed (ranking#131).
-
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'
   arguments are pinned only by review. Refusal contracts do catch

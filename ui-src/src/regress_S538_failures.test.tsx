@@ -40,6 +40,7 @@ for (const [label, buttonName, method] of [
 for (const [buttonName, method, failure] of [
   ['Run up to 20 pairs', 'api.run-comparer', 'failed: no-pair claim-held:pair:1 session-limit'],
   ['Run rater', 'api.run-rater', 'failed: claim-held session-limit'],
+  ['Run raters for all items', 'api.run-rater', 'failed: claim-held session-limit'],
 ] as const) {
   it(`regress_S538_${method}_does_not_sort_by_error_substring`, async () => {
     localStorage.setItem('triage-board', board.id);

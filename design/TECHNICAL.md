@@ -162,6 +162,9 @@ page tries a refused Create board again when the person comes back to it (sectio
   the batch and names its blocked board with an invitation to start again later
   (F-AGT-4). Other failures remain visible. A participant holds at most four
   live agent sessions (agentic-harness 9.5, Slots).
+  The page allows one board `api.get` at a time; refresh requests made during
+  that read coalesce into at most one queued read. This keeps an import refresh
+  and a nearby `changed` event from overlapping under host 0.2.0.
   The page finds its board through the logic: mod windows keep no browser
   storage once closed (watane app, mod windows are private), so the page calls
   `list-boards` (id, space and source of each board triage holds) on load: a

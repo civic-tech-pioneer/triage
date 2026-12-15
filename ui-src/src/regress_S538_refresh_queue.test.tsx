@@ -52,3 +52,23 @@ it('regress_S538_import_refresh_and_changed_40ms_later_do_not_overlap', async ()
   expect(host.querySelector('[role=alert]')).toBeNull();
   dispose();
 });
+
+it('s547_ac1_queue_uses_latest_board_and_settles_waiters_on_dispose', async () => {
+  const { makeRefreshQueue } = await import('./refreshQueue');
+  let release: (() => void) | undefined;
+  const read = vi.fn(async (id: string) => { if (id === 'b') await new Promise<void>(resolve => { release = resolve; }); });
+  const queue = makeRefreshQueue(read);
+  const first = queue.refresh('b');
+  const replaced = queue.refresh('old');
+  const latest = queue.refresh('c');
+  release!();
+  await Promise.all([first, replaced, latest]);
+  expect(read.mock.calls.map(([id]) => id)).toEqual(['b', 'c']);
+  const held = queue.refresh('b');
+  const after = queue.refresh('c');
+  queue.dispose();
+  await after;
+  release!();
+  await held;
+  expect(read.mock.calls.map(([id]) => id)).toEqual(['b', 'c', 'b']);
+});

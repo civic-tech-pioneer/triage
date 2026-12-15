@@ -1,6 +1,7 @@
 /** Picked markdown plans and the composed board, owned by design/TECHNICAL.md section 5. */
 import { createSignal, For, Show, onCleanup, onMount, type JSX } from 'solid-js';
 import { AuthorVoice } from './kit';
+import { makeRefreshQueue } from './refreshQueue';
 
 type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { scale?: string } }) => void) => void };
@@ -94,34 +95,10 @@ export default function App() {
   const lens = () => ({ population: population() });
   const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
-  // Keep one board read active and coalesce every request made during it into one later read.
-  type RefreshWaiter = { resolve: () => void; reject: (reason: unknown) => void };
-  type RefreshTask = { id: string; waiters: RefreshWaiter[] };
-  let refreshActive = false;
-  let queuedRefresh: RefreshTask | null = null;
-  const performRefresh = async (task: RefreshTask): Promise<void> => {
-    try { await readAndShow(task.id); task.waiters.forEach(waiter => waiter.resolve()); }
-    catch (reason) { task.waiters.forEach(waiter => waiter.reject(reason)); }
-    finally {
-      const next = queuedRefresh;
-      queuedRefresh = null;
-      if (next && !disposed) void performRefresh(next);
-      else { refreshActive = false; next?.waiters.forEach(waiter => waiter.resolve()); }
-    }
-  };
-  const refresh = (id = boardId()): Promise<void> => new Promise((resolve, reject) => {
-    if (!id || disposed) { resolve(); return; }
-    const waiter = { resolve, reject };
-    if (refreshActive) {
-      if (queuedRefresh) { queuedRefresh.id = id; queuedRefresh.waiters.push(waiter); }
-      else queuedRefresh = { id, waiters: [waiter] };
-      return;
-    }
-    refreshActive = true;
-    void performRefresh({ id, waiters: [waiter] });
-  });
-  const errorMessage = (reason: unknown, fromTestTop = false) => { const code = failureCode(reason); return code === 'conflict' ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this batch again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
-  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other') => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; setError(errorMessage(reason, source === 'test-top')); } finally { setBusy(false); } };
+  const refreshQueue = makeRefreshQueue(readAndShow);
+  const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id);
+  const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return code === 'conflict' ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
+  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
     try {
@@ -182,24 +159,25 @@ export default function App() {
         if (none) break;
         const held = failureCode(reason).match(/^claim-held:(\S+)$/);
         if (held) { skipped.push(held[1]); continue; } // F-AGT-4
+        if (failureCode(reason) === 'session-limit') setProgress(`Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}. Skipped ${skipped.length} held ${skipped.length === 1 ? 'pair' : 'pairs'}.`);
         throw reason;
       }
     }
-    setProgress(compared === 0 && none ? 'No pairs left to compare.' : `Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${none ? ' No more pairs left.' : ''}`);
+    setProgress(compared === 0 && none ? 'No pairs left to compare.' : `Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${none ? ' No more pairs left.' : ''}${skipped.length ? ` Skipped ${skipped.length} held ${skipped.length === 1 ? 'pair' : 'pairs'}.` : ''}`);
     await refresh();
   });
   /** A batch run reports its progress; a failed batch leaves no stale count behind (#19, #21). */
-  const batch = (action: () => Promise<void>) => run(async () => { setProgress(''); try { await action(); } catch (reason) { setProgress(''); throw reason; } });
+  const batch = (action: () => Promise<void>) => run(async () => { setProgress(''); try { await action(); } catch (reason) { if (failureCode(reason) !== 'session-limit') setProgress(''); throw reason; } }, 'other', true);
   const runRater = (subject: string, dimension: string) => call<string>('run-rater', { board: boardId(), subject, dimension });
   const runAllRaters = () => batch(async () => {
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
-    let completed = 0;
+    let completed = 0; let skipped = 0;
     for (const [index, job] of jobs.entries()) {
       setProgress(`Running raters: ${index + 1} of ${jobs.length}…`);
       try { await runRater(job.subject, job.dimension); completed++; }
-      catch (reason) { if (failureCode(reason) === 'claim-held') continue; throw reason; } // F-AGT-4
+      catch (reason) { if (failureCode(reason) === 'claim-held') { skipped++; continue; } if (failureCode(reason) === 'session-limit') setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}. Skipped ${skipped} held ${skipped === 1 ? 'rater' : 'raters'}.`); throw reason; } // F-AGT-4
     }
-    setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.`);
+    setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.${skipped ? ` Skipped ${skipped} held ${skipped === 1 ? 'rater' : 'raters'}.` : ''}`);
     await refresh();
   });
   const copy = () => run(async () => {
@@ -238,7 +216,7 @@ export default function App() {
     // a kept board stays shown, else the newest; the Board choice switches between them.
     void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
-  onCleanup(() => { disposed = true; window.removeEventListener('focus', comeBack); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
+  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
   const item = (subject: string) => board()?.items.find(entry => entry.subject === subject);
   const rating = (subject: string) => board()?.ratings.find(entry => entry.subject === subject);

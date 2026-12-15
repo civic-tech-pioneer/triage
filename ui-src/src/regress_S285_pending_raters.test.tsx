@@ -46,3 +46,20 @@ it('s538_f_agt_4_claim_held_skips_a_rater_and_continues', async () => {
   expect(host.querySelector('[role="alert"]')).toBeNull();
   dispose();
 });
+
+it('s538_f_agt_4_per_item_raters_continue_past_a_held_dimension', async () => {
+  localStorage.setItem('triage-board', board.id);
+  const two = { ...board, dimensions: [...board.dimensions, { id: 'dim:2', name: 'urgency' }] };
+  const turns: string[] = [];
+  window.watane = { call: vi.fn(async (name: string, args: { dimension?: string }) => {
+    if (name === 'api.run-rater') { turns.push(args.dimension!); return args.dimension === 'dim:1' ? { err: 'claim-held' } : { ok: 'a:1' }; }
+    return { ok: name === 'api.continue-import' ? true : two };
+  }), on: vi.fn() } as unknown as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(button(host, 'Run rater')).toBeDefined());
+  button(host, 'Run rater')!.click();
+  await vi.waitFor(() => expect(turns).toEqual(['dim:1', 'dim:2']));
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  dispose();
+});

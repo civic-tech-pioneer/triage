@@ -232,8 +232,11 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   raters one at a time. Triage names B and stops that batch (F-AGT-4).
 
 - **Two pages that continue the same import at once.** Their `continue-import`
-  calls race on the commit of triage's own `boards` state; one page shows an
-  error until it is reloaded. No data is lost (#138 names the conflict).
+  calls can race on the commit of triage's own `boards` state. Triage returns
+  `conflict` for that case, distinct from `state_unavailable`; the page retries
+  the failed import step once from the latest board state. A second conflict
+  says the board is busy and invites another try. Each state write is explicitly
+  committed before the next awaited provider call. No data is lost.
 
 - **Copy order can meet a board read.** `copy-order` reads the board outside
   the page's read queue, so it can overlap an event refresh and meet

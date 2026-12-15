@@ -120,13 +120,18 @@ export default function App() {
     refreshActive = true;
     void performRefresh({ id, waiters: [waiter] });
   });
-  const errorMessage = (reason: unknown, fromTestTop = false) => { const code = failureCode(reason); return code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this batch again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
+  const errorMessage = (reason: unknown, fromTestTop = false) => { const code = failureCode(reason); return code === 'conflict' ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this batch again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
   const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other') => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; setError(errorMessage(reason, source === 'test-top')); } finally { setBusy(false); } };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
     try {
       for (let attempts = 0; attempts < 1024; attempts++) {
-        if (await call<boolean>('continue-import', { board: id }) === true) return;
+        try { if (await call<boolean>('continue-import', { board: id }) === true) return; }
+        catch (reason) {
+          if (failureCode(reason) !== 'conflict') throw reason;
+          // A failed state commit drops its transaction; retry from the latest board state once.
+          if (await call<boolean>('continue-import', { board: id }) === true) return;
+        }
 
       }
       throw new Error('Import is incomplete. Reload this page to continue it.');

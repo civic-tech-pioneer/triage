@@ -26,7 +26,7 @@ interface api {
   prefer: async func(board: string, a: string, b: string, choice: string) -> result<_, string>;
   add-dimension: async func(board: string, name: string, direction: string, weight: u32) -> result<string, string>;
   run-rater: async func(board: string, subject: string, dimension: string) -> result<string, string>;
-  run-comparer: async func(board: string, lens: lens) -> result<string, string>;
+  run-comparer: async func(board: string, lens: lens, skip: list<string>) -> result<string, string>;
   test-top: async func(board: string) -> result<_, string>;
   copy-order: async func(board: string, lens: lens) -> result<string, string>;
 }

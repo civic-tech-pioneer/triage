@@ -86,13 +86,16 @@ fn population_name(value: &api::Population) -> &'static str {
     }
 }
 fn boards() -> Result<Vec<Board>, String> {
-    state::get("boards").map_or(Ok(Vec::new()), |bytes| {
-        serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
-    })
+    state::get("boards")
+        .map_err(|_| "state_unavailable".to_string())?
+        .map_or(Ok(Vec::new()), |bytes| {
+            serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
+        })
 }
 fn save(boards: &[Board]) -> Result<(), String> {
     let bytes = serde_json::to_vec(boards).map_err(|_| "encode_error".to_string())?;
-    state::put("boards", &bytes);
+    state::put("boards", &bytes).map_err(|_| "state_unavailable".to_string())?;
+    state::commit().map_err(|_| "state_unavailable".to_string())?;
     Ok(())
 }
 fn board(id: &str) -> Result<Board, String> {
@@ -185,7 +188,7 @@ fn reconcile(
         removed,
     })
 }
-fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
+async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     let entries = source::parse(&board.source, markdown)?;
     if entries.is_empty() {
         return Err("no_items".into());
@@ -198,9 +201,9 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
     }) {
         let next = reconcile(&board.items, entries, |_| Err("allocation_missing".into()))?;
         if !next.added.is_empty() {
-            add_to_providers(board, &next.added)?;
+            add_to_providers(board, &next.added).await?;
         }
-        remove_from_providers(board, &next.removed)?;
+        remove_from_providers(board, &next.removed).await?;
         board.items = next.items;
         board.pending.clear();
         board.active_keys = board
@@ -210,22 +213,31 @@ fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
             .map(|item| item.key.clone())
             .collect();
         update(board.clone())?;
-        return after_import(&board.id);
+        return after_import(&board.id).await;
     }
     board.active_keys = entries.iter().map(|entry| entry.key.clone()).collect();
     board.pending = entries;
     update(board.clone())?;
-    advance_import(board)
+    advance_import(board).await
 }
 /// Removes each subject from rating and ranking. A first open that one provider refused can leave
 /// a subject in only the other, so `entry_missing` counts as already absent (TECHNICAL 7, R3.1).
-fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
-    remove_each(
-        subjects,
-        |one| rating::remove(&board.scale, one),
-        |one| ranking_adapter::remove(&board.ranking, one),
-    )
+async fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
+    for subject in subjects {
+        let one = std::slice::from_ref(subject);
+        for result in [
+            rating::remove(board.scale.clone(), one.to_vec()).await,
+            ranking_adapter::remove(&board.ranking, one).await,
+        ] {
+            if let Err(error) = result
+                && error != "entry_missing" {
+                    return Err(error);
+                }
+        }
+    }
+    Ok(())
 }
+#[cfg(test)]
 fn remove_each(
     subjects: &[String],
     mut from_rating: impl FnMut(&[String]) -> Result<(), String>,
@@ -242,15 +254,21 @@ fn remove_each(
     }
     Ok(())
 }
-fn advance_import(board: &mut Board) -> Result<(), String> {
+async fn advance_import(board: &mut Board) -> Result<(), String> {
     let entries: Vec<_> = board.pending.iter().take(1).cloned().collect();
     // Save each allocation before another provider is called. A failed grant can
     // then resume with the same subject instead of allocating an orphan.
     let mut known = board.items.clone();
     for entry in &entries {
         if !known.iter().any(|item| item.key == entry.key) {
-            let subject =
-                attitudes::subject(&board.space, ITEM_KIND, &entry.title, &entry.body, &[])?;
+            let subject = attitudes::subject(
+                board.space.clone(),
+                ITEM_KIND.into(),
+                entry.title.clone(),
+                entry.body.clone(),
+                vec![],
+            )
+            .await?;
             known.push(Item {
                 key: entry.key.clone(),
                 subject,
@@ -270,17 +288,16 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
         .map(|item| item.subject.clone())
         .collect();
     if !to_register.is_empty() {
-        register_pending(
-            &mut board.registered,
-            &to_register,
-            |one| ranking_adapter::add(&board.ranking, one),
-            |one| rating::add(&board.scale, one),
-        )?;
+        let rank = ranking_adapter::add(&board.ranking, &to_register).await;
+        let rate = rating::add(board.scale.to_owned(), to_register.to_owned()).await;
+        rank?;
+        rate?;
+        board.registered.extend(to_register);
     }
     for entry in &entries {
         if let Some(item) = known.iter_mut().find(|item| item.key == entry.key) {
             if item.gone {
-                add_to_providers(board, std::slice::from_ref(&item.subject))?;
+                add_to_providers(board, std::slice::from_ref(&item.subject)).await?;
             }
             item.title = entry.title.clone();
             item.body = entry.body.clone();
@@ -298,7 +315,7 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
             .filter(|item| !item.gone && !board.active_keys.contains(&item.key))
             .map(|item| item.subject.clone())
             .collect();
-        remove_from_providers(board, &removed)?;
+        remove_from_providers(board, &removed).await?;
         for item in &mut board.items {
             if !board.active_keys.contains(&item.key) {
                 item.gone = true;
@@ -309,19 +326,20 @@ fn advance_import(board: &mut Board) -> Result<(), String> {
     if !complete {
         return Ok(());
     }
-    after_import(&board.id)
+    after_import(&board.id).await
 }
 /// Bridges the scores, then tests the top. A refused deliberation never fails the import: it is
 /// kept as the board's `test-issue`, and `test-top` retries it.
-fn after_import(id: &str) -> Result<(), String> {
+async fn after_import(id: &str) -> Result<(), String> {
     let board = board(id)?;
     <Mod as api::Guest>::bridge(
         board.id.clone(),
         api::Lens {
             population: population(&board.population),
         },
-    )?;
-    let _ = test_top(id);
+    )
+    .await?;
+    let _ = test_top(id).await;
     Ok(())
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
@@ -347,52 +365,64 @@ fn crux_priority(voi: f64) -> u32 {
     }
 }
 /// The board's order under its own lens: the subjects with a fused score, first to last.
-fn board_order(board: &Board) -> Result<Vec<String>, String> {
+async fn board_order(board: &Board) -> Result<Vec<String>, String> {
     let lens = api::Lens {
         population: population(&board.population),
     };
-    Ok(ranking::standings(&board.ranking, &ranking_lens(&lens), 0)?
-        .into_iter()
-        .filter(|row| row.fused_milli.is_some())
-        .filter(|row| {
-            board
-                .items
-                .iter()
-                .any(|item| item.subject == row.subject && !item.gone)
-        })
-        .map(|row| row.subject)
-        .collect())
+    Ok(ranking::standings(
+        board.ranking.to_owned(),
+        ranking_lens(&lens).to_owned(),
+        0,
+    )
+    .await?
+    .into_iter()
+    .filter(|row| row.fused_milli.is_some())
+    .filter(|row| {
+        board
+            .items
+            .iter()
+            .any(|item| item.subject == row.subject && !item.gone)
+    })
+    .map(|row| row.subject)
+    .collect())
 }
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
-fn test_top(id: &str) -> Result<(), String> {
+async fn test_top(id: &str) -> Result<(), String> {
     let mut board = board(id)?;
-    let result = open_and_bridge(&mut board);
+    let result = open_and_bridge(&mut board).await;
     let mut saved = self::board(id)?;
     saved.test_issue = result.as_ref().err().cloned();
     update(saved)?;
     result
 }
-fn open_and_bridge(board: &mut Board) -> Result<(), String> {
-    let order = board_order(board)?;
+async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
+    let order = board_order(board).await?;
     let space = board.space.clone();
     let roles = board.deliberation_roles.clone();
-    open_and_govern(
-        board,
-        &order,
-        |subject| deliberation_adapter::open(&space, subject),
-        |question| deliberation_adapter::govern(&space, question, &roles),
-        |board| update(board.clone()),
-    )?;
+    for subject in entering_top(&order, &board.questions) {
+        let question = deliberation_adapter::open(&space, &subject).await?;
+        board.questions.insert(subject.clone(), question);
+        board.ungoverned.insert(subject);
+        update(board.clone())?;
+    }
+    for subject in board.ungoverned.clone() {
+        if let Some(question) = board.questions.get(&subject) {
+            deliberation_adapter::govern(&space, question, &roles).await?;
+        }
+        board.ungoverned.remove(&subject);
+        update(board.clone())?;
+    }
     let tested: Vec<_> = board.questions.keys().cloned().collect();
     for subject in tested {
-        bridge_answer(board, &subject)?;
+        bridge_answer(board, &subject).await?;
     }
     Ok(())
 }
 /// Opens a question for each item entering the top and sets its roles (F-TOP-1); a question whose
 /// govern was refused stays in `ungoverned` and is governed again on the next run. The calls are
 /// passed in, so a unit test can stand in for C4.
+#[cfg(test)]
 fn open_and_govern(
     board: &mut Board,
     order: &[String],
@@ -415,6 +445,7 @@ fn open_and_govern(
     }
     Ok(())
 }
+#[cfg(test)]
 fn send_holds_up(
     rate: impl FnOnce(
         &str,
@@ -445,56 +476,62 @@ fn send_holds_up(
 
 /// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
 /// 2, interim: a draft the person confirms on Attitudes, its source naming the question).
-fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
+async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     let Some(question) = board.questions.get(subject).cloned() else {
         return Ok(());
     };
-    let Some(per_mille) = deliberation_adapter::answer(&board.space, &question)? else {
+    let Some(per_mille) = deliberation_adapter::answer(&board.space, &question).await? else {
         return Ok(());
     };
     board.answers.insert(subject.to_string(), per_mille);
     let milli = holds_up_milli(per_mille);
     if board.held.get(subject) != Some(&milli) {
-        let dimension = holds_up_dimension(board)?;
-        send_holds_up(
-            rating::rate,
-            &board.scale,
-            subject,
-            &dimension,
-            milli,
-            &question,
-        )?;
+        let dimension = holds_up_dimension(board).await?;
+        rating::rate(
+            board.scale.clone(),
+            subject.to_owned(),
+            dimension,
+            rating::RatingValue::Milli(milli),
+            "assessment".into(),
+            true,
+            Some(format!("deliberation answer@1 {question}")),
+        )
+        .await?;
         board.held.insert(subject.to_string(), milli);
     }
     update(board.clone())
 }
 /// The scale's "holds up" dimension, made the first time a deliberation answers.
-fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
+async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     if let Some(id) = &board.holds_up {
         return Ok(id.clone());
     }
-    let existing = rating::get(&board.scale)?
+    let existing = rating::get(board.scale.to_owned())
+        .await?
         .dimensions
         .into_iter()
         .find(|dim| dim.name == HOLDS_UP && !dim.dropped);
-    let id = match existing {
-        Some(dim) => dim.id,
-        None => rating::set_dim(
-            &board.scale,
-            &rating::Dimension {
-                id: String::new(),
-                name: HOLDS_UP.into(),
-                description:
-                    "The item's deliberation answer: is this among the most important work now?"
-                        .into(),
-                low: "doubted".into(),
-                high: "holds up".into(),
-                direction: rating::Direction::Value,
-                weight: 1000,
-                dropped: false,
-            },
-        )?,
-    };
+    let id =
+        match existing {
+            Some(dim) => dim.id,
+            None => rating::set_dim(
+                board.scale.to_owned(),
+                rating::Dimension {
+                    id: String::new(),
+                    name: HOLDS_UP.into(),
+                    description:
+                        "The item's deliberation answer: is this among the most important work now?"
+                            .into(),
+                    low: "doubted".into(),
+                    high: "holds up".into(),
+                    direction: rating::Direction::Value,
+                    weight: 1000,
+                    dropped: false,
+                }
+                    .to_owned(),
+            )
+            .await?,
+        };
     board.holds_up = Some(id.clone());
     update(board.clone())?;
     Ok(id)
@@ -505,14 +542,14 @@ fn rating_reason(names: &BTreeMap<String, String>, dimension: &str, reason: Stri
         .get(dimension)
         .map_or(reason.clone(), |name| format!("{name}: {reason}"))
 }
-fn merged_work(
+async fn merged_work(
     board: &Board,
     lens: &api::Lens,
     places: &BTreeMap<String, usize>,
     names: &BTreeMap<String, String>,
 ) -> Result<Vec<api::Work>, String> {
     let mut work = Vec::new();
-    for item in rating::worklist(&board.scale, rating_lens(lens), None)? {
+    for item in rating::worklist(board.scale.to_owned(), rating_lens(lens), None).await? {
         if names
             .get(&item.dimension)
             .is_some_and(|name| name == HOLDS_UP)
@@ -528,7 +565,9 @@ fn merged_work(
             source: "rating".into(),
         });
     }
-    for pair in ranking::next_pairs(&board.ranking, &ranking_lens(lens), "self", 4)? {
+    for pair in
+        ranking::next_pairs(board.ranking.clone(), ranking_lens(lens), "self".into(), 4).await?
+    {
         work.push(api::Work {
             subject: pair.a,
             other: Some(pair.b),
@@ -539,7 +578,7 @@ fn merged_work(
         });
     }
     for (subject, question) in &board.questions {
-        for crux in deliberation_adapter::cruxes(&board.space, question)? {
+        for crux in deliberation_adapter::cruxes(&board.space, question).await? {
             work.push(api::Work {
                 subject: subject.clone(),
                 other: None,
@@ -595,7 +634,11 @@ fn normalize_ranking_priority(priority: u32) -> u32 {
 }
 /// Rating's Eisenhower scale for a board, reused when an earlier attempt opened it, with the item
 /// kind allowed and a rater role per dimension (TECHNICAL 4).
-fn open_scale(space: &str, source: &str, rater_profile: Option<&str>) -> Result<String, String> {
+async fn open_scale(
+    space: &str,
+    source: &str,
+    rater_profile: Option<&str>,
+) -> Result<String, String> {
     let frame = rating::Frame {
         title: format!("Triage: {source}"),
         purpose: "Rate work by importance and urgency".into(),
@@ -604,23 +647,26 @@ fn open_scale(space: &str, source: &str, rater_profile: Option<&str>) -> Result<
         archived: false,
         muted: vec![],
     };
-    let existing_scale = rating::scales(space, false).ok().and_then(|scales| {
-        scales
-            .into_iter()
-            .find(|row| row.frame.title == frame.title)
-    });
+    let existing_scale = rating::scales(space.to_owned(), false)
+        .await
+        .ok()
+        .and_then(|scales| {
+            scales
+                .into_iter()
+                .find(|row| row.frame.title == frame.title)
+        });
     let scale = if let Some(row) = existing_scale {
         let scale = row.id;
         // A retry can reuse a scale whose preset write stopped at a grant.
-        let dimensions = rating::get(&scale)?.dimensions;
+        let dimensions = rating::get(scale.to_owned()).await?.dimensions;
         for name in ["importance", "urgency"] {
             if !dimensions
                 .iter()
                 .any(|dim| dim.name == name && !dim.dropped)
             {
                 rating::set_dim(
-                    &scale,
-                    &rating::Dimension {
+                    scale.to_owned(),
+                    rating::Dimension {
                         id: String::new(),
                         name: name.into(),
                         description: String::new(),
@@ -629,25 +675,29 @@ fn open_scale(space: &str, source: &str, rater_profile: Option<&str>) -> Result<
                         direction: rating::Direction::Value,
                         weight: 1000,
                         dropped: false,
-                    },
-                )?;
+                    }
+                        .to_owned(),
+                )
+                .await?;
             }
         }
         scale
     } else {
-        rating::open_scale(space, &frame, &[])?
+        rating::open_scale(space.to_owned(), frame, vec![]).await?
     };
-    rating::allow_kind(&scale, ITEM_KIND)?;
+    rating::allow_kind(scale.clone(), ITEM_KIND.into()).await?;
     if let Some(profile) = rater_profile {
-        for dimension in rating::get(&scale)?.dimensions {
+        for dimension in rating::get(scale.to_owned()).await?.dimensions {
             let name = rater_role(&dimension.name);
-            rating::configure_role(&scale, &name, profile, &dimension.id, false)?;
+            rating::configure_role(scale.clone(), name, profile.to_owned(), dimension.id, false)
+                .await?;
         }
     }
     Ok(scale)
 }
 /// Runs both provider steps even when the first is refused, so each provider declares its kinds in
 /// the same attempt and one approval round covers both; returns the first error (TECHNICAL 4).
+#[cfg(test)]
 fn both<A, B>(
     first: impl FnOnce() -> Result<A, String>,
     second: impl FnOnce() -> Result<B, String>,
@@ -657,6 +707,7 @@ fn both<A, B>(
     Ok((first?, second?))
 }
 /// Asks both providers even when ranking refuses, keeping the first error.
+#[cfg(test)]
 fn ask_both_adds(
     subjects: &[String],
     ranking_add: impl FnOnce(&[String]) -> Result<(), String>,
@@ -666,6 +717,7 @@ fn ask_both_adds(
     Ok(())
 }
 /// Marks registration only after both providers accept it; a refused item stays pending.
+#[cfg(test)]
 fn register_pending(
     registered: &mut Vec<String>,
     subjects: &[String],
@@ -677,12 +729,11 @@ fn register_pending(
     Ok(())
 }
 /// Registers subjects with ranking and rating, both asked even when one refuses.
-fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
-    ask_both_adds(
-        subjects,
-        |one| ranking_adapter::add(&board.ranking, one),
-        |one| rating::add(&board.scale, one),
-    )
+async fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
+    let rank = ranking_adapter::add(&board.ranking, subjects).await;
+    let rate = rating::add(board.scale.clone(), subjects.to_vec()).await;
+    rank?;
+    rate
 }
 fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     match override_value {
@@ -697,7 +748,7 @@ const TOP: usize = 3;
 
 struct Mod;
 impl changes::Guest for Mod {
-    fn scores_changed(scale: String) {
+    async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = boards() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
                 let _ = <Mod as api::Guest>::bridge(
@@ -705,24 +756,27 @@ impl changes::Guest for Mod {
                     api::Lens {
                         population: population(&board.population),
                     },
-                );
-                triage_changes::board_changed(&board.id);
+                )
+                .await;
+                let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
+        Ok(())
     }
 }
 impl ranking_changes::Guest for Mod {
-    fn order_changed(ranking: String) {
+    async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = boards() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
-                let _ = test_top(&board.id);
-                triage_changes::board_changed(&board.id);
+                let _ = test_top(&board.id).await;
+                let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
+        Ok(())
     }
 }
 impl deliberation_changes::Guest for Mod {
-    fn changed(space: String, question: String) {
+    async fn changed(space: String, question: String) -> Result<(), deliberation_changes::Code> {
         if let Ok(boards) = boards() {
             for mut board in boards.into_iter().filter(|board| board.space == space) {
                 let tested: Vec<_> = board
@@ -736,7 +790,7 @@ impl deliberation_changes::Guest for Mod {
                 }
                 let mut issue = None;
                 for subject in tested {
-                    if let Err(error) = bridge_answer(&mut board, &subject) {
+                    if let Err(error) = bridge_answer(&mut board, &subject).await {
                         issue = Some(error);
                     }
                 }
@@ -746,13 +800,14 @@ impl deliberation_changes::Guest for Mod {
                     }
                     let _ = update(saved);
                 }
-                triage_changes::board_changed(&board.id);
+                let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
+        Ok(())
     }
 }
 impl api::Guest for Mod {
-    fn list_boards() -> Result<Vec<api::BoardRef>, String> {
+    async fn list_boards() -> Result<Vec<api::BoardRef>, String> {
         Ok(boards()?
             .into_iter()
             .map(|board| api::BoardRef {
@@ -762,7 +817,7 @@ impl api::Guest for Mod {
             })
             .collect())
     }
-    fn open_board(
+    async fn open_board(
         space: String,
         source: String,
         markdown: String,
@@ -791,20 +846,18 @@ impl api::Guest for Mod {
         }
         let id = format!("board:{}", source::hash(&format!("{space}:{source}")));
         if let Ok(mut existing) = board(&id) {
-            import_entries(&mut existing, &markdown)?;
+            import_entries(&mut existing, &markdown).await?;
             return Ok(id);
         }
-        attitudes::declare(&[], &[ITEM_KIND.into()])?;
-        let (scale, ranking) = both(
-            || open_scale(&space, &source, rater_profile.as_deref()),
-            || {
-                ranking_adapter::open(
-                    &space,
-                    &format!("Triage: {source}"),
-                    comparer_profile.as_deref(),
-                )
-            },
-        )?;
+        attitudes::declare([].to_vec(), [ITEM_KIND.into()].to_vec()).await?;
+        let scale = open_scale(&space, &source, rater_profile.as_deref()).await;
+        let ranking = ranking_adapter::open(
+            &space,
+            &format!("Triage: {source}"),
+            comparer_profile.as_deref(),
+        )
+        .await;
+        let (scale, ranking) = (scale?, ranking?);
         let mut board = Board {
             id: id.clone(),
             source,
@@ -829,10 +882,13 @@ impl api::Guest for Mod {
             test_issue: None,
         };
         update(board.clone())?;
-        import_entries(&mut board, &markdown)?;
+        import_entries(&mut board, &markdown).await?;
         Ok(id)
     }
-    fn inspect_ratings(board: String, subject: String) -> Result<Vec<api::RatingDetail>, String> {
+    async fn inspect_ratings(
+        board: String,
+        subject: String,
+    ) -> Result<Vec<api::RatingDetail>, String> {
         let board = self::board(&board)?;
         if !board
             .items
@@ -841,10 +897,16 @@ impl api::Guest for Mod {
         {
             return Err("item_not_on_board".into());
         }
-        let dimensions = rating::get(&board.scale)?.dimensions;
+        let dimensions = rating::get(board.scale.to_owned()).await?.dimensions;
         let mut rows = Vec::new();
         for dimension in dimensions {
-            for rating in rating::inspect(&board.scale, &subject, Some(&dimension.id))? {
+            for rating in rating::inspect(
+                board.scale.clone(),
+                subject.clone(),
+                Some(dimension.id.clone()),
+            )
+            .await?
+            {
                 rows.push(api::RatingDetail {
                     subject: subject.clone(),
                     dimension: dimension.name.clone(),
@@ -859,19 +921,20 @@ impl api::Guest for Mod {
         }
         Ok(rows)
     }
-    fn reload(board: String, markdown: String) -> Result<(), String> {
-        import_entries(&mut self::board(&board)?, &markdown)
+    async fn reload(board: String, markdown: String) -> Result<(), String> {
+        import_entries(&mut self::board(&board)?, &markdown).await
     }
-    fn continue_import(board: String) -> Result<bool, String> {
+    async fn continue_import(board: String) -> Result<bool, String> {
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
-            advance_import(&mut board)?;
+            advance_import(&mut board).await?;
         }
         Ok(board.pending.is_empty())
     }
-    fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
+    async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let board = self::board(&board)?;
-        let dimensions: Vec<_> = rating::get(&board.scale)?
+        let dimensions: Vec<_> = rating::get(board.scale.to_owned())
+            .await?
             .dimensions
             .into_iter()
             .map(|dim| api::Dimension {
@@ -883,7 +946,8 @@ impl api::Guest for Mod {
             .iter()
             .map(|dim| (dim.id.clone(), dim.name.clone()))
             .collect();
-        let ratings = rating::scores(&board.scale, rating_lens(&lens))?
+        let ratings = rating::scores(board.scale.to_owned(), rating_lens(&lens))
+            .await?
             .into_iter()
             .map(|row| api::Rating {
                 subject: row.subject,
@@ -891,10 +955,15 @@ impl api::Guest for Mod {
                 quadrant: row.quadrant,
             })
             .collect();
-        let order_rows: Vec<_> = ranking::standings(&board.ranking, &ranking_lens(&lens), 0)?
-            .into_iter()
-            .filter(|row| row.fused_milli.is_some())
-            .collect();
+        let order_rows: Vec<_> = ranking::standings(
+            board.ranking.to_owned(),
+            ranking_lens(&lens).to_owned(),
+            0,
+        )
+        .await?
+        .into_iter()
+        .filter(|row| row.fused_milli.is_some())
+        .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
             .enumerate()
@@ -921,7 +990,7 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens, &places, &names)?;
+        let work = merged_work(&board, &lens, &places, &names).await?;
         Ok(api::BoardView {
             id: board.id,
             source: board.source,
@@ -961,16 +1030,16 @@ impl api::Guest for Mod {
             deliberation_roles: board.deliberation_roles,
         })
     }
-    fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
+    async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
         let mut board = self::board(&board)?;
         board.population = population_name(&lens.population).into();
         board.lens_selected = true;
         update(board.clone())?;
-        Self::bridge(board.id, lens)
+        Self::bridge(board.id, lens).await
     }
-    fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
+    async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
         let mut board = self::board(&board)?;
-        for row in rating::scores(&board.scale, rating_lens(&lens))? {
+        for row in rating::scores(board.scale.to_owned(), rating_lens(&lens)).await? {
             if let Some(score) = row.score {
                 let milli = prior_milli(score, row.override_value);
                 let key = row.subject.clone();
@@ -981,6 +1050,7 @@ impl api::Guest for Mod {
                 update(board.clone())?;
                 if let Err(error) =
                     ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
+                        .await
                 {
                     if let Some(value) = previous {
                         board.bridged.insert(key, value);
@@ -994,29 +1064,43 @@ impl api::Guest for Mod {
         }
         Ok(())
     }
-    fn rate(board: String, subject: String, dimension: String, milli: u32) -> Result<(), String> {
+    async fn rate(
+        board: String,
+        subject: String,
+        dimension: String,
+        milli: u32,
+    ) -> Result<(), String> {
         let mut board = self::board(&board)?;
         rating::rate(
-            &board.scale,
-            &subject,
-            &dimension,
+            board.scale.to_owned(),
+            subject.to_owned(),
+            dimension.to_owned(),
             rating::RatingValue::Milli(milli),
-            "opinion",
+            "opinion".into(),
             true,
-            Some("triage page"),
-        )?;
+            Some("triage page".into()),
+        )
+        .await?;
         if board.population == "both" && !board.lens_selected {
             board.population = "people".into();
             update(board)?;
         }
         Ok(())
     }
-    fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
+    async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
         let board = self::board(&board)?;
-        ranking::prefer(&board.ranking, &a, &b, &choice, "opinion", "draft")?;
+        ranking::prefer(
+            board.ranking.clone(),
+            a,
+            b,
+            choice,
+            "opinion".into(),
+            "draft".into(),
+        )
+        .await?;
         Ok(())
     }
-    fn add_dimension(
+    async fn add_dimension(
         board: String,
         name: String,
         direction: String,
@@ -1030,8 +1114,8 @@ impl api::Guest for Mod {
             _ => return Err("invalid_direction".into()),
         };
         let id = rating::set_dim(
-            &board.scale,
-            &rating::Dimension {
+            board.scale.to_owned(),
+            rating::Dimension {
                 id: String::new(),
                 name: name.clone(),
                 description: String::new(),
@@ -1040,64 +1124,98 @@ impl api::Guest for Mod {
                 direction,
                 weight,
                 dropped: false,
-            },
-        )?;
+            }
+                .to_owned(),
+        )
+        .await?;
         if let Some(profile) = board.rater_profile {
-            rating::configure_role(&board.scale, &rater_role(&name), &profile, &id, false)?;
+            rating::configure_role(
+                board.scale.to_owned(),
+                rater_role(&name).to_owned(),
+                profile.to_owned(),
+                id.to_owned(),
+                false,
+            )
+            .await?;
         }
         Ok(id)
     }
-    fn run_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
+    async fn run_rater(
+        board: String,
+        subject: String,
+        dimension: String,
+    ) -> Result<String, String> {
         let board = self::board(&board)?;
         board.rater_profile.ok_or("rater_disabled")?;
-        let view = rating::get(&board.scale)?;
+        let view = rating::get(board.scale.to_owned()).await?;
         let dim = view
             .dimensions
             .iter()
             .find(|item| item.id == dimension)
             .ok_or("dimension_missing")?;
-        rating::run_role(&board.scale, &rater_role(&dim.name), &subject, &dimension)
+        rating::role_turn(
+            board.scale.to_owned(),
+            rater_role(&dim.name).to_owned(),
+            subject.to_owned(),
+            dimension.to_owned(),
+        )
+        .await
+        .map_err(|failure| {
+            match failure {
+                attitudes::RoleFailureDetailed::Refused => "refused",
+                attitudes::RoleFailureDetailed::Unavailable => "unavailable",
+                attitudes::RoleFailureDetailed::Failed => "failed",
+                attitudes::RoleFailureDetailed::ClaimHeld => "claim-held",
+                attitudes::RoleFailureDetailed::SessionLimit => "session-limit",
+            }
+            .into()
+        })
     }
-    fn complete_rater(board: String, subject: String, dimension: String) -> Result<String, String> {
-        let board = self::board(&board)?;
-        board.rater_profile.ok_or("rater_disabled")?;
-        let view = rating::get(&board.scale)?;
-        let dim = view
-            .dimensions
-            .iter()
-            .find(|item| item.id == dimension)
-            .ok_or("dimension_missing")?;
-        rating::complete_role(&board.scale, &rater_role(&dim.name), &subject, &dimension)
-    }
-    fn run_comparer(board: String, lens: api::Lens) -> Result<String, String> {
+    async fn run_comparer(
+        board: String,
+        lens: api::Lens,
+        skip: Vec<String>,
+    ) -> Result<String, String> {
         let board = self::board(&board)?;
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         let rank_lens = ranking_lens(&lens);
         let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
-        let pair = ranking::next_pairs(&board.ranking, &rank_lens, &taker, 1)?
-            .into_iter()
-            .next()
-            .ok_or("no_pair")?;
-        ranking::run_role(
-            &board.ranking,
-            &format!("comparer-{profile}"),
-            &profile,
-            &rank_lens,
-        )?;
+        let pair = ranking::next_pairs(
+            board.ranking.to_owned(),
+            rank_lens.to_owned(),
+            taker.to_owned(),
+            20,
+        )
+        .await?
+        .into_iter()
+        .find(|pair| !skip.contains(&pair.id))
+        .ok_or("no-pair")?;
+        ranking::role_turn(
+            board.ranking.to_owned(),
+            format!("comparer-{profile}").to_owned(),
+            profile.to_owned(),
+            rank_lens.to_owned(),
+            Some(pair.id.clone()),
+        )
+        .await
+        .map_err(|failure| match failure {
+            ranking::RoleFailure::Refused => "refused".into(),
+            ranking::RoleFailure::Unavailable => "unavailable".into(),
+            ranking::RoleFailure::Failed => "failed".into(),
+            ranking::RoleFailure::ClaimHeld => format!("claim-held:{}", pair.id),
+            ranking::RoleFailure::SessionLimit => "session-limit".into(),
+            ranking::RoleFailure::RoleNotInFrame => "role-not-in-frame".into(),
+            ranking::RoleFailure::NoPair => "no-pair".into(),
+        })?;
         Ok(pair.id)
     }
-    fn complete_comparer(board: String, pair: String) -> Result<String, String> {
-        let board = self::board(&board)?;
-        let profile = board.comparer_profile.ok_or("comparer_disabled")?;
-        ranking::complete_role(&board.ranking, &format!("comparer-{profile}"), &pair)
-    }
-    fn test_top(board: String) -> Result<(), String> {
-        test_top(&board)?;
-        triage_changes::board_changed(&board);
+    async fn test_top(board: String) -> Result<(), String> {
+        test_top(&board).await?;
+        let _ = triage_changes::board_changed(board.to_owned()).await;
         Ok(())
     }
-    fn copy_order(board: String, lens: api::Lens) -> Result<String, String> {
-        let view = Self::get(board, lens)?;
+    async fn copy_order(board: String, lens: api::Lens) -> Result<String, String> {
+        let view = Self::get(board, lens).await?;
         let links: BTreeMap<_, _> = view
             .items
             .iter()

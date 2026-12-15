@@ -36,6 +36,8 @@ jobs:
           echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
           rustup target add wasm32-wasip2
           rustup target add wasm32-wasip2 --toolchain stable
+          rustup target add wasm32-wasip3
+          rustup target add wasm32-wasip3 --toolchain stable
       - name: Install Chromium probe dependencies
         run: |
           npm install --no-save --package-lock=false playwright@1.62.1

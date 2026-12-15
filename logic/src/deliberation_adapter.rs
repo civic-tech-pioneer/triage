@@ -17,14 +17,28 @@ fn lens() -> deliberation::Lens {
 }
 
 /// Opens (or, C4's `open` being idempotent per subject, finds) the item's deliberation.
-pub fn open(space: &str, item: &str) -> Result<String, String> {
-    deliberation::open(space, Some(item), None, &[POSITION.to_string()])
+pub async fn open(space: &str, item: &str) -> Result<String, String> {
+    deliberation::open(
+        space.to_owned(),
+        Some(item.to_owned()),
+        None,
+        vec![POSITION.to_string()],
+    )
+    .await
 }
 
 /// Names the roles the board chose: `proposer` runs the proposer, `judge` the Jev judge.
-pub fn govern(space: &str, question: &str, roles: &[String]) -> Result<(), String> {
+pub async fn govern(space: &str, question: &str, roles: &[String]) -> Result<(), String> {
     let (proposers, judges) = governance(roles);
-    deliberation::govern(space, question, None, Some(&proposers), Some(&judges), None)
+    deliberation::govern(
+        space.to_owned(),
+        question.to_owned(),
+        None,
+        Some(proposers),
+        Some(judges),
+        None,
+    )
+    .await
 }
 
 fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
@@ -43,10 +57,13 @@ fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
 }
 
 /// The first root's credence in per-mille, or none before the deliberation has a root.
-pub fn answer(space: &str, question: &str) -> Result<Option<u16>, String> {
-    Ok(deliberation::answer(space, question, &lens(), None)?
-        .first()
-        .map(|root| root.per_mille))
+pub async fn answer(space: &str, question: &str) -> Result<Option<u16>, String> {
+    Ok(
+        deliberation::answer(space.to_owned(), question.to_owned(), lens(), None)
+            .await?
+            .first()
+            .map(|root| root.per_mille),
+    )
 }
 
 /// One crux of a deliberation: its node's text and its value of information.
@@ -55,12 +72,14 @@ pub struct Crux {
     pub voi: f64,
 }
 
-pub fn cruxes(space: &str, question: &str) -> Result<Vec<Crux>, String> {
-    let cruxes = deliberation::cruxes(space, question, &lens())?;
+pub async fn cruxes(space: &str, question: &str) -> Result<Vec<Crux>, String> {
+    let cruxes = deliberation::cruxes(space.to_owned(), question.to_owned(), lens()).await?;
     if cruxes.is_empty() {
         return Ok(vec![]);
     }
-    let nodes = deliberation::map(space, question, &lens())?.nodes;
+    let nodes = deliberation::map(space.to_owned(), question.to_owned(), lens())
+        .await?
+        .nodes;
     Ok(cruxes
         .into_iter()
         .map(|crux| Crux {

@@ -1,25 +1,16 @@
 //! The C3 boundary for board ranking, owned by design/TECHNICAL.md sections 2 and 5.
 use crate::mods::ranking::api as ranking;
 
-pub fn open(space: &str, title: &str, comparer: Option<&str>) -> Result<String, String> {
-    open_with(
-        ranking::open_ranking,
-        ranking::choose_prior,
-        space,
-        title,
-        comparer,
-    )
+pub async fn open(space: &str, title: &str, comparer: Option<&str>) -> Result<String, String> {
+    let frame = frame(title, comparer);
+    let id = ranking::open_ranking(space.to_owned(), frame).await?;
+    ranking::choose_prior(id.clone(), "stated".into()).await?;
+    Ok(id)
 }
 
-fn open_with(
-    open_ranking: impl FnOnce(&str, &ranking::Frame) -> Result<String, String>,
-    choose_prior: impl FnOnce(&str, &str) -> Result<(), String>,
-    space: &str,
-    title: &str,
-    comparer: Option<&str>,
-) -> Result<String, String> {
+fn frame(title: &str, comparer: Option<&str>) -> ranking::Frame {
     let profile = comparer.map(str::to_string).into_iter().collect();
-    let frame = ranking::Frame {
+    ranking::Frame {
         title: title.into(),
         criterion: "Which work should we do first?".into(),
         open: true,
@@ -29,20 +20,32 @@ fn open_with(
         judge_voices: vec![],
         muted_voices: vec![],
         archived: false,
-    };
+    }
+}
+
+#[cfg(test)]
+fn open_with(
+    open_ranking: impl FnOnce(&str, &ranking::Frame) -> Result<String, String>,
+    choose_prior: impl FnOnce(&str, &str) -> Result<(), String>,
+    space: &str,
+    title: &str,
+    comparer: Option<&str>,
+) -> Result<String, String> {
+    let frame = frame(title, comparer);
     let id = open_ranking(space, &frame)?;
     choose_prior(&id, "stated")?;
     Ok(id)
 }
 
-pub fn add(id: &str, subjects: &[String]) -> Result<(), String> {
-    ranking::add(id, subjects)
+pub async fn add(id: &str, subjects: &[String]) -> Result<(), String> {
+    ranking::add(id.to_owned(), subjects.to_vec()).await
 }
 
-pub fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
-    ranking::remove(id, subjects)
+pub async fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
+    ranking::remove(id.to_owned(), subjects.to_vec()).await
 }
 
+#[cfg(test)]
 fn send_prior(
     prior: impl FnOnce(&str, &str, u32, &str, &str, &str) -> Result<String, String>,
     id: &str,
@@ -61,8 +64,17 @@ fn send_prior(
     Ok(())
 }
 
-pub fn draft_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
-    send_prior(ranking::prior, id, subject, milli, scale)
+pub async fn draft_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
+    ranking::prior(
+        id.to_owned(),
+        subject.to_owned(),
+        milli,
+        "rating score".into(),
+        format!("rating scores@1 {scale}"),
+        "draft".into(),
+    )
+    .await?;
+    Ok(())
 }
 
 #[cfg(test)]

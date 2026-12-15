@@ -82,6 +82,8 @@ jobs:
           echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
           rustup target add wasm32-wasip2
           rustup target add wasm32-wasip2 --toolchain stable  # doctor checks stable (ranking S249)
+          rustup target add wasm32-wasip3
+          rustup target add wasm32-wasip3 --toolchain stable
           # check.sh runs `cargo +nightly fmt`; a fresh nightly may come without rustfmt (ranking S249).
           rustup component add rustfmt --toolchain nightly
       - name: gate

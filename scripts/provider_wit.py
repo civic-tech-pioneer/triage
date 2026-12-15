@@ -85,14 +85,26 @@ def host_wit(work, env):
 
 
 def refresh(copies, env, host):
+    # The agent mock carries the host accounts extension and its WASI types.
+    # `add` compares a provider's dependency package as a whole, so stage that
+    # same host package for every mod before walking the graph.
+    agent_deps = copies['agent'] / 'wit/deps'
     for folder in copies.values():
-        copy = folder / 'wit/deps/watane-host/host.wit'
+        deps = folder / 'wit/deps'
+        copy = deps / 'watane-host/host.wit'
         if copy.parent.is_dir():
             copy.write_text(host)
-    # Triage's copies are what is checked: start them empty, so each comes only from `add`.
-    for copy in (copies['triage'] / 'wit/deps').iterdir():
-        if copy.name != 'watane-host':
-            shutil.rmtree(copy)
+            if deps != agent_deps:
+                shutil.copy(agent_deps / 'watane-host/accounts.wit', copy.parent / 'accounts.wit')
+        for wasi in agent_deps.glob('wasi-*'):
+            if not (deps / wasi.name).exists():
+                shutil.copytree(wasi, deps / wasi.name)
+    # Providers may carry copies from an earlier release. Recreate every copy from the
+    # pinned graph so `add` never compares a refreshed package with a stale dependency.
+    for folder in copies.values():
+        for copy in (folder / 'wit/deps').iterdir():
+            if not copy.name.startswith(('watane-', 'wasi-')):
+                shutil.rmtree(copy)
     done = set()
 
     def add_all(name):

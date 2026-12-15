@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / '.github/workflows/provider-wit.yml'
-NAMES = ('attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'agentic-harness')
+NAMES = ('attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'agentic-harness', 'gateway', 'vault')
 PIN = re.compile(r'^  PIN_([A-Z_]+): ([0-9a-f]{40})$', re.M)
 
 

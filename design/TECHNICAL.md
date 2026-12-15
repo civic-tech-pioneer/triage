@@ -148,25 +148,17 @@ page tries a refused Create board again when the person comes back to it (sectio
   triage subscribes to rating's `scores-changed` and ranking's `order-changed`
   and emits `board-changed` for its page after recomputing the bridge; for
   step 3, to deliberation's `changed`, after which it bridges the answer.
-  Ranking holds one comparer claim per role until it is completed, so the
-  page's batch run completes each pair it claims before it claims the next,
-  and stops on `no_pair` or `already_claimed`. An agent answers seconds after
-  its run, and attitudes refuses a completion with `session_incomplete` until
-  then, so the page retries each completion with a growing pause (up to ten
-  minutes) instead of failing. Rater and comparer claims outlive the page
-  (rating keeps a rater's an hour), so the page keeps its pending raters and
-  pairs per board in the browser's storage, and a rater run refused with
-  `already_claimed` counts as pending: after a reload both can still be
-  completed.
+  The page gets the next pair from ranking's `next-pairs`, then awaits one
+  `role-turn` with that pair named. Each rater likewise awaits one rating
+  `role-turn`. A dropped page call cancels its turn and releases its claim;
+  after a reload the person starts the batch again. There is no completion
+  retry or per-board pending-turn storage.
   The batch runs show their progress (n of N) and end with what they did, or
-  that no pairs are left. Each batch waits for one session's answer before it
-  starts the next, raters as pairs: a participant holds at most four live agent
-  sessions (agentic-harness 9.5, Slots), and a role's session ends when it is
-  completed. "Run raters for all items" first completes the raters still
-  pending from earlier actions, so it never starts a fifth live session of
-  its own (section 7).
-  "Complete all raters" completes every pending rater (one run singly, or left
-  by an earlier visit).
+  that no pairs are left. Each batch awaits one turn before starting the next.
+  A `claim-held` failure skips that item and continues; `session-limit` stops
+  the batch and names its blocked board with an invitation to start again later
+  (F-AGT-4). Other failures remain visible. A participant holds at most four
+  live agent sessions (agentic-harness 9.5, Slots).
   The page finds its board through the logic: mod windows keep no browser
   storage once closed (watane app, mod windows are private), so the page calls
   `list-boards` (id, space and source of each board triage holds) on load: a
@@ -198,7 +190,7 @@ deliberation, the merged worklist order.
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
 rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
-with the watane-dev that triage's CI pins (`factory-ci.yml`). The provider pin moves explicitly
+with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0). The provider pin moves explicitly
 with the 0.2.0 migration, so a provider's `main` moving does not break every triage PR (#118).
 `scripts/provider_pins.py` materializes the set for both the drift and S345 proof jobs;
 `scripts/provider_wit.py --write` refreshes the copies, and without `--write` checks them,
@@ -206,11 +198,10 @@ failing with the name of each provider whose copy drifted (S413, watane-mods#37)
 
 ## 7. Known limits
 
-- **Pending sessions can block another board.** Rater and comparer claims can
-  outlive the page. The session limit belongs to the participant across boards
-  and mods. Four pending claims
-  on board A can fill it; a run on board B then receives `session_limit`, even though
-  B starts its own raters one at a time (#119, accepted at #111).
+- **Sessions can block another board.** The session limit belongs to the
+  participant across boards and mods. A live turn on board A can fill it; a
+  run on board B then receives `session-limit`, even though B starts its own
+  raters one at a time. Triage names B and stops that batch (F-AGT-4).
 
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'

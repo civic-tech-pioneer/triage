@@ -23,8 +23,8 @@ jobs:
         run: python3 triage/scripts/provider_pins.py "$GITHUB_WORKSPACE"
       - name: Install watane-dev
         env:
-          WATANE_VERSION: 0.1.5-rc.1
-          WATANE_SHA256: 1259369776a83141cc18b686af1c6f5e5117b11a8db34747877872b58cc508c2
+          WATANE_VERSION: 0.1.5-rc.10
+          WATANE_SHA256: b93b1cdf8c521e7ba1b594df166792aee1092de5d916478afb4c22547c9d61f6
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"

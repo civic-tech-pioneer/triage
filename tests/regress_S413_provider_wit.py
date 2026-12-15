@@ -1,7 +1,8 @@
 """S413-2 AC2: the provider-interface check names the provider whose copy drifted, and only it.
 
 Copies triage, refreshes the copy from pinned providers, then changes deliberation's interface:
-the check exits 1 with only its DRIFT line. It refreshes again and checks for exit 0, then
+the check exits 1 with only its DRIFT line. It refreshes again, probes a changed wasi-clocks
+copy, and checks for exit 0 after restoring it, then
 changes an expected pin and checks for exit 2. Needs provider checkouts beside triage (or
 PROVIDERS_DIR) and the pinned watane-dev on PATH. CI runs it in provider-wit.yml.
 """
@@ -56,7 +57,7 @@ def main():
         clocks.write_text(original_clocks)
         code, out = check(copy, env)
         if code != 0:
-            failures.append(f'after refresh: exit {code}, want 0\n{out}')
+            failures.append(f'after wasi-clocks restore: exit {code}, want 0\n{out}')
         # S477 AC1 (#118): a different pin cannot silently compare moving provider main.
         manifest = copy / '.github/workflows/provider-wit.yml'
         pinned = manifest.read_text()

@@ -23,7 +23,7 @@ const call = async <T,>(name: string, args: unknown): Promise<T> => {
   if ('err' in result) throw new Error(result.err);
   return result.ok as T;
 };
-const failureCode = (reason: unknown): string => reason instanceof Error ? reason.message : String(reason);
+const failureCode = (reason: unknown): string => reason instanceof Error && 'code' in reason && typeof reason.code === 'string' ? reason.code : reason instanceof Error ? reason.message : String(reason);
 export const readMarkdown = async (file: File): Promise<string> => {
   if (file.size > 1_000_000) throw new Error('Markdown file exceeds the 1,000,000 byte call limit');
   return file.text();
@@ -71,6 +71,7 @@ export default function App() {
   let movementTimer: ReturnType<typeof setTimeout> | undefined;
   let detailRequest = 0;
   const [error, setError] = createSignal('');
+  const [retryRead, setRetryRead] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [importing, setImporting] = createSignal(false);
   const [grantWait, setGrantWait] = createSignal<string | null>(keptOpen()?.space ?? null);
@@ -98,7 +99,7 @@ export default function App() {
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id);
   const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return code === 'conflict' ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
-  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
+  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(failureCode(reason) === 'conflict' && !!boardId() && !board()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
     try {
@@ -151,6 +152,7 @@ export default function App() {
   const runPairs = () => batch(async () => {
     let compared = 0; let none = false;
     const skipped: string[] = [];
+    const skippedSummary = () => skipped.length ? ` Skipped ${skipped.length} held ${skipped.length === 1 ? 'pair' : 'pairs'}.` : '';
     for (let attempted = 0; attempted < 20; attempted++) {
       setProgress(`Comparing pair ${attempted + 1} of up to 20…`);
       try { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: skipped }); compared++; }
@@ -159,12 +161,11 @@ export default function App() {
         if (none) break;
         const held = failureCode(reason).match(/^claim-held:(\S+)$/);
         if (held) { skipped.push(held[1]); continue; } // F-AGT-4
-        if (failureCode(reason) === 'session-limit') setProgress(`Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}. Skipped ${skipped.length} held ${skipped.length === 1 ? 'pair' : 'pairs'}.`);
+        if (failureCode(reason) === 'session-limit') setProgress(`Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${skippedSummary()}`);
         throw reason;
       }
     }
-    const skippedSummary = skipped.length ? ` Skipped ${skipped.length} held ${skipped.length === 1 ? 'pair' : 'pairs'}.` : '';
-    setProgress(compared === 0 && none ? `No pairs left to compare.${skippedSummary}` : `Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${none ? ' No more pairs left.' : ''}${skippedSummary}`);
+    setProgress(compared === 0 && none ? `No pairs left to compare.${skippedSummary()}` : `Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${none ? ' No more pairs left.' : ''}${skippedSummary()}`);
     await refresh();
   });
   /** A batch run reports its progress; a failed batch leaves no stale count behind (#19, #21). */
@@ -173,12 +174,13 @@ export default function App() {
   const runAllRaters = () => batch(async () => {
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
     let completed = 0; let skipped = 0;
+    const skippedSummary = () => skipped ? ` Skipped ${skipped} held ${skipped === 1 ? 'rater' : 'raters'}.` : '';
     for (const [index, job] of jobs.entries()) {
       setProgress(`Running raters: ${index + 1} of ${jobs.length}…`);
       try { await runRater(job.subject, job.dimension); completed++; }
-      catch (reason) { if (failureCode(reason) === 'claim-held') { skipped++; continue; } if (failureCode(reason) === 'session-limit') setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}. Skipped ${skipped} held ${skipped === 1 ? 'rater' : 'raters'}.`); throw reason; } // F-AGT-4
+      catch (reason) { if (failureCode(reason) === 'claim-held') { skipped++; continue; } if (failureCode(reason) === 'session-limit') setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.${skippedSummary()}`); throw reason; } // F-AGT-4
     }
-    setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.${skipped ? ` Skipped ${skipped} held ${skipped === 1 ? 'rater' : 'raters'}.` : ''}`);
+    setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.${skippedSummary()}`);
     await refresh();
   });
   const copy = () => run(async () => {
@@ -195,7 +197,7 @@ export default function App() {
     if (disposed || eventRefreshTimer !== undefined) return;
     eventRefreshTimer = setTimeout(() => {
       eventRefreshTimer = undefined;
-      void refresh().then(() => { if ((board()?.['test-issue'] && failedTestTop.current === 'err') || errorOrigin === 'refresh') { errorOrigin = null; failedTestTop.current = false; setError(''); } }).catch(reason => { if (errorOrigin !== 'action') { errorOrigin = 'refresh'; setError(errorMessage(reason)); } });
+      void refresh().then(() => { if ((board()?.['test-issue'] && failedTestTop.current === 'err') || errorOrigin === 'refresh' || retryRead()) { errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } }).catch(reason => { if (errorOrigin !== 'action') { errorOrigin = 'refresh'; setError(errorMessage(reason)); } });
     }, 50);
   };
   const showBoard = (id: string) => { setBoardId(id); try { localStorage.setItem('triage-board', id); } catch { /* this visit still shows it */ } };
@@ -247,7 +249,7 @@ export default function App() {
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
     <section class="panel" aria-label="Source"><h2>Source</h2><Show when={boards().length > 1}><label>Board <select value={boardId()} onChange={event => void switchBoard(event.currentTarget.value)}><For each={boards()}>{known => <option value={known.id}>{known.source} ({known.space})</option>}</For></select></label></Show><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Markdown file <input ref={fileInput} type="file" accept=".md,text/markdown,text/plain" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Give the file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
-    <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show></p>}</Show>
+    <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show><Show when={retryRead()}><button disabled={busy()} onClick={() => void run(async () => { await finishImport(); await refresh(); })}>Try loading board again</button></Show></p>}</Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>
       <Show when={progress()}><p role="status" class="hint">{progress()}</p></Show>

@@ -314,3 +314,12 @@ Outcomes:
 Touches: wit/, logic/, ui-src/ (and ui/), tests/, design/FUNCTIONAL.md (new F-AGT-4 only), design/TECHNICAL.md (role turns, pending state, host version, known limit 209-213), .github/workflows (provider pins).
 Constraints: first task, the spec: FUNCTIONAL gains F-AGT-4 in outcome 3's words; TECHNICAL drops the split calls, the retry pause and the pending-per-board browser storage, says the host is 0.2.0, and records the drop below. No shim to 0.1.0 providers (ledger decision). Rating S537 (PR #115) is on rating main at 87e33810: build against its `role-turn` failure; edit no rating file. Its review changed no rating file. Deputy compares: none (no design for the triage page change).
 - Done 2026-12-15 (PR #133, squash-merged by hand by Deputy Rock; builder Codex, reviewer Claude, 3 rounds: r1 2/8, r2 1/4, r3 0/2; user-sim REJECTED once on accepted R3.1). Triage runs on watane 0.2.0: its calls to attitudes, rating, ranking and deliberation are async, each agent turn is one awaited call, and a batch names a held item or the session limit instead of failing.
+
+### S547: triage upkeep (#138, S538 polish)
+Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: #138 (a state commit conflict is named apart from state_unavailable; closes known limit R3.1). A turn that writes state must commit before any awaited call to another mod (watane host 6.6: commit at return, `state.commit`); check triage's own awaited paths against that while there.
+2. Then #137, #135, #134, #136, #128 where cheap.
+- Touches: triage `logic/`, `ui-src/`, its tests, `design/TECHNICAL.md` (R3.1 line). Interfaces: none changed.
+- Protects: core (#138), else polish.
+- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
+- Done 2026-12-15 (PR #141, rebase d3c0629e; builder Codex, reviewer Claude, 1 round: r1 0/7; adversary not run (no boundaries), user-sim REJECTED 1 = ranking#131, fixed by ranking S544 the same hour; about 1.5 h from PR to merge). Digest: triage's own board commit conflict retries and finishes; batch runs keep their completed count on a session limit; refreshes queue. Accepted A1.1 (until triage pins ranking with S544) and A1.2; leftovers #142.

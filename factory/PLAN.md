@@ -4,14 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S547: triage upkeep (#138, S538 polish)
-Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: #138 (a state commit conflict is named apart from state_unavailable; closes known limit R3.1). A turn that writes state must commit before any awaited call to another mod (watane host 6.6: commit at return, `state.commit`); check triage's own awaited paths against that while there.
-2. Then #137, #135, #134, #136, #128 where cheap.
-- Touches: triage `logic/`, `ui-src/`, its tests, `design/TECHNICAL.md` (R3.1 line). Interfaces: none changed.
-- Protects: core (#138), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
-
 ## Sketched
 
 ## Done

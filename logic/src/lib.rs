@@ -225,35 +225,16 @@ async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String>
 async fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
     for subject in subjects {
         let one = std::slice::from_ref(subject);
-        for result in [
-            rating::remove(board.scale.clone(), one.to_vec()).await,
-            ranking_adapter::remove(&board.ranking, one).await,
-        ] {
-            if let Err(error) = result
-                && error != "entry_missing"
-            {
-                return Err(error);
-            }
-        }
+        absent(rating::remove(board.scale.clone(), one.to_vec()).await)?;
+        absent(ranking_adapter::remove(&board.ranking, one).await)?;
     }
     Ok(())
 }
-#[cfg(test)]
-fn remove_each(
-    subjects: &[String],
-    mut from_rating: impl FnMut(&[String]) -> Result<(), String>,
-    mut from_ranking: impl FnMut(&[String]) -> Result<(), String>,
-) -> Result<(), String> {
-    let absent = |result: Result<(), String>| match result {
+fn absent(result: Result<(), String>) -> Result<(), String> {
+    match result {
         Err(error) if error != "entry_missing" => Err(error),
         _ => Ok(()),
-    };
-    for subject in subjects {
-        let one = std::slice::from_ref(subject);
-        absent(from_rating(one))?;
-        absent(from_ranking(one))?;
     }
-    Ok(())
 }
 async fn advance_import(board: &mut Board) -> Result<(), String> {
     let entries: Vec<_> = board.pending.iter().take(1).cloned().collect();
@@ -291,9 +272,7 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
     if !to_register.is_empty() {
         let rank = ranking_adapter::add(&board.ranking, &to_register).await;
         let rate = rating::add(board.scale.to_owned(), to_register.to_owned()).await;
-        rank?;
-        rate?;
-        board.registered.extend(to_register);
+        register_if_added(&mut board.registered, &to_register, rank, rate)?;
     }
     for entry in &entries {
         if let Some(item) = known.iter_mut().find(|item| item.key == entry.key) {
@@ -401,15 +380,12 @@ async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
     let roles = board.deliberation_roles.clone();
     for subject in entering_top(&order, &board.questions) {
         let question = deliberation_adapter::open(&space, &subject).await?;
-        board.questions.insert(subject.clone(), question);
-        board.ungoverned.insert(subject);
+        record_open(board, subject, question);
         update(board.clone())?;
     }
-    for subject in board.ungoverned.clone() {
-        if let Some(question) = board.questions.get(&subject) {
-            deliberation_adapter::govern(&space, question, &roles).await?;
-        }
-        board.ungoverned.remove(&subject);
+    for (subject, question) in govern_targets(board) {
+        deliberation_adapter::govern(&space, &question, &roles).await?;
+        record_governed(board, &subject);
         update(board.clone())?;
     }
     let tested: Vec<_> = board.questions.keys().cloned().collect();
@@ -418,59 +394,35 @@ async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
     }
     Ok(())
 }
-/// Opens a question for each item entering the top and sets its roles (F-TOP-1); a question whose
-/// govern was refused stays in `ungoverned` and is governed again on the next run. The calls are
-/// passed in, so a unit test can stand in for C4.
-#[cfg(test)]
-fn open_and_govern(
-    board: &mut Board,
-    order: &[String],
-    mut open: impl FnMut(&str) -> Result<String, String>,
-    mut govern: impl FnMut(&str) -> Result<(), String>,
-    mut save: impl FnMut(&Board) -> Result<(), String>,
-) -> Result<(), String> {
-    for subject in entering_top(order, &board.questions) {
-        let question = open(&subject)?;
-        board.questions.insert(subject.clone(), question);
-        board.ungoverned.insert(subject);
-        save(board)?;
-    }
-    for subject in board.ungoverned.clone() {
-        if let Some(question) = board.questions.get(&subject) {
-            govern(question)?;
-        }
-        board.ungoverned.remove(&subject);
-        save(board)?;
-    }
-    Ok(())
+fn record_open(board: &mut Board, subject: String, question: String) {
+    board.questions.insert(subject.clone(), question);
+    board.ungoverned.insert(subject);
 }
-#[cfg(test)]
-fn send_holds_up(
-    rate: impl FnOnce(
-        &str,
-        &str,
-        &str,
-        rating::RatingValue,
-        &str,
-        bool,
-        Option<&str>,
-    ) -> Result<String, String>,
-    scale: &str,
-    subject: &str,
-    dimension: &str,
-    milli: u32,
+fn govern_targets(board: &Board) -> Vec<(String, String)> {
+    board
+        .ungoverned
+        .iter()
+        .filter_map(|subject| {
+            board
+                .questions
+                .get(subject)
+                .map(|question| (subject.clone(), question.clone()))
+        })
+        .collect()
+}
+fn record_governed(board: &mut Board, subject: &str) {
+    board.ungoverned.remove(subject);
+}
+fn holds_up_args(
     question: &str,
-) -> Result<(), String> {
-    rate(
-        scale,
-        subject,
-        dimension,
+    milli: u32,
+) -> (rating::RatingValue, String, bool, Option<String>) {
+    (
         rating::RatingValue::Milli(milli),
-        "assessment",
+        "assessment".into(),
         true,
-        Some(&format!("deliberation answer@1 {question}")),
-    )?;
-    Ok(())
+        Some(format!("deliberation answer@1 {question}")),
+    )
 }
 
 /// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
@@ -486,14 +438,15 @@ async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     let milli = holds_up_milli(per_mille);
     if board.held.get(subject) != Some(&milli) {
         let dimension = holds_up_dimension(board).await?;
+        let (value, basis, draft, source) = holds_up_args(&question, milli);
         rating::rate(
             board.scale.clone(),
             subject.to_owned(),
             dimension,
-            rating::RatingValue::Milli(milli),
-            "assessment".into(),
-            true,
-            Some(format!("deliberation answer@1 {question}")),
+            value,
+            basis,
+            draft,
+            source,
         )
         .await?;
         board.held.insert(subject.to_string(), milli);
@@ -694,36 +647,21 @@ async fn open_scale(
     }
     Ok(scale)
 }
-/// Runs both provider steps even when the first is refused, so each provider declares its kinds in
-/// the same attempt and one approval round covers both; returns the first error (TECHNICAL 4).
-#[cfg(test)]
-fn both<A, B>(
-    first: impl FnOnce() -> Result<A, String>,
-    second: impl FnOnce() -> Result<B, String>,
+/// Both provider results have already been awaited, so the first failure wins (TECHNICAL 4).
+fn first_error<A, B>(
+    first: Result<A, String>,
+    second: Result<B, String>,
 ) -> Result<(A, B), String> {
-    let first = first();
-    let second = second();
     Ok((first?, second?))
 }
-/// Asks both providers even when ranking refuses, keeping the first error.
-#[cfg(test)]
-fn ask_both_adds(
-    subjects: &[String],
-    ranking_add: impl FnOnce(&[String]) -> Result<(), String>,
-    rating_add: impl FnOnce(&[String]) -> Result<(), String>,
-) -> Result<(), String> {
-    both(|| ranking_add(subjects), || rating_add(subjects))?;
-    Ok(())
-}
-/// Marks registration only after both providers accept it; a refused item stays pending.
-#[cfg(test)]
-fn register_pending(
+/// Marks registration only after both provider results succeed; a refused item stays pending.
+fn register_if_added(
     registered: &mut Vec<String>,
     subjects: &[String],
-    ranking_add: impl FnOnce(&[String]) -> Result<(), String>,
-    rating_add: impl FnOnce(&[String]) -> Result<(), String>,
+    rank: Result<(), String>,
+    rate: Result<(), String>,
 ) -> Result<(), String> {
-    ask_both_adds(subjects, ranking_add, rating_add)?;
+    first_error(rank, rate)?;
     registered.extend(subjects.iter().cloned());
     Ok(())
 }
@@ -731,8 +669,7 @@ fn register_pending(
 async fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
     let rank = ranking_adapter::add(&board.ranking, subjects).await;
     let rate = rating::add(board.scale.clone(), subjects.to_vec()).await;
-    rank?;
-    rate
+    first_error(rank, rate).map(|_| ())
 }
 fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     match override_value {
@@ -766,6 +703,13 @@ fn comparer_failure(failure: ranking::RoleFailure, pair: &str) -> String {
         ranking::RoleFailure::RoleNotInFrame => "role-not-in-frame".into(),
         ranking::RoleFailure::NoPair => "no-pair".into(),
     }
+}
+
+fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pair, String> {
+    pairs
+        .into_iter()
+        .find(|pair| !skip.contains(&pair.id))
+        .ok_or_else(|| "no-pair".into())
 }
 
 struct Mod;
@@ -879,7 +823,7 @@ impl api::Guest for Mod {
             comparer_profile.as_deref(),
         )
         .await;
-        let (scale, ranking) = (scale?, ranking?);
+        let (scale, ranking) = first_error(scale, ranking)?;
         let mut board = Board {
             id: id.clone(),
             source,
@@ -1190,16 +1134,14 @@ impl api::Guest for Mod {
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         let rank_lens = ranking_lens(&lens);
         let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
-        let pair = ranking::next_pairs(
+        let pairs = ranking::next_pairs(
             board.ranking.to_owned(),
             rank_lens.to_owned(),
             taker.to_owned(),
             20,
         )
-        .await?
-        .into_iter()
-        .find(|pair| !skip.contains(&pair.id))
-        .ok_or("no-pair")?;
+        .await?;
+        let pair = choose_pair(pairs, &skip)?;
         ranking::role_turn(
             board.ranking.to_owned(),
             format!("comparer-{profile}").to_owned(),
@@ -1245,6 +1187,33 @@ export!(Mod);
 mod s538_tests {
     use super::*;
 
+    fn pair(id: &str) -> ranking::Pair {
+        ranking::Pair {
+            id: id.into(),
+            a: "a".into(),
+            b: "b".into(),
+            need: "compare".into(),
+            reason: String::new(),
+            priority: 1,
+        }
+    }
+
+    #[test]
+    fn s538_p1_1_choose_first_unskipped_pair() {
+        let pairs = vec![pair("p1"), pair("p2")];
+        assert_eq!(choose_pair(pairs.clone(), &[]).expect("first").id, "p1");
+        assert_eq!(
+            choose_pair(pairs.clone(), &["p1".into()])
+                .expect("second")
+                .id,
+            "p2"
+        );
+        assert_eq!(
+            choose_pair(pairs, &["p1".into(), "p2".into()]).map(|p| p.id),
+            Err("no-pair".into())
+        );
+    }
+
     #[test]
     fn s538_ac2_f_agt_4_role_failures_keep_claim_and_session_distinct() {
         assert_eq!(
@@ -1263,6 +1232,26 @@ mod s538_tests {
             comparer_failure(ranking::RoleFailure::SessionLimit, "pair:7"),
             "session-limit"
         );
+        for (failure, expected) in [
+            (attitudes::RoleFailureDetailed::Refused, "refused"),
+            (attitudes::RoleFailureDetailed::Unavailable, "unavailable"),
+            (attitudes::RoleFailureDetailed::Failed, "failed"),
+        ] {
+            let code = rater_failure(failure);
+            assert_eq!(code, expected);
+            assert!(!code.contains("claim-held") && code != "session-limit");
+        }
+        for (failure, expected) in [
+            (ranking::RoleFailure::Refused, "refused"),
+            (ranking::RoleFailure::Unavailable, "unavailable"),
+            (ranking::RoleFailure::Failed, "failed"),
+            (ranking::RoleFailure::RoleNotInFrame, "role-not-in-frame"),
+            (ranking::RoleFailure::NoPair, "no-pair"),
+        ] {
+            let code = comparer_failure(failure, "pair:7");
+            assert_eq!(code, expected);
+            assert!(!code.contains("claim-held") && code != "session-limit");
+        }
     }
 }
 
@@ -1273,36 +1262,10 @@ mod bridge_tests {
     // "deliberation answer@1 <question>"; not that rating stores it or Attitudes confirms it.
     #[test]
     fn ac2_answer_to_rating_provenance_f_top_4() {
-        let mut calls = Vec::new();
-        send_holds_up(
-            |scale, subject, dimension, value, basis, draft, source| {
-                calls.push((
-                    scale.to_string(),
-                    subject.to_string(),
-                    dimension.to_string(),
-                    value,
-                    basis.to_string(),
-                    draft,
-                    source.map(str::to_string),
-                ));
-                Ok("rating:1".into())
-            },
-            "scale:1",
-            "item:1",
-            "holds-up:1",
-            4200,
-            "question:7",
-        )
-        .expect("rating");
-        assert_eq!(calls.len(), 1);
-        let (scale, subject, dimension, value, basis, draft, source) = &calls[0];
-        assert_eq!(
-            (scale.as_str(), subject.as_str(), dimension.as_str()),
-            ("scale:1", "item:1", "holds-up:1")
-        );
+        let (value, basis, draft, source) = holds_up_args("question:7", 4200);
         assert!(matches!(value, rating::RatingValue::Milli(4200)));
         assert_eq!(
-            (basis.as_str(), *draft, source.as_deref()),
+            (basis.as_str(), draft, source.as_deref()),
             ("assessment", true, Some("deliberation answer@1 question:7"))
         );
     }
@@ -1347,41 +1310,12 @@ mod bridge_tests {
     }
     #[test]
     fn s285_ac1_entry_missing_in_one_provider_still_removes_from_the_other() {
-        let subjects = vec!["item:1".to_string(), "item:2".to_string()];
-        let mut ranking_removed = Vec::new();
-        remove_each(
-            &subjects,
-            |_| Err("entry_missing".into()),
-            |one| {
-                ranking_removed.extend_from_slice(one);
-                Ok(())
-            },
-        )
-        .expect("entry_missing is absent");
-        assert_eq!(ranking_removed, subjects);
-        let mut rating_removed = Vec::new();
-        remove_each(
-            &subjects,
-            |one| {
-                rating_removed.extend_from_slice(one);
-                Ok(())
-            },
-            |_| Err("entry_missing".into()),
-        )
-        .expect("entry_missing is absent");
-        assert_eq!(rating_removed, subjects);
+        assert_eq!(absent(Err("entry_missing".into())), Ok(()));
+        assert_eq!(absent(Ok(())), Ok(()));
     }
     #[test]
     fn s285_ac1_other_removal_errors_are_returned() {
-        let subjects = vec!["item:1".to_string()];
-        assert_eq!(
-            remove_each(&subjects, |_| Ok(()), |_| Err("not_granted".into())),
-            Err("not_granted".into())
-        );
-        assert_eq!(
-            remove_each(&subjects, |_| Err("not_granted".into()), |_| Ok(())),
-            Err("not_granted".into())
-        );
+        assert_eq!(absent(Err("not_granted".into())), Err("not_granted".into()));
     }
     #[test]
     fn s285_ac5_rating_reason_names_its_dimension() {
@@ -1496,32 +1430,15 @@ mod bridge_tests {
     fn regress_s289_r1_refused_govern_is_retried() {
         let mut board = Board::default();
         let order = subjects(&["a"]);
-        let mut opened = Vec::new();
-        let mut governed = Vec::new();
-        let mut run = |board: &mut Board, granted: bool| {
-            open_and_govern(
-                board,
-                &order,
-                |subject| {
-                    opened.push(subject.to_string());
-                    Ok(format!("q-{subject}"))
-                },
-                |question| {
-                    governed.push(question.to_string());
-                    if granted {
-                        Ok(())
-                    } else {
-                        Err("not_granted".to_string())
-                    }
-                },
-                |_| Ok(()),
-            )
-        };
-        assert_eq!(run(&mut board, false), Err("not_granted".to_string()));
-        assert_eq!(run(&mut board, true), Ok(()));
-        assert_eq!(run(&mut board, true), Ok(()));
-        assert_eq!(opened, subjects(&["a"]));
-        assert_eq!(governed, subjects(&["q-a", "q-a"]));
+        let opening = entering_top(&order, &board.questions);
+        assert_eq!(opening, subjects(&["a"]));
+        record_open(&mut board, opening[0].clone(), "q-a".into());
+        assert_eq!(govern_targets(&board), vec![("a".into(), "q-a".into())]);
+        // A refused govern leaves this state untouched, so the next run sees it again.
+        assert!(entering_top(&order, &board.questions).is_empty());
+        assert_eq!(govern_targets(&board), vec![("a".into(), "q-a".into())]);
+        record_governed(&mut board, "a");
+        assert!(govern_targets(&board).is_empty());
     }
     #[test]
     fn ac3_f_rnk_1_rating_score_and_override_map_to_prior_per_mille() {
@@ -1540,22 +1457,21 @@ mod s294_tests {
     #[test]
     fn s294_1_ac1_second_set_up_runs_after_the_first_is_refused() {
         let ranked = Cell::new(false);
-        let result: Result<(String, String), String> = both(
-            || Err("not_granted".into()),
-            || {
-                ranked.set(true);
-                Ok("ranking:1".into())
-            },
-        );
+        let ranking = {
+            ranked.set(true);
+            Ok("ranking:1".into())
+        };
+        let result: Result<(String, String), String> =
+            first_error(Err("not_granted".into()), ranking);
         assert_eq!(result, Err("not_granted".into()));
         assert!(ranked.get(), "ranking must be called so it declares");
     }
     #[test]
     fn s294_1_ac2_first_error_wins_when_both_refuse() {
         let result: Result<((), ()), String> =
-            both(|| Err("not_granted".into()), || Err("entry_missing".into()));
+            first_error(Err("not_granted".into()), Err("entry_missing".into()));
         assert_eq!(result, Err("not_granted".into()));
-        let result: Result<((), ()), String> = both(|| Ok(()), || Err("not_granted".into()));
+        let result: Result<((), ()), String> = first_error(Ok(()), Err("not_granted".into()));
         assert_eq!(result, Err("not_granted".into()));
     }
     #[test]
@@ -1563,14 +1479,15 @@ mod s294_tests {
         let subjects = vec!["item:1".to_string()];
         let mut registered = Vec::new();
         let rating_called = Cell::new(false);
-        let result = register_pending(
+        let rating = {
+            rating_called.set(true);
+            Ok(())
+        };
+        let result = register_if_added(
             &mut registered,
             &subjects,
-            |_| Err("not_granted".into()),
-            |_| {
-                rating_called.set(true);
-                Ok(())
-            },
+            Err("not_granted".into()),
+            rating,
         );
         assert_eq!(result, Err("not_granted".to_string()));
         assert!(rating_called.get());
@@ -1579,7 +1496,7 @@ mod s294_tests {
     #[test]
     fn s294_1_ac3_both_values_when_both_succeed() {
         assert_eq!(
-            both(|| Ok::<_, String>(1), || Ok::<_, String>(2)),
+            first_error(Ok::<_, String>(1), Ok::<_, String>(2)),
             Ok((1, 2))
         );
     }

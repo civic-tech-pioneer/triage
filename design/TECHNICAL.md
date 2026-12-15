@@ -150,7 +150,10 @@ page tries a refused Create board again when the person comes back to it (sectio
   step 3, to deliberation's `changed`, after which it bridges the answer.
   The page gets the next pair from ranking's `next-pairs`, then awaits one
   `role-turn` with that pair named. Each rater likewise awaits one rating
-  `role-turn`. A dropped page call cancels its turn and releases its claim;
+  `role-turn`. Triage's `run-comparer` takes a `skip` list of pair IDs and selects
+  the first pair outside that list; role-turn failures cross triage's boundary
+  as their WIT variant names, with `claim-held:<pair>` for a held comparer pair.
+  A dropped page call cancels its turn and releases its claim;
   after a reload the person starts the batch again. There is no completion
   retry or per-board pending-turn storage.
   The batch runs show their progress (n of N) and end with what they did, or
@@ -188,7 +191,8 @@ priors, a low answer drops an item out of the top and its successor gets a
 deliberation, the merged worklist order.
 
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
-rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
+rating, ranking, deliberation, and through them agent, system-one, gateway and vault),
+the host's, `watane-workflow`, and the WASI 0.3 packages. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
 with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0). The provider pin moves explicitly
 with the 0.2.0 migration, so a provider's `main` moving does not break every triage PR (#118).
@@ -199,7 +203,7 @@ failing with the name of each provider whose copy drifted (S413, watane-mods#37)
 ## 7. Known limits
 
 - **Sessions can block another board.** The session limit belongs to the
-  participant across boards and mods. A live turn on board A can fill it; a
+  participant across boards and mods. Live turns on board A, or in other mods, can fill it; a
   run on board B then receives `session-limit`, even though B starts its own
   raters one at a time. Triage names B and stops that batch (F-AGT-4).
 

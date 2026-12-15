@@ -236,11 +236,15 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   `conflict` for that case, distinct from `state_unavailable`; the page retries
   the failed import step once from the latest board state. A second conflict
   says the board is busy and invites another try. Each state write is explicitly
-  committed before the next awaited provider call. No data is lost.
+  committed before the next awaited provider call. With ranking S544 pinned,
+  a concurrent board read no longer keeps a `ranking-index` conflict until
+  reload (ranking#131). A retried step can still leave an orphan attitudes
+  subject if its commit conflicts after subject creation; the board and
+  ranking remain consistent, but that subject is not reclaimed.
 
 - **Copy order can meet a board read.** `copy-order` reads the board outside
-  the page's read queue, so it can overlap an event refresh and meet
-  ranking's index conflict (ranking#131).
+  the page's read queue, so it can overlap an event refresh. Ranking S544
+  resolves the index conflict that overlap previously exposed (ranking#131).
 
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'

@@ -20,11 +20,15 @@ it('s547_ac2_batch_counts_held_raters', async () => {
   dispose();
 });
 it('s547_ac2_batch_keeps_completed_count_on_session_limit', async () => {
-  const { host, dispose } = mount((name, args) => name === 'api.run-rater' && args.dimension === 'e' ? { err: 'session-limit' } : { ok: null });
+  let failures = 0;
+  const { host, dispose } = mount((name, args) => name === 'api.run-rater' && args.dimension === 'e' ? { err: ++failures === 1 ? 'session-limit' : 'unavailable' } : { ok: null });
   await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
   button(host, 'Run raters for all items').click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('blocked'));
   expect(host.querySelector('[role=status]')?.textContent).toBe('Ran 1 rater.');
+  button(host, 'Run rater').click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('unavailable'));
+  expect(host.querySelector('[role=status]')).toBeNull();
   dispose();
 });
 it('s547_ac2_single_turn_has_single_turn_words', async () => {

@@ -25,6 +25,7 @@ const call = async <T,>(name: string, args: unknown): Promise<T> => {
 };
 const failureCode = (reason: unknown): string => reason instanceof Error ? reason.message : String(reason);
 const hostCode = (reason: unknown): string | undefined => reason instanceof Error && 'code' in reason && typeof reason.code === 'string' ? reason.code : undefined;
+const isConflict = (reason: unknown): boolean => failureCode(reason) === 'conflict' || hostCode(reason) === 'conflict';
 export const readMarkdown = async (file: File): Promise<string> => {
   if (file.size > 1_000_000) throw new Error('Markdown file exceeds the 1,000,000 byte call limit');
   return file.text();
@@ -99,15 +100,15 @@ export default function App() {
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id);
-  const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return code === 'conflict' || hostCode(reason) === 'conflict' ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
-  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead((failureCode(reason) === 'conflict' || hostCode(reason) === 'conflict') && !!boardId() && !board()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
+  const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return isConflict(reason) ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
+  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
     try {
       for (let attempts = 0; attempts < 1024; attempts++) {
         try { if (await call<boolean>('continue-import', { board: id }) === true) return; }
         catch (reason) {
-          if (failureCode(reason) !== 'conflict') throw reason;
+          if (!isConflict(reason)) throw reason;
           // A failed state commit drops its transaction; retry from the latest board state once.
           if (await call<boolean>('continue-import', { board: id }) === true) return;
         }

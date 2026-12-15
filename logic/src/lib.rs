@@ -745,6 +745,29 @@ const ITEM_KIND: &str = "local/triage#triage.item";
 const HOLDS_UP: &str = "holds up";
 const TOP: usize = 3;
 
+fn rater_failure(failure: attitudes::RoleFailureDetailed) -> String {
+    match failure {
+        attitudes::RoleFailureDetailed::Refused => "refused",
+        attitudes::RoleFailureDetailed::Unavailable => "unavailable",
+        attitudes::RoleFailureDetailed::Failed => "failed",
+        attitudes::RoleFailureDetailed::ClaimHeld => "claim-held",
+        attitudes::RoleFailureDetailed::SessionLimit => "session-limit",
+    }
+    .into()
+}
+
+fn comparer_failure(failure: ranking::RoleFailure, pair: &str) -> String {
+    match failure {
+        ranking::RoleFailure::Refused => "refused".into(),
+        ranking::RoleFailure::Unavailable => "unavailable".into(),
+        ranking::RoleFailure::Failed => "failed".into(),
+        ranking::RoleFailure::ClaimHeld => format!("claim-held:{pair}"),
+        ranking::RoleFailure::SessionLimit => "session-limit".into(),
+        ranking::RoleFailure::RoleNotInFrame => "role-not-in-frame".into(),
+        ranking::RoleFailure::NoPair => "no-pair".into(),
+    }
+}
+
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
@@ -1156,16 +1179,7 @@ impl api::Guest for Mod {
             dimension.to_owned(),
         )
         .await
-        .map_err(|failure| {
-            match failure {
-                attitudes::RoleFailureDetailed::Refused => "refused",
-                attitudes::RoleFailureDetailed::Unavailable => "unavailable",
-                attitudes::RoleFailureDetailed::Failed => "failed",
-                attitudes::RoleFailureDetailed::ClaimHeld => "claim-held",
-                attitudes::RoleFailureDetailed::SessionLimit => "session-limit",
-            }
-            .into()
-        })
+        .map_err(rater_failure)
     }
     async fn run_comparer(
         board: String,
@@ -1194,15 +1208,7 @@ impl api::Guest for Mod {
             Some(pair.id.clone()),
         )
         .await
-        .map_err(|failure| match failure {
-            ranking::RoleFailure::Refused => "refused".into(),
-            ranking::RoleFailure::Unavailable => "unavailable".into(),
-            ranking::RoleFailure::Failed => "failed".into(),
-            ranking::RoleFailure::ClaimHeld => format!("claim-held:{}", pair.id),
-            ranking::RoleFailure::SessionLimit => "session-limit".into(),
-            ranking::RoleFailure::RoleNotInFrame => "role-not-in-frame".into(),
-            ranking::RoleFailure::NoPair => "no-pair".into(),
-        })?;
+        .map_err(|failure| comparer_failure(failure, &pair.id))?;
         Ok(pair.id)
     }
     async fn test_top(board: String) -> Result<(), String> {
@@ -1234,6 +1240,31 @@ impl api::Guest for Mod {
     }
 }
 export!(Mod);
+
+#[cfg(test)]
+mod s538_tests {
+    use super::*;
+
+    #[test]
+    fn s538_ac2_f_agt_4_role_failures_keep_claim_and_session_distinct() {
+        assert_eq!(
+            rater_failure(attitudes::RoleFailureDetailed::ClaimHeld),
+            "claim-held"
+        );
+        assert_eq!(
+            rater_failure(attitudes::RoleFailureDetailed::SessionLimit),
+            "session-limit"
+        );
+        assert_eq!(
+            comparer_failure(ranking::RoleFailure::ClaimHeld, "pair:7"),
+            "claim-held:pair:7"
+        );
+        assert_eq!(
+            comparer_failure(ranking::RoleFailure::SessionLimit, "pair:7"),
+            "session-limit"
+        );
+    }
+}
 
 #[cfg(test)]
 mod bridge_tests {

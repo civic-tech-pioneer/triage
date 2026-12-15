@@ -71,4 +71,27 @@ it('s547_ac1_queue_uses_latest_board_and_settles_waiters_on_dispose', async () =
   release!();
   await held;
   expect(read.mock.calls.map(([id]) => id)).toEqual(['b', 'c', 'b']);
+  await queue.refresh('after-dispose');
+  expect(read.mock.calls.map(([id]) => id)).toEqual(['b', 'c', 'b']);
+});
+
+it('s552_ac3_app_cleanup_discards_pending_refresh', async () => {
+  localStorage.setItem('triage-board', board.id);
+  let release: (() => void) | undefined;
+  let changed: (event: { type: string }) => void = () => undefined;
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return new Promise<{ ok: Board }>(resolve => { release = () => resolve({ ok: board }); });
+    return { ok: [] };
+  });
+  window.watane = { call, on: vi.fn(handler => { changed = handler; }) } as unknown as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(release).toBeDefined());
+  changed({ type: 'changed' });
+  await new Promise(resolve => setTimeout(resolve, 70));
+  dispose();
+  release!();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(1);
 });

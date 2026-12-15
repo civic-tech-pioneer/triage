@@ -17,7 +17,7 @@ it('ac1_lens_selection_survives_refresh_and_rating', async () => {
   await vi.waitFor(() => expect(select.value).toBe('agents'));
   dispose();
 });
-it('ac2_successful_later_refresh_clears_session_failure', async () => {
+it('ac2_successful_later_refresh_clears_unavailable_failure', async () => {
   let failed = false; const { host, changed, dispose } = mount(async name => name === 'api.get' && failed ? { err: 'unavailable' } : { ok: board });
   await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull()); failed = true; changed();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('unavailable'));

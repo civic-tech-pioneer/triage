@@ -10,8 +10,8 @@ export function makeRefreshQueue(read: (id: string) => Promise<void>) {
     catch (reason) { task.waiters.forEach(waiter => waiter.reject(reason)); }
     finally {
       const next = queued; queued = null;
-      if (next && !disposed) void perform(next);
-      else { active = false; next?.waiters.forEach(waiter => waiter.resolve()); }
+      if (next) void perform(next);
+      else active = false;
     }
   };
   return {

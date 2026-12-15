@@ -24,7 +24,7 @@ it('s547_ac2_batch_keeps_completed_count_on_session_limit', async () => {
   await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
   button(host, 'Run raters for all items').click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('blocked'));
-  expect(host.querySelector('[role=status]')?.textContent).toContain('Ran 1 rater');
+  expect(host.querySelector('[role=status]')?.textContent).toBe('Ran 1 rater.');
   dispose();
 });
 it('s547_ac2_single_turn_has_single_turn_words', async () => {
@@ -33,5 +33,23 @@ it('s547_ac2_single_turn_has_single_turn_words', async () => {
   button(host, 'Run rater').click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('blocked'));
   expect(host.querySelector('[role=alert]')?.textContent).toContain('Start this turn again later');
+  dispose();
+});
+it('s552_ac2_pairs_keep_count_on_session_limit_without_zero_skip', async () => {
+  let turns = 0;
+  const { host, dispose } = mount(name => name === 'api.run-comparer' && ++turns === 2 ? { err: 'session-limit' } : { ok: null });
+  await vi.waitFor(() => expect(button(host, 'Run up to 20 pairs')).toBeDefined());
+  button(host, 'Run up to 20 pairs').click();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('blocked'));
+  expect(host.querySelector('[role=status]')?.textContent).toBe('Compared 1 pair.');
+  dispose();
+});
+it('s552_ac3_pairs_summary_keeps_held_count_after_a_comparison', async () => {
+  let turns = 0;
+  const { host, dispose } = mount(name => name === 'api.run-comparer' ? ++turns === 1 ? { err: 'claim-held:pair-a' } : turns === 2 ? { ok: null } : { err: 'no-pair' } : { ok: null });
+  await vi.waitFor(() => expect(button(host, 'Run up to 20 pairs')).toBeDefined());
+  button(host, 'Run up to 20 pairs').click();
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toContain('Compared 1 pair.'));
+  expect(host.querySelector('[role=status]')?.textContent).toContain('Skipped 1 held pair.');
   dispose();
 });

@@ -230,9 +230,10 @@ async fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(),
             ranking_adapter::remove(&board.ranking, one).await,
         ] {
             if let Err(error) = result
-                && error != "entry_missing" {
-                    return Err(error);
-                }
+                && error != "entry_missing"
+            {
+                return Err(error);
+            }
         }
     }
     Ok(())
@@ -369,22 +370,20 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
     let lens = api::Lens {
         population: population(&board.population),
     };
-    Ok(ranking::standings(
-        board.ranking.to_owned(),
-        ranking_lens(&lens).to_owned(),
-        0,
+    Ok(
+        ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
+            .await?
+            .into_iter()
+            .filter(|row| row.fused_milli.is_some())
+            .filter(|row| {
+                board
+                    .items
+                    .iter()
+                    .any(|item| item.subject == row.subject && !item.gone)
+            })
+            .map(|row| row.subject)
+            .collect(),
     )
-    .await?
-    .into_iter()
-    .filter(|row| row.fused_milli.is_some())
-    .filter(|row| {
-        board
-            .items
-            .iter()
-            .any(|item| item.subject == row.subject && !item.gone)
-    })
-    .map(|row| row.subject)
-    .collect())
 }
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
@@ -528,7 +527,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
                     weight: 1000,
                     dropped: false,
                 }
-                    .to_owned(),
+                .to_owned(),
             )
             .await?,
         };
@@ -676,7 +675,7 @@ async fn open_scale(
                         weight: 1000,
                         dropped: false,
                     }
-                        .to_owned(),
+                    .to_owned(),
                 )
                 .await?;
             }
@@ -955,15 +954,12 @@ impl api::Guest for Mod {
                 quadrant: row.quadrant,
             })
             .collect();
-        let order_rows: Vec<_> = ranking::standings(
-            board.ranking.to_owned(),
-            ranking_lens(&lens).to_owned(),
-            0,
-        )
-        .await?
-        .into_iter()
-        .filter(|row| row.fused_milli.is_some())
-        .collect();
+        let order_rows: Vec<_> =
+            ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
+                .await?
+                .into_iter()
+                .filter(|row| row.fused_milli.is_some())
+                .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
             .enumerate()
@@ -1125,7 +1121,7 @@ impl api::Guest for Mod {
                 weight,
                 dropped: false,
             }
-                .to_owned(),
+            .to_owned(),
         )
         .await?;
         if let Some(profile) = board.rater_profile {

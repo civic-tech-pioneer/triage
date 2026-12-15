@@ -1,7 +1,7 @@
 # Triage: functional
 
 What triage does, without technology. The terms of
-`../attitudes/design/FUNCTIONAL.md` section 1 hold here.
+`../attitudes/design/FUNCTIONAL.md` (its Terms) hold here.
 
 ## 1. Terms
 
@@ -9,45 +9,43 @@ What triage does, without technology. The terms of
 |---|---|
 | board | One triage: a space, its items, and its settings. |
 | item | A piece of work brought in from a source, as a subject of type `item`. |
-| source | Where items come from: a file the person picks, later a GitHub repository. |
+| source | Where items come from: a file the person picks (later also a GitHub repository). |
 | order | The board's ranking of its items, from ratings, comparisons and deliberations. |
 | top | The first three items of the order. |
 
 ## 2. Requirements
 
-### 2.1 Items
+### 2.1 Items (serves V1)
 
 - **F-ITM-1** The person makes a board from a source. Each entry becomes an item with a title, a body and a link back to the source.
   A markdown file's first level-one heading before any entry is its document title and does not become an item.
 - **F-ITM-2** Reloading the source adds new items and marks removed ones as gone; attitudes on existing items stay.
 - **F-ITM-3** Triage never changes the source.
 
-### 2.2 Rating and ranking
+### 2.2 Rating and ranking (serves V1, V4)
 
 - **F-RAT-1** A board rates its items on importance and urgency by default, with rating's Eisenhower preset. The person can add dimensions.
 - **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) and score.
 - **F-RNK-1** The person and the comparer role can compare two items. The board's ranking takes each item's rating score as its prior, so the order uses both.
 - **F-RNK-2** The order shows, per item, how sure it is of its place.
 
-### 2.3 The top
+### 2.3 The top (serves V3, V4)
 
 - **F-TOP-1** When the top changes, triage opens a deliberation on each new top item, with the question "is this among the most important work now?".
 - **F-TOP-2** A deliberation's answer enters the order as a rating on the dimension "holds up". An item the deliberation doubts can drop out of the top, and the item that enters gets its own deliberation.
 - **F-TOP-3** An item leaving the top keeps its deliberation and its history.
 - **F-TOP-4** Every value triage carries from one capability to another is
   labelled with where it came from, so the person can open it in that
-  capability's page. Until interaction signatures permit triage's own agent
-  voice, every carried value (score-to-prior and answer-to-rating) is a draft
-  the person confirms in Attitudes, and it counts once confirmed (D-SBR).
-  Thereafter triage states carried values in its own agent voice.
+  capability's page. Every carried value (score-to-prior and answer-to-rating)
+  is a draft the person confirms in Attitudes, and it counts once confirmed.
 
-### 2.4 People and agents
+### 2.4 People and agents (serves V2)
 
 - **F-AGT-1** On a new board the person chooses which roles run: rater, comparer, the deliberation's roles.
 - **F-AGT-2** The board shows the order under a lens: people only, agents only, both. Both is the default until the person has rated.
 - **F-AGT-3** One worklist merges the capabilities' worklists for the board, most valuable first: a split rating, a close pair, a crux.
 
-### 2.5 Output
+### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
 
@@ -56,10 +54,16 @@ What triage does, without technology. The terms of
 **Alice triages the factory plan.** Alice makes a board from
 `factory/PLAN.md` with 30 items and lets the rater and comparer run. After
 three minutes every item has a quadrant and a draft order. The worklist
-opens with "split on urgency: S120" (two agents disagree). She rates it,
+opens with "split on urgency: item 12" (two agents disagree). She rates it,
 then compares the four closest pairs it offers.
 
 **The top is tested.** The top three each get a deliberation. The proposer
 finds a strong con for item 2: it depends on an unanswered question. Its
 answer drops to 0.4, item 2 falls to fifth, item 4 enters the top and
 gets its own deliberation. Alice copies the order into the plan.
+
+## 4. Later
+
+- Triage states carried values in its own agent voice, once watane lets a mod state in its own voice, instead of drafting them for the person (F-TOP-4).
+- Items from GitHub issues.
+- A team triages one shared space.

@@ -1,4 +1,4 @@
-/** The copied kit matches attitudes main (design/TECHNICAL.md section 6). */
+/** The copied kit matches attitudes main (attitudes design/store/TECHNICAL.md section 6). */
 import { expect, test } from 'vitest';
 // @ts-expect-error Node runtime test utility has no types in the page compilation.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';

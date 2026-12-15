@@ -1,5 +1,43 @@
 # Design change log
 
+## 2026-12-14: VISION follows the template (proposal)
+
+Proposed for Merlijn's approval; nothing here is decided until they answer.
+- statement paragraph (new, proposed).
+- Why keeps its words, without the ComputeNet prior-art sentence (to NOTES.md).
+- V3 and V4 reworded to name the person (proposed); V1 and V2 unchanged.
+- Non-goals get ids VB1, VB2, words kept.
+- Success (new, proposed, from the journeys).
+- Order of work: steps 1 to 3 are built (NOTES.md); 4 and 5 moved to Later, reworded without the vendor name and the foundation stage (proposed). No Priorities: nothing else is ranked. No Trade-offs: the human stated none.
+- the intro paragraph (paths, status, layer) moved to NOTES.md.
+
+## 2026-12-14: history out of the contracts
+
+Form only, with one fact corrected: each rule stays, said as what holds today; its story moved to `NOTES.md`.
+- TECHNICAL: slice ids, D-SBR and D-AUTH, "until then" and build steps removed from the rules; the accepted limits became rows of a new `## Decisions` table; section 1 states that triage is a `watane:host@0.1.0` mod (from `wit/world.wit`); the bridge in its own voice and GitHub issues moved to `## Not designed yet`.
+- TECHNICAL 7: "can still exhaust fuel" became "still costs time in proportion to the whole space": calls have no fuel limit (watane host HOST-F-7). Listed for the human.
+- FUNCTIONAL: F-TOP-4's "Until interaction signatures ... Thereafter ..." became today's rule, with the later voice under a new `## 4. Later`, beside GitHub issues and shared spaces from the vision's order of work; the journey's example item "S120" became "item 12".
+- split check: none (complexity: the whole of triage is one slice's read; its four code files compose the providers and share the board).
+
+## 2026-12-14: goal ids T1 to T4 renamed V1 to V4
+
+Merlijn decided (rollout playbook, "Answers to method questions"): goal ids that are not V-shaped are renamed to `V<n>`, keeping each number. Only records (factory/DONE.md, task briefs) cite them, and records are not rewritten.
+
+- V1 was T1
+- V2 was T2
+- V3 was T3
+- V4 was T4
+
+## 2026-12-14: adopted by spec-adopt
+
+The human (Merlijn, in the project thread): "I would rather have it done consistently. So, It's fine to try it as a pilot, but then we immediately need to test it, and if it's successful, we should implement it across everything."
+
+Form only, no meaning changed:
+- `[spec] levels` and `records` in `factory/config.toml`, replacing the `spec` list.
+- Each FUNCTIONAL area serves its goals (inferred from the area's text: review them).
+- Each TECHNICAL section has a `Realises:` line (inferred from its text); `## Not designed yet` added.
+- Ids of attitudes and rating are written as attitudes `F-AGG-4`, rating `F-RAT-2`, so they are not read as this project's ids.
+
 ## 2026-12-02: D-SBR interim score-to-prior bridge
 
 Deputy decision D-SBR: "until watane's interaction-signature design (D-AUTH, JF2-V7) lets a mod state in its own agent voice, the score-to-prior bridge writes each `ranking.prior` as a draft through C3 (`prior(..., mode draft)`, source `<triage identity>: rating scores@1 <scale>`) that the person confirms on Attitudes into `self`; it re-drafts when the scores change."

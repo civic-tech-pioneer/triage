@@ -20,6 +20,10 @@ where each rule came from. Read it to learn why; the rule in force is in the con
   `tests/regress_S345_triage_item_read.py` on attitudes 859872e.
 - Provider pins: S413 and watane-mods#37 (`provider_wit.py`); the pin moves with the 0.2.0 migration
   (async-first part T).
+- S538 (async-first part T): host and provider calls moved to 0.2.0; one awaited role turn replaced
+  split run/complete calls, completion retries and per-board pending-turn storage. A dropped page
+  call releases its claim, so the person starts the batch again. The current rules are in
+  TECHNICAL 1, 5, 6 and 7 and FUNCTIONAL F-AGT-4.
 - Deliberation's read grant on items: deliberation's known limit S269.3.
 - The vision's order of work: steps 1 to 3 (items from a file, ranking, deliberation on the top
   three) are built; 4 (GitHub issues) and 5 (a team in one shared space, foundation stage 5) wait,

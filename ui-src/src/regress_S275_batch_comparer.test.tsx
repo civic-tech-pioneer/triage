@@ -1,4 +1,4 @@
-/** Regression from the S275 user-sim: the batch comparer button meets ranking's one claim per role (design/TECHNICAL.md section 5). */
+/** S538 regression: a held comparer pair is skipped within the awaited batch (design/TECHNICAL.md section 5). */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
@@ -15,16 +15,13 @@ const board: Board = {
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
-it('regress_S275_batch_comparer_already_claimed', async () => {
+it('s538_f_agt_4_batch_comparer_skips_held_pair', async () => {
   localStorage.setItem('triage-board', board.id);
-  let claimed: string | null = null; let next = 1;
-  const call = vi.fn(async (name: string, args: { pair?: string }) => {
+  const call = vi.fn(async (name: string, args: { skip?: string[] }) => {
     if (name === 'api.run-comparer') {
-      if (claimed) return { err: 'already_claimed' };
-      if (next > 3) return { err: 'no_pair' };
-      claimed = `pair:${next++}`; return { ok: claimed };
+      if (!args.skip?.includes('pair:1')) return { err: 'claim-held:pair:1' };
+      return { err: 'no-pair' };
     }
-    if (name === 'api.complete-comparer') { if (args.pair === claimed) claimed = null; return { ok: 'a:1' }; }
     if (name === 'api.continue-import') return { ok: true };
     return { ok: board };
   });
@@ -36,6 +33,7 @@ it('regress_S275_batch_comparer_already_claimed', async () => {
   batch.click();
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer').length).toBeGreaterThan(1));
   await new Promise(resolve => setTimeout(resolve, 50));
-  expect(host.textContent).not.toContain('already_claimed');
+  expect(host.textContent).not.toContain('claim-held');
+  expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer')[1][1].skip).toEqual(['pair:1']);
   dispose();
 });

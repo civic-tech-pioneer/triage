@@ -38,11 +38,12 @@ it('regress_S321_run_error_survives_background_refresh', async () => {
   dispose();
 });
 it('regress_S321_role_disabled_in_words', async () => {
-  const { host, dispose } = mount(async name => name === 'api.get' ? { ok: { ...board, 'rater-profile': 'p1' } } : name === 'api.run-rater' ? { err: 'role_disabled' } : { ok: null });
+  const { host, dispose } = mount(async name => name === 'api.get' ? { ok: { ...board, 'rater-profile': 'p1' } } : name === 'api.run-rater' ? { err: 'refused' } : { ok: null });
   const button = await vi.waitFor(() => { const b = Array.from(host.querySelectorAll('button')).find(x => x.textContent === 'Run raters for all items'); expect(b).toBeDefined(); return b!; });
   button.click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
-  expect(host.querySelector('[role=alert]')?.textContent).not.toMatch(/Error: |role_disabled/);
+  expect(host.querySelector('[role=alert]')?.textContent).not.toMatch(/Error: |^refused$/);
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('Attitudes');
   dispose();
 });
 it('regress_S321_role_conflict_names_the_profile', async () => {

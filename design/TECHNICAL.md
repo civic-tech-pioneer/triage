@@ -8,9 +8,9 @@ three capabilities through their interfaces, carries values between them
 
 Realises: –  the split of ownership between triage and the capabilities it calls (V4).
 
-Triage is a `watane:host@0.1.0` mod: its world imports the 0.1.0 host and the 0.1.0 interfaces of
+Triage is a `watane:host@0.2.0` mod: its world imports the 0.2.0 host and the 0.2.0 interfaces of
 attitudes, rating, ranking and deliberation, from the provider set pinned in section 6. Its calls
-are synchronous.
+are async.
 
 | Part | Owner |
 |---|---|
@@ -151,7 +151,7 @@ page tries a refused Create board again when the person comes back to it (sectio
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-2, F-AGT-1, F-AGT-2, F-OUT-1
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1
 
 - Logic: sources, the board, `triage.worklist`.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -163,25 +163,23 @@ Realises: F-RAT-*, F-RNK-2, F-AGT-1, F-AGT-2, F-OUT-1
   Triage subscribes to rating's `scores-changed` and ranking's `order-changed`
   and emits `board-changed` for its page after recomputing the bridge, and to
   deliberation's `changed`, after which it bridges the answer.
-  Ranking holds one comparer claim per role until it is completed, so the
-  page's batch run completes each pair it claims before it claims the next,
-  and stops on `no_pair` or `already_claimed`. An agent answers seconds after
-  its run, and attitudes refuses a completion with `session_incomplete` until
-  then, so the page retries each completion with a growing pause (up to ten
-  minutes) instead of failing. Rater and comparer claims outlive the page
-  (rating keeps a rater's an hour), so the page keeps its pending raters and
-  pairs per board in the browser's storage, and a rater run refused with
-  `already_claimed` counts as pending: after a reload both can still be
-  completed.
+  The page gets the next pair from ranking's `next-pairs`, then awaits one
+  `role-turn` with that pair named. Each rater likewise awaits one rating
+  `role-turn`. Triage's `run-comparer` takes a `skip` list of pair IDs and selects
+  the first pair outside that list; role-turn failures cross triage's boundary
+  as their WIT variant names, with `claim-held:<pair>` for a held comparer pair.
+  A dropped page call cancels its turn and releases its claim;
+  after a reload the person starts the batch again. There is no completion
+  retry or per-board pending-turn storage.
   The batch runs show their progress (n of N) and end with what they did, or
-  that no pairs are left. Each batch waits for one session's answer before it
-  starts the next, raters as pairs: a participant holds at most four live agent
-  sessions (agentic-harness 9.5, Slots), and a role's session ends when it is
-  completed. "Run raters for all items" first completes the raters still
-  pending from earlier actions, so it never starts a fifth live session of
-  its own (section 7).
-  "Complete all raters" completes every pending rater (one run singly, or left
-  by an earlier visit).
+  that no pairs are left. Each batch awaits one turn before starting the next.
+  A `claim-held` failure skips that item and continues; `session-limit` stops
+  the batch and names its blocked board with an invitation to start again later
+  (F-AGT-4). Other failures remain visible. A participant holds at most four
+  live agent sessions (agentic-harness 9.5, Slots).
+  The page allows one board `api.get` at a time; refresh requests made during
+  that read coalesce into at most one queued read. This keeps an import refresh
+  and a nearby `changed` event from overlapping under host 0.2.0.
   The page finds its board through the logic: mod windows keep no browser
   storage once closed (watane app, mod windows are private), so the page calls
   `list-boards` (id, space and source of each board triage holds) on load: a
@@ -213,25 +211,25 @@ priors, a low answer drops an item out of the top and its successor gets a
 deliberation, the merged worklist order.
 
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
-rating, ranking, deliberation, and through them agent and system-one) and of the host's. They are
+rating, ranking, deliberation, and through them agent, system-one, gateway and vault),
+the host's, `watane-workflow`, and the WASI 0.3 packages. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
-with the watane-dev that triage's CI pins (`factory-ci.yml`). The provider pin moves only
-explicitly, so a provider's `main` moving does not break every triage PR (#118).
+with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0). The provider pin moves only
+explicitly, so a provider's `main` moving does not break every triage PR.
 `scripts/provider_pins.py` materializes the set for both the drift job and the item-read proof
 job (`tests/regress_S345_triage_item_read.py`); `scripts/provider_wit.py --write` refreshes the
 copies, and without `--write` checks them, failing with the name of each provider whose copy
-drifted (watane-mods#37). CI runs the 300-item board (import, load under both lenses, refresh after
+drifted. CI runs the 300-item board (import, load under both lenses, refresh after
 a confirmed rating) against the pinned provider set.
 
 ## 7. Known limits
 
-Realises: F-AGT-2, F-TOP-1, F-ITM-1
+Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
 
-- **Pending sessions can block another board.** Rater and comparer claims can
-  outlive the page. The session limit belongs to the participant across boards
-  and mods. Four pending claims
-  on board A can fill it; a run on board B then receives `session_limit`, even though
-  B starts its own raters one at a time (#119, accepted at #111).
+- **Sessions can block another board.** The session limit belongs to the
+  participant across boards and mods. Live turns on board A, or in other mods, can fill it; a
+  run on board B then receives `session-limit`, even though B starts its own
+  raters one at a time. Triage names B and stops that batch (F-AGT-4).
 
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'

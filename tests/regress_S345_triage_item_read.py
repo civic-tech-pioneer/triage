@@ -54,7 +54,7 @@ def serve(tmp, env):
     base = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)).resolve()
     mock = tmp / 'mock'
     copy_mod(Path(os.environ.get('AGENT_MOCK_DIR', base / 'agentic-harness/mock')), mock)
-    for name in ['attitudes', 'rating', 'ranking', 'deliberation', 'system-one']:
+    for name in ['attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'gateway', 'vault']:
         copy_mod(sibling(name, base / name), tmp / name)
     copy_mod(ROOT, tmp / 'triage')
     providers = {
@@ -62,6 +62,8 @@ def serve(tmp, env):
         'rating': {'attitudes': tmp / 'attitudes'},
         'ranking': {'attitudes': tmp / 'attitudes'},
         'deliberation': {'attitudes': tmp / 'attitudes', 'agent': mock, 'system-one': tmp / 'system-one'},
+        'system-one': {'gateway': tmp / 'gateway'},
+        'gateway': {'vault': tmp / 'vault'},
         'triage': {name: tmp / name for name in ['attitudes', 'rating', 'ranking', 'deliberation']},
     }
     for name, local in providers.items():

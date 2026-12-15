@@ -44,6 +44,7 @@ What triage does, without technology. The terms of
 - **F-AGT-1** On a new board the person chooses which roles run: rater, comparer, the deliberation's roles.
 - **F-AGT-2** The board shows the order under a lens: people only, agents only, both. Both is the default until the person has rated.
 - **F-AGT-3** One worklist merges the capabilities' worklists for the board, most valuable first: a split rating, a close pair, a crux.
+- **F-AGT-4** When an agent's turn cannot start because its claim on an item is held, a batch skips that item and continues. When the participant's live-session limit is reached, the batch stops and says which board is blocked and that the person can start it again later. Other failures remain visible.
 
 ### 2.5 Output (serves V1)
 

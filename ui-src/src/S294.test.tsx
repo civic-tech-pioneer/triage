@@ -98,52 +98,44 @@ describe('S294-4 the order lists every item', () => {
   });
 });
 describe('S294-5 batch runs report progress', () => {
-  it('s294_5_ac1_ac2_raters_show_n_of_n_and_complete_each_before_the_next', async () => {
+  it('s538_ac1_f_agt_1_raters_show_n_of_n_and_await_each_turn', async () => {
     localStorage.setItem('triage-board', board.id);
     let release: () => void = () => {};
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const completed: string[] = [];
+    const turns: string[] = [];
     const { host, dispose } = mount(async (name, args) => {
-      if (name === 'api.run-rater') { if (args.subject === items[1].subject && args.dimension === 'dim:1') await gate; return { ok: 'session:1' }; }
-      if (name === 'api.complete-rater') { completed.push(`${String(args.subject)}/${String(args.dimension)}`); return { ok: 'a:1' }; }
+      if (name === 'api.run-rater') { turns.push(`${String(args.subject)}/${String(args.dimension)}`); if (args.subject === items[1].subject && args.dimension === 'dim:1') await gate; return { ok: 'a:1' }; }
       if (name === 'api.continue-import') return { ok: true };
       return { ok: board };
     });
     await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
     button(host, 'Run raters for all items')!.click();
     await vi.waitFor(() => expect(status(host)).toContain('Running raters: 3 of 6…'));
-    // The two raters before the gated one were completed before it started (at most 4 sessions live).
-    expect(completed).toHaveLength(2);
+    expect(turns).toHaveLength(3);
     release();
     await vi.waitFor(() => expect(status(host)).toContain('Ran 6 raters.'));
-    expect(completed).toHaveLength(6);
+    expect(turns).toHaveLength(6);
     expect(button(host, 'Complete all raters')).toBeUndefined();
     dispose();
   });
-  it('s294_5_run_all_completes_pending_raters_before_starting_new_sessions', async () => {
+  it('s538_ac2_f_agt_4_session_limit_stops_and_names_the_board', async () => {
     localStorage.setItem('triage-board', board.id);
-    const seeded = [{ subject: 'local/triage#triage.item:9', dimension: 'dim:1' }, { subject: 'local/triage#triage.item:9', dimension: 'dim:2' }, { subject: items[0].subject, dimension: 'dim:1' }, { subject: items[0].subject, dimension: 'dim:2' }];
-    localStorage.setItem(`triage-pending:${board.id}`, JSON.stringify({ raters: seeded, pairs: [] }));
-    let live = seeded.length;
     const log: string[] = [];
     const { host, dispose } = mount(async (name, args) => {
-      if (name === 'api.run-rater') { log.push('run'); if (live >= 4) return { err: 'session_limit: four live sessions' }; live++; return { ok: 'session:1' }; }
-      if (name === 'api.complete-rater') { log.push('complete'); live--; return { ok: 'a:1' }; }
+      if (name === 'api.run-rater') { log.push(String(args.subject)); return log.length === 2 ? { err: 'session-limit' } : { ok: 'a:1' }; }
       if (name === 'api.continue-import') return { ok: true };
       return { ok: board };
     });
     await vi.waitFor(() => expect(button(host, 'Run raters for all items')).toBeDefined());
     button(host, 'Run raters for all items')!.click();
-    await vi.waitFor(() => expect(status(host)).toContain('Ran 6 raters.'));
-    expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(log.slice(0, 4)).toEqual(['complete', 'complete', 'complete', 'complete']);
-    expect(log.indexOf('run')).toBe(4);
-    expect(live).toBe(0);
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Board https://example.org/plan.md is blocked'));
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Start this batch again later.');
+    expect(log).toHaveLength(2);
     dispose();
   });
   it('s294_5_ac3_no_pairs_left_is_said', async () => {
     localStorage.setItem('triage-board', board.id);
-    const { host, dispose } = mount(async name => name === 'api.run-comparer' ? { err: 'no_pair' } : name === 'api.continue-import' ? { ok: true } : { ok: board });
+    const { host, dispose } = mount(async name => name === 'api.run-comparer' ? { err: 'no-pair' } : name === 'api.continue-import' ? { ok: true } : { ok: board });
     await vi.waitFor(() => expect(button(host, 'Run up to 20 pairs')).toBeDefined());
     button(host, 'Run up to 20 pairs')!.click();
     await vi.waitFor(() => expect(status(host)).toContain('No pairs left to compare.'));
@@ -154,8 +146,7 @@ describe('S294-5 batch runs report progress', () => {
     localStorage.setItem('triage-board', board.id);
     let left = 2;
     const { host, dispose } = mount(async name => {
-      if (name === 'api.run-comparer') return left-- > 0 ? { ok: `pair:${left}` } : { err: 'no_pair' };
-      if (name === 'api.complete-comparer') return { ok: 'a:1' };
+      if (name === 'api.run-comparer') return left-- > 0 ? { ok: `pair:${left}` } : { err: 'no-pair' };
       if (name === 'api.continue-import') return { ok: true };
       return { ok: board };
     });

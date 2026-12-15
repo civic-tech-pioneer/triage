@@ -34,7 +34,9 @@ def main():
         if code != 0:
             failures.append(f'baseline refresh: exit {code}, want 0\n{out}')
         wit = copy / 'wit/deps/deliberation/deliberation.wit'
-        wit.write_text(wit.read_text().replace('claim-id: func', 'claim-id-drifted: func', 1))
+        source = wit.read_text()
+        assert source.count('claim-id: async func') == 1
+        wit.write_text(source.replace('claim-id: async func', 'claim-id-drifted: async func', 1))
         code, out = check(copy, env)
         drifted = [line for line in out.splitlines() if 'DRIFT in' in line]
         if code != 1:

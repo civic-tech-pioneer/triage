@@ -92,10 +92,16 @@ fn boards() -> Result<Vec<Board>, String> {
             serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
         })
 }
+fn commit_error(error: state::StateError) -> String {
+    match error {
+        state::StateError::Conflict => "conflict".into(),
+        state::StateError::Refused(_) => "state_unavailable".into(),
+    }
+}
 fn save(boards: &[Board]) -> Result<(), String> {
     let bytes = serde_json::to_vec(boards).map_err(|_| "encode_error".to_string())?;
     state::put("boards", &bytes).map_err(|_| "state_unavailable".to_string())?;
-    state::commit().map_err(|_| "state_unavailable".to_string())?;
+    state::commit().map_err(commit_error)?;
     Ok(())
 }
 fn board(id: &str) -> Result<Board, String> {
@@ -1351,6 +1357,22 @@ mod s538_tests {
             assert_eq!(code, expected);
             assert!(!code.contains("claim-held") && code != "session-limit");
         }
+    }
+}
+
+#[cfg(test)]
+mod s547_commit_error_tests {
+    use super::*;
+
+    #[test]
+    fn ac1_commit_conflict_has_distinct_code_f_top_2() {
+        assert_eq!(commit_error(state::StateError::Conflict), "conflict");
+        assert_eq!(
+            commit_error(state::StateError::Refused(
+                watane::host::refusal::Code::Internal
+            )),
+            "state_unavailable"
+        );
     }
 }
 

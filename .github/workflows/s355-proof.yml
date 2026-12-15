@@ -49,3 +49,6 @@ jobs:
       - name: AC1 F-ITM-1 — reload and approve in Chromium
         run: python3 tests/regress_S355_approval_probe.py
         working-directory: triage
+      - name: S538 F-AGT-4 F-RNK-1 — awaited role turns on pinned providers
+        run: python3 tests/regress_S285_slow_agent.py
+        working-directory: triage

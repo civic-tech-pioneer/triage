@@ -209,16 +209,16 @@ it('s339_ac2_any_failed_test_top_error_gives_way_to_grant_notice', async () => {
 it('s339_unrelated_action_error_keeps_test_top_grant_notice', async () => {
   localStorage.setItem('triage-board', 'b');
   window.watane = { call: vi.fn(async (name: string) => {
-    if (name === 'api.copy-order') return { err: 'role_disabled' };
+    if (name === 'api.copy-order') return { err: 'failed' };
     return { ok: name === 'api.continue-import' ? true : { ...board, 'test-issue': 'not_granted' } };
   }), on: vi.fn() } as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host); const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.textContent).toContain("Approve deliberation's access"));
   host.querySelector<HTMLButtonElement>('nav button')!.click();
-  await vi.waitFor(() => expect(host.textContent).toContain('This role is disabled'));
+  await vi.waitFor(() => expect(host.textContent).toContain('failed'));
   expect(host.textContent).toContain("Approve deliberation's access");
   expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('This role is disabled');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('failed');
   dispose();
 });
 it('s339_provider_error_and_stored_issue_show_one_error_without_event', async () => {

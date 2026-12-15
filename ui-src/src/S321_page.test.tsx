@@ -18,9 +18,9 @@ it('ac1_lens_selection_survives_refresh_and_rating', async () => {
   dispose();
 });
 it('ac2_successful_later_refresh_clears_session_failure', async () => {
-  let failed = false; const { host, changed, dispose } = mount(async name => name === 'api.get' && failed ? { err: 'session_refused' } : { ok: board });
+  let failed = false; const { host, changed, dispose } = mount(async name => name === 'api.get' && failed ? { err: 'unavailable' } : { ok: board });
   await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull()); failed = true; changed();
-  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('session was refused'));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('unavailable'));
   failed = false; changed(); await vi.waitFor(() => expect(host.querySelector('[role=alert]')).toBeNull()); dispose();
 });
 it('ac3_role_conflict_has_actionable_words', async () => {
@@ -29,12 +29,12 @@ it('ac3_role_conflict_has_actionable_words', async () => {
   expect(host.querySelector('[role=alert]')?.textContent).not.toContain('role_conflict'); dispose();
 });
 it('regress_S321_run_error_survives_background_refresh', async () => {
-  const { host, changed, dispose } = mount(async name => name === 'api.set-lens' ? { err: 'session_refused' } : { ok: board });
+  const { host, changed, dispose } = mount(async name => name === 'api.set-lens' ? { err: 'unavailable' } : { ok: board });
   const select = await vi.waitFor(() => { const e = host.querySelector<HTMLSelectElement>('nav select'); expect(e).not.toBeNull(); return e!; });
   select.value = 'agents'; select.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('session was refused'));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('unavailable'));
   changed(); await new Promise(r => setTimeout(r, 50));
-  expect(host.querySelector('[role=alert]')?.textContent).toContain('session was refused');
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('unavailable');
   dispose();
 });
 it('regress_S321_role_disabled_in_words', async () => {

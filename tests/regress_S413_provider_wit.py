@@ -46,6 +46,14 @@ def main():
         code, out = check(copy, env, '--write')
         if code != 0:
             failures.append(f'refresh: exit {code}, want 0\n{out}')
+        clocks = copy / 'wit/deps/wasi-clocks/clocks.wit'
+        original_clocks = clocks.read_text()
+        clocks.write_text(original_clocks + '\n// S547 drift probe\n')
+        code, out = check(copy, env)
+        drifted = [line for line in out.splitlines() if 'DRIFT in' in line]
+        if code != 1 or len(drifted) != 1 or 'DRIFT in wit/deps/wasi-clocks' not in drifted[0]:
+            failures.append(f'wasi-clocks drift: want one wasi-clocks DRIFT line, got exit {code}\n{out}')
+        clocks.write_text(original_clocks)
         code, out = check(copy, env)
         if code != 0:
             failures.append(f'after refresh: exit {code}, want 0\n{out}')

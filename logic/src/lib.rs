@@ -557,8 +557,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
                     direction: rating::Direction::Value,
                     weight: 1000,
                     dropped: false,
-                }
-                .to_owned(),
+                },
             )
             .await?,
         };
@@ -1182,14 +1181,13 @@ impl api::Guest for Mod {
                 direction,
                 weight,
                 dropped: false,
-            }
-            .to_owned(),
+            },
         )
         .await?;
         if let Some(profile) = board.rater_profile {
             rating::configure_role(
                 board.scale.to_owned(),
-                rater_role(&name).to_owned(),
+                rater_role(&name),
                 profile.to_owned(),
                 id.to_owned(),
                 false,
@@ -1213,7 +1211,7 @@ impl api::Guest for Mod {
             .ok_or("dimension_missing")?;
         rating::role_turn(
             board.scale.to_owned(),
-            rater_role(&dim.name).to_owned(),
+            rater_role(&dim.name),
             subject.to_owned(),
             dimension.to_owned(),
         )
@@ -1239,7 +1237,7 @@ impl api::Guest for Mod {
         let pair = choose_pair(pairs, &skip)?;
         ranking::role_turn(
             board.ranking.to_owned(),
-            format!("comparer-{profile}").to_owned(),
+            format!("comparer-{profile}"),
             profile.to_owned(),
             rank_lens.to_owned(),
             Some(pair.id.clone()),
@@ -1365,7 +1363,7 @@ mod s547_commit_error_tests {
     use super::*;
 
     #[test]
-    fn ac1_commit_conflict_has_distinct_code_f_top_2() {
+    fn ac1_commit_conflict_has_distinct_code_f_itm_2() {
         assert_eq!(commit_error(state::StateError::Conflict), "conflict");
         assert_eq!(
             commit_error(state::StateError::Refused(

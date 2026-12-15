@@ -19,7 +19,7 @@ for (const conflicts of [1, 2]) {
     const dispose = render(() => <App />, host);
     if (conflicts === 1) {
       await vi.waitFor(() => expect(host.querySelector('nav select')).not.toBeNull());
-      expect(steps).toBe(2); // F-TOP-2: a second page can continue after its first conflict.
+      expect(steps).toBe(2); // F-ITM-2: a second page can continue after its first conflict.
       expect(host.querySelector('[role=alert]')).toBeNull();
     } else {
       await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('busy'));

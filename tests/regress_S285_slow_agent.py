@@ -6,6 +6,7 @@ release. Only the real provider path proves claim release across the mods.
 """
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -125,7 +126,6 @@ def main():
             assert compared == pair, (compared, pair)  # F-RNK-1 S538: triage names its next-pairs choice.
             print('regress_S285_slow_agent: ok (awaited rater and comparer)')
         finally:
-            import subprocess
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
                            env=env, capture_output=True)
 

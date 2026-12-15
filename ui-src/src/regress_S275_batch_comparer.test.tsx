@@ -34,6 +34,7 @@ it('s538_f_agt_4_batch_comparer_skips_held_pair', async () => {
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer').length).toBeGreaterThan(1));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(host.textContent).not.toContain('claim-held');
+  expect(host.querySelector('[role=status]')?.textContent).toContain('Skipped 1 held pair.');
   expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer')[1][1].skip).toEqual(['pair:1']);
   dispose();
 });

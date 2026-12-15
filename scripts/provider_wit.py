@@ -8,8 +8,9 @@ works on copies in a temporary folder, so no checkout changes unless --write is 
 
 1. copies triage, each mod triage needs directly or through another provider, and the agent mock
    (../agentic-harness/mock, which stands in for mods:agent as in the S345 and S355 tests);
-2. gives every copy the host interface of the pinned watane-dev (what `watane-dev new` writes),
-   since `watane-dev add` refuses two copies of it that differ, and the providers' own copies lag;
+2. empties triage's dependency copies except watane-host, then gives every copy
+   the pinned watane-dev host interface (what `watane-dev new` writes), since
+   `watane-dev add` refuses two copies of it that differ;
 3. runs `watane-dev add` for each provider, providers first, ending with triage's own;
 4. compares the result with triage's wit/deps/ and deps.json, and names each provider that differs.
 
@@ -67,6 +68,9 @@ def stage(work, base, mock):
     """Copies triage and every provider it needs into work; returns name -> its copy."""
     copies = {'triage': work / 'triage'}
     shutil.copytree(ROOT, copies['triage'], ignore=IGNORE)
+    for dependency in (copies['triage'] / 'wit/deps').iterdir():
+        if dependency.name != 'watane-host':
+            shutil.rmtree(dependency)
     todo = providers(copies['triage'])
     while todo:
         name = todo.pop()

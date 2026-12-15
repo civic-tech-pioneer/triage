@@ -106,7 +106,7 @@ mod tests {
                 calls.push((id, subject, milli, label, source, mode));
                 std::future::ready(Ok("draft:1".into()))
             },
-            "ranking:1",
+            "ranking:7",
             "item:1",
             600,
             "scale:7",
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(
             calls,
             [(
-                "ranking:1".into(),
+                "ranking:7".into(),
                 "item:1".into(),
                 600,
                 "rating score".into(),

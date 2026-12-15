@@ -231,6 +231,14 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   run on board B then receives `session-limit`, even though B starts its own
   raters one at a time. Triage names B and stops that batch (F-AGT-4).
 
+- **Two pages that continue the same import at once.** Their `continue-import`
+  calls race on the commit of triage's own `boards` state; one page shows an
+  error until it is reloaded. No data is lost (#138 names the conflict).
+
+- **Copy order can meet a board read.** `copy-order` reads the board outside
+  the page's read queue, so it can overlap an event refresh and meet
+  ranking's index conflict (ranking#131).
+
 - **Provider fake arguments are not observable in contract tests.** Contract tests
   cannot see the arguments sent to provider fakes; the one-line wrappers'
   arguments are pinned only by review. Refusal contracts do catch

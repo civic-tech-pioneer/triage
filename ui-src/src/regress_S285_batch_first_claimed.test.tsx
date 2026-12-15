@@ -1,4 +1,4 @@
-/** Regression from review r2 F2.1: the batch comparer stops quietly when its first run is already_claimed (design/TECHNICAL.md section 5). */
+/** S538 regression: the batch quietly skips a first held pair (design/TECHNICAL.md section 5). */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
@@ -14,11 +14,11 @@ const board: Board = {
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
-it('regress_S285_batch_first_already_claimed', async () => {
+it('s538_f_agt_4_batch_first_claim_held', async () => {
   localStorage.setItem('triage-board', board.id);
-  // Another session holds the comparer claim, so the very first run-comparer is refused.
-  const call = vi.fn(async (name: string) => {
-    if (name === 'api.run-comparer') return { err: 'already_claimed' };
+  // Another session holds the first pair. The next selection has no pair left.
+  const call = vi.fn(async (name: string, args: { skip?: string[] }) => {
+    if (name === 'api.run-comparer') return args.skip?.length ? { err: 'no-pair' } : { err: 'claim-held:pair:1' };
     if (name === 'api.continue-import') return { ok: true };
     return { ok: board };
   });

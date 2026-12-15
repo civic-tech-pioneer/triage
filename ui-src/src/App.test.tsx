@@ -140,13 +140,12 @@ describe('triage page', () => {
     expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));
     dispose();
   });
-  it('s285_batch_completes_pending_and_each_claimed_pair_before_the_next', async () => {
+  it('s538_f_rnk_1_batch_awaits_each_comparer_turn', async () => {
     localStorage.setItem('triage-board', sample.id);
     const comparing = { ...sample, 'comparer-profile': 'comparer' };
-    let claimed: string | null = null; let next = 1;
-    const call = vi.fn(async (name: string, args: { pair?: string }) => {
-      if (name === 'api.run-comparer') { if (claimed) return { err: 'already_claimed' }; if (next > 3) return { err: 'no_pair' }; claimed = `pair:${next++}`; return { ok: claimed }; }
-      if (name === 'api.complete-comparer') { if (args.pair === claimed) claimed = null; return { ok: 'a:1' }; }
+    let next = 1;
+    const call = vi.fn(async (name: string) => {
+      if (name === 'api.run-comparer') return next > 3 ? { err: 'no-pair' } : { ok: `pair:${next++}` };
       return { ok: name === 'api.continue-import' ? true : comparing };
     });
     window.watane = { call, on: vi.fn() } as unknown as typeof window.watane;
@@ -155,12 +154,12 @@ describe('triage page', () => {
     const button = (text: string) => [...host.querySelectorAll('button')].find(row => row.textContent === text)!;
     await vi.waitFor(() => expect(button('Run comparer')).toBeDefined());
     button('Run comparer').click();
-    await vi.waitFor(() => expect(host.textContent).toContain('Complete comparer: pair:1'));
+    await vi.waitFor(() => expect(button('Run comparer').disabled).toBe(false));
     button('Run up to 20 pairs').click();
     await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.run-comparer')).toHaveLength(4));
     await vi.waitFor(() => expect(button('Run up to 20 pairs').disabled).toBe(false));
-    const pairs = call.mock.calls.filter(([name]) => name.endsWith('-comparer')).map(([name, args]) => `${name}:${args.pair ?? ''}`);
-    expect(pairs).toEqual(['api.run-comparer:', 'api.complete-comparer:pair:1', 'api.run-comparer:', 'api.complete-comparer:pair:2', 'api.run-comparer:', 'api.complete-comparer:pair:3', 'api.run-comparer:']);
+    const pairs = call.mock.calls.filter(([name]) => name.endsWith('-comparer'));
+    expect(pairs).toHaveLength(4);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).not.toContain('Complete comparer:');
     dispose();

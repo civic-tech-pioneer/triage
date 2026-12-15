@@ -26,25 +26,6 @@ export const readMarkdown = async (file: File): Promise<string> => {
   if (file.size > 1_000_000) throw new Error('Markdown file exceeds the 1,000,000 byte call limit');
   return file.text();
 };
-/** Waits for an agent's answer: attitudes reports `session_incomplete` until the role's session is idle. */
-export const ANSWER_WAIT = { first: 100, most: 2000, limit: 600_000 };
-export const awaitAnswer = async <T,>(complete: () => Promise<T>): Promise<T> => {
-  const start = Date.now();
-  for (let delay = ANSWER_WAIT.first; ; delay = Math.min(delay * 2, ANSWER_WAIT.most)) {
-    try { return await complete(); }
-    catch (reason) { if (!String(reason).includes('session_incomplete') || Date.now() - start > ANSWER_WAIT.limit) throw reason; }
-    await new Promise(resolve => setTimeout(resolve, delay));
-  }
-};
-type Pending = { raters: { subject: string; dimension: string }[]; pairs: string[] };
-/** Pending raters and pairs, kept per board so a reload can still complete them (their claims outlive the page). */
-const loadPending = (id: string): Pending => {
-  try { const kept = JSON.parse(localStorage.getItem(`triage-pending:${id}`) ?? '') as Pending; return { raters: kept.raters ?? [], pairs: kept.pairs ?? [] }; }
-  catch { return { raters: [], pairs: [] }; }
-};
-const savePending = (id: string, pending: Pending) => {
-  try { if (id) localStorage.setItem(`triage-pending:${id}`, JSON.stringify(pending)); } catch { /* the page still works for this visit */ }
-};
 type OpenArgs = { space: string; source: string; markdown: string; 'rater-profile': string | null; 'comparer-profile': string | null; 'deliberation-roles': string[] };
 /** A Create board that waits for approvals, kept so a page reload can still make it (#71); false when the browser refuses. */
 const PENDING_OPEN = 'triage-pending-open';
@@ -90,7 +71,6 @@ export default function App() {
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [importing, setImporting] = createSignal(false);
-  const [pending, setPending] = createSignal<Pending>(loadPending(boardId()));
   const [grantWait, setGrantWait] = createSignal<string | null>(keptOpen()?.space ?? null);
   const [openKept, setOpenKept] = createSignal(true); // false: the browser refused to keep the pending Create board
   let pendingOpen: OpenArgs | null = keptOpen();
@@ -104,12 +84,6 @@ export default function App() {
   let disposed = false;
   let eventRefreshRunning = false;
   let eventRefreshQueued = false;
-  const pendingRaters = () => pending().raters;
-  const pendingPairs = () => pending().pairs;
-  const keep = (next: Pending) => { setPending(next); savePending(boardId(), next); };
-  const addRater = (subject: string, dimension: string) => { if (!pendingRaters().some(item => item.subject === subject && item.dimension === dimension)) keep({ ...pending(), raters: [...pendingRaters(), { subject, dimension }] }); };
-  const dropRater = (subject: string, dimension: string) => keep({ ...pending(), raters: pendingRaters().filter(item => item.subject !== subject || item.dimension !== dimension) });
-  const addPair = (pair: string) => keep({ ...pending(), pairs: [...pendingPairs(), pair] });
   const siblingUrl = (host: string) => { const url = new URL(window.location.href); url.hostname = url.hostname.replace(/^[^.]+/, host); url.pathname = '/'; url.search = ''; url.hash = ''; return url.toString(); };
   const attitudesUrl = () => siblingUrl('attitudes');
   const ratingUrl = () => siblingUrl('rating');
@@ -120,7 +94,7 @@ export default function App() {
   const item$ = (subject: string) => board()?.items.find(entry => entry.subject === subject);
   const lens = () => ({ population: population() });
   const refresh = async (id = boardId()) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
-  const errorMessage = (reason: unknown, fromTestTop = false) => { const code = String(reason); return code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : code; };
+  const errorMessage = (reason: unknown, fromTestTop = false) => { const code = String(reason); return code.includes('session-limit') ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this batch again later.` : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('role_disabled') ? 'This role is disabled. Enable it in Attitudes, then try again.' : code.includes('session_refused') ? 'The session was refused. Check the role and its profile in Attitudes, then try again.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : code; };
   const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other') => { setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; setError(errorMessage(reason, source === 'test-top')); } finally { setBusy(false); } };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
@@ -137,7 +111,7 @@ export default function App() {
     let id: string;
     try { id = await call<string>('open-board', args); setGrantWait(null); pendingOpen = null; keepOpen(null); }
     catch (reason) { if (String(reason).includes('not_granted')) { pendingOpen = args; setGrantWait(args.space); setOpenKept(keepOpen(args)); } else { pendingOpen = null; keepOpen(null); } throw reason; }
-    setBoardId(id); localStorage.setItem('triage-board', id); setPending(loadPending(id));
+    setBoardId(id); localStorage.setItem('triage-board', id);
     if (!boards().some(known => known.id === id)) setBoards([...boards(), { id, space: args.space, source: args.source }]);
     await finishImport(id);
     await refresh(id);
@@ -165,59 +139,36 @@ export default function App() {
   });
   const rate = (subject: string, dimension: string, milli: number) => run(async () => { await call<string>('rate', { board: boardId(), subject, dimension, milli }); await refresh(); });
   const compare = (a: string, b: string, choice: string) => run(async () => { await call<string>('prefer', { board: boardId(), a, b, choice }); await refresh(); });
-  const completePair = async (pair: string) => {
-    try { await awaitAnswer(() => call<string>('complete-comparer', { board: boardId(), pair })); }
-    catch (reason) { if (!String(reason).includes('claim_missing')) throw reason; } // the claim expired: nothing left to complete
-    keep({ ...pending(), pairs: pendingPairs().filter(id => id !== pair) });
-  };
-  // Ranking holds one claim per role until it is completed: wait for each pair's answer before the next.
+  // Each awaited comparer turn releases its claim before the next turn starts.
   const runPairs = () => batch(async () => {
-    for (const pair of pendingPairs()) await completePair(pair);
     let compared = 0; let none = false;
-    for (; compared < 20; compared++) {
-      setProgress(`Comparing pair ${compared + 1} of up to 20…`);
-      let pair: string;
-      try { pair = await call<string>('run-comparer', { board: boardId(), lens: lens() }); }
+    const skipped: string[] = [];
+    for (let attempted = 0; attempted < 20; attempted++) {
+      setProgress(`Comparing pair ${attempted + 1} of up to 20…`);
+      try { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: skipped }); compared++; }
       catch (reason) {
-        none = String(reason).includes('no_pair');
-        if (none || String(reason).includes('already_claimed')) break;
+        none = String(reason).includes('no-pair');
+        if (none) break;
+        const held = String(reason).match(/claim-held:([^\s]+)/);
+        if (held) { skipped.push(held[1]); continue; } // F-AGT-4
         throw reason;
       }
-      addPair(pair);
-      await completePair(pair);
     }
     setProgress(compared === 0 && none ? 'No pairs left to compare.' : `Compared ${compared} ${compared === 1 ? 'pair' : 'pairs'}.${none ? ' No more pairs left.' : ''}`);
     await refresh();
   });
   /** A batch run reports its progress; a failed batch leaves no stale count behind (#19, #21). */
   const batch = (action: () => Promise<void>) => run(async () => { setProgress(''); try { await action(); } catch (reason) { setProgress(''); throw reason; } });
-  // Rating holds a rater's claim until it is completed: a refused run is a rater still pending.
-  const runRater = async (subject: string, dimension: string) => {
-    try { await call<string>('run-rater', { board: boardId(), subject, dimension }); }
-    catch (reason) { if (!String(reason).includes('already_claimed')) throw reason; }
-    addRater(subject, dimension);
-  };
-  const completeRater = async (rater: { subject: string; dimension: string }) => {
-    try { await awaitAnswer(() => call<string>('complete-rater', { board: boardId(), subject: rater.subject, dimension: rater.dimension })); }
-    catch (reason) { if (!String(reason).includes('claim_missing')) throw reason; }
-    dropRater(rater.subject, rater.dimension);
-  };
-  const completeRaters = async (subject: string) => { for (const rater of pendingRaters().filter(item => item.subject === subject)) await completeRater(rater); };
+  const runRater = (subject: string, dimension: string) => call<string>('run-rater', { board: boardId(), subject, dimension });
   const runAllRaters = () => batch(async () => {
-    // Claims left by earlier actions hold live sessions: complete them before any new one starts.
-    const held = [...pendingRaters()];
-    for (const [index, rater] of held.entries()) { setProgress(`Completing raters: ${index + 1} of ${held.length}…`); await completeRater(rater); }
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
-    // Each rater's answer before the next: a participant holds at most four live agent sessions,
-    // and completing a role ends its session (TECHNICAL, batch runs).
-    for (const [index, job] of jobs.entries()) { setProgress(`Running raters: ${index + 1} of ${jobs.length}…`); await runRater(job.subject, job.dimension); await completeRater(job); }
-    setProgress(`Ran ${jobs.length} ${jobs.length === 1 ? 'rater' : 'raters'}.`);
-    await refresh();
-  });
-  const completeAllRaters = () => batch(async () => {
-    const jobs = [...pendingRaters()];
-    for (const [index, job] of jobs.entries()) { setProgress(`Completing raters: ${index + 1} of ${jobs.length}…`); await completeRater(job); }
-    setProgress(`Completed ${jobs.length} ${jobs.length === 1 ? 'rater' : 'raters'}.`);
+    let completed = 0;
+    for (const [index, job] of jobs.entries()) {
+      setProgress(`Running raters: ${index + 1} of ${jobs.length}…`);
+      try { await runRater(job.subject, job.dimension); completed++; }
+      catch (reason) { if (String(reason).includes('claim-held')) continue; throw reason; } // F-AGT-4
+    }
+    setProgress(`Ran ${completed} ${completed === 1 ? 'rater' : 'raters'}.`);
     await refresh();
   });
   const copy = () => run(async () => {
@@ -242,7 +193,7 @@ export default function App() {
       });
     }, 50);
   };
-  const showBoard = (id: string) => { setBoardId(id); try { localStorage.setItem('triage-board', id); } catch { /* this visit still shows it */ } setPending(loadPending(id)); };
+  const showBoard = (id: string) => { setBoardId(id); try { localStorage.setItem('triage-board', id); } catch { /* this visit still shows it */ } };
   const findBoards = async () => {
     let known: unknown;
     try { known = await call<unknown>('list-boards', {}); } catch { return; } // an older logic: the form alone
@@ -295,8 +246,8 @@ export default function App() {
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>
       <Show when={progress()}><p role="status" class="hint">{progress()}</p></Show>
-      <section class="grid"><div class="panel"><h2>Order</h2><Show when={unplaced().length}>{count => <p class="hint">{count()} {count() === 1 ? 'item' : 'items'} not placed yet: compare {count() === 1 ? 'it' : 'them'}, or confirm {count() === 1 ? 'its draft prior' : 'their draft priors'} in <a href={attitudesUrl()}>Attitudes</a>. <a href={ratingUrl()}>Open Rating</a>.</p>}</Show><ol class="order"><For each={current().order}>{row => <li data-subject={row.subject} class={movement()[row.subject] ? "moved" : ""}><LinkBack link={item(row.subject)?.link}><Title text={row.title} /></LinkBack><span class="tag">{row.certainty}</span><small>{row.comparisons} {row.comparisons === 1 ? "comparison" : "comparisons"}</small><Show when={movement()[row.subject]}>{distance => <small role="status">Moved {distance() > 0 ? "up" : "down"} {Math.abs(distance())} {Math.abs(distance()) === 1 ? "place" : "places"}</small>}</Show><button aria-expanded={openDetail() === row.subject} onClick={() => showDetail(row.subject)}>Ratings for {row.title}</button><Show when={openDetail() === row.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For><For each={unplaced()}>{entry => <li class="unplaced"><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><span class="tag">not placed yet</span><button aria-expanded={openDetail() === entry.subject} onClick={() => showDetail(entry.subject)}>Ratings for {entry.title}</button><Show when={openDetail() === entry.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { const pair = await call<string>('run-comparer', { board: boardId(), lens: lens() }); addPair(pair); await refresh(); })}>Run comparer</button><button disabled={busy()} onClick={runPairs}>Run up to 20 pairs</button><For each={pendingPairs()}>{pair => <button disabled={busy()} onClick={() => run(async () => { await completePair(pair); await refresh(); })}>Complete comparer: {pair}</button>}</For></Show><Show when={activeItems().length > 1}><div class="compare"><h3>Compare two items</h3><label>First item <select aria-label="First item" value={compareA()} onChange={event => setCompareA(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><label>Second item <select aria-label="Second item" value={compareB()} onChange={event => setCompareB(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><div><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer first: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'a')}>Prefer first</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer second: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'b')}>Prefer second</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Equal: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'equal')}>Equal</button></div></div></Show></div>
-      <div class="panel"><h2>Rating</h2><label>Add dimension <input value={dimensionName()} onInput={event => setDimensionName(event.currentTarget.value)} /></label><button disabled={busy() || !dimensionName().trim()} onClick={() => run(async () => { await call<string>('add-dimension', { board: boardId(), name: dimensionName(), direction: 'value', weight: 1000 }); setDimensionName(''); await refresh(); })}>Add</button><Show when={current()['rater-profile']}><button disabled={busy()} onClick={runAllRaters}>Run raters for all items</button><Show when={pendingRaters().length}><button disabled={busy()} onClick={completeAllRaters}>Complete all raters</button></Show></Show><div class="items"><For each={activeItems()}>{entry => <article id={`item-${entry.subject}`}><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><p>{entry.body}</p><p><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong> · Score {formatScore(rating(entry.subject)?.score)}</p><For each={current().dimensions.filter(rateable)}>{dimension => <label>{dimension.name} <select aria-label={`${entry.title}: ${dimension.name}`} onChange={event => { if (event.currentTarget.value) void rate(entry.subject, dimension.id, Number(event.currentTarget.value)); }}><option value="">Rate…</option><For each={[1,2,3,4,5,6,7,8,9]}>{value => <option value={value * 1000}>{value}</option>}</For></select></label>}</For><Show when={current()['rater-profile']}><button disabled={busy()} onClick={() => run(async () => { for (const dimension of current().dimensions.filter(rateable)) await runRater(entry.subject, dimension.id); await refresh(); })}>Run rater</button><Show when={pendingRaters().some(item => item.subject === entry.subject)}><button disabled={busy()} onClick={() => run(async () => { await completeRaters(entry.subject); await refresh(); })}>Complete rater</button></Show></Show></article>}</For></div><Show when={current().items.some(entry => entry.gone)}><h3>Gone from source</h3><ul><For each={current().items.filter(entry => entry.gone)}>{entry => <li>{entry.title}</li>}</For></ul></Show></div></section>
+      <section class="grid"><div class="panel"><h2>Order</h2><Show when={unplaced().length}>{count => <p class="hint">{count()} {count() === 1 ? 'item' : 'items'} not placed yet: compare {count() === 1 ? 'it' : 'them'}, or confirm {count() === 1 ? 'its draft prior' : 'their draft priors'} in <a href={attitudesUrl()}>Attitudes</a>. <a href={ratingUrl()}>Open Rating</a>.</p>}</Show><ol class="order"><For each={current().order}>{row => <li data-subject={row.subject} class={movement()[row.subject] ? "moved" : ""}><LinkBack link={item(row.subject)?.link}><Title text={row.title} /></LinkBack><span class="tag">{row.certainty}</span><small>{row.comparisons} {row.comparisons === 1 ? "comparison" : "comparisons"}</small><Show when={movement()[row.subject]}>{distance => <small role="status">Moved {distance() > 0 ? "up" : "down"} {Math.abs(distance())} {Math.abs(distance()) === 1 ? "place" : "places"}</small>}</Show><button aria-expanded={openDetail() === row.subject} onClick={() => showDetail(row.subject)}>Ratings for {row.title}</button><Show when={openDetail() === row.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For><For each={unplaced()}>{entry => <li class="unplaced"><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><span class="tag">not placed yet</span><button aria-expanded={openDetail() === entry.subject} onClick={() => showDetail(entry.subject)}>Ratings for {entry.title}</button><Show when={openDetail() === entry.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: [] }); await refresh(); })}>Run comparer</button><button disabled={busy()} onClick={runPairs}>Run up to 20 pairs</button></Show><Show when={activeItems().length > 1}><div class="compare"><h3>Compare two items</h3><label>First item <select aria-label="First item" value={compareA()} onChange={event => setCompareA(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><label>Second item <select aria-label="Second item" value={compareB()} onChange={event => setCompareB(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><div><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer first: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'a')}>Prefer first</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer second: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'b')}>Prefer second</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Equal: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'equal')}>Equal</button></div></div></Show></div>
+      <div class="panel"><h2>Rating</h2><label>Add dimension <input value={dimensionName()} onInput={event => setDimensionName(event.currentTarget.value)} /></label><button disabled={busy() || !dimensionName().trim()} onClick={() => run(async () => { await call<string>('add-dimension', { board: boardId(), name: dimensionName(), direction: 'value', weight: 1000 }); setDimensionName(''); await refresh(); })}>Add</button><Show when={current()['rater-profile']}><button disabled={busy()} onClick={runAllRaters}>Run raters for all items</button></Show><div class="items"><For each={activeItems()}>{entry => <article id={`item-${entry.subject}`}><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><p>{entry.body}</p><p><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong> · Score {formatScore(rating(entry.subject)?.score)}</p><For each={current().dimensions.filter(rateable)}>{dimension => <label>{dimension.name} <select aria-label={`${entry.title}: ${dimension.name}`} onChange={event => { if (event.currentTarget.value) void rate(entry.subject, dimension.id, Number(event.currentTarget.value)); }}><option value="">Rate…</option><For each={[1,2,3,4,5,6,7,8,9]}>{value => <option value={value * 1000}>{value}</option>}</For></select></label>}</For><Show when={current()['rater-profile']}><button disabled={busy()} onClick={() => run(async () => { for (const dimension of current().dimensions.filter(rateable)) await runRater(entry.subject, dimension.id); await refresh(); })}>Run rater</button></Show></article>}</For></div><Show when={current().items.some(entry => entry.gone)}><h3>Gone from source</h3><ul><For each={current().items.filter(entry => entry.gone)}>{entry => <li>{entry.title}</li>}</For></ul></Show></div></section>
       <section class="panel" aria-label="Top, tested"><h2>Top, tested</h2><Show when={error() && failedTestTop.current === 'host' ? null : current()['test-issue']}>{issue => <p role={error() && failedTestTop.current !== 'err' ? undefined : 'alert'} class="error"><Show when={issue().includes('not_granted')} fallback={errorMessage(issue(), true)}>Approve deliberation's access to triage items in <a href={attitudesUrl()}>Attitudes</a>, then try again.</Show></p>}</Show><ul class="tested"><For each={current().tested}>{row => <li><strong>{item$(row.subject)?.title ?? 'Unknown item'}</strong> <span>{row.answer === null ? 'no answer yet' : `answer ${(row.answer / 1000).toFixed(2)}`}</span><Show when={row['holds-up'] !== null}><span> holds up draft {((row['holds-up'] as number) / 1000).toFixed(1)}</span></Show> <a href={deliberationUrl()}>Open in Deliberation</a></li>}</For></ul><p class="hint">The "holds up" draft counts once confirmed in Attitudes.</p><button disabled={busy()} onClick={() => run(async () => { try { const result = await window.watane.call('api.test-top', { board: boardId() }); if ('err' in result) { failedTestTop.current = 'err'; throw new Error(result.err); } } catch (reason) { if (failedTestTop.current !== 'err') failedTestTop.current = 'host'; await refresh().catch(() => undefined); if (failedTestTop.current === 'err' && String(reason).includes('not_granted') && board()?.['test-issue']?.includes('not_granted')) return; throw reason; } await refresh(); }, 'test-top')}>{current().tested.length || current()['test-issue'] ? 'Test the top again' : 'Test the top'}</button></section>
       <section class="panel" aria-label="Worklist"><h2>Worklist</h2><ol class="work"><For each={current().work}>{work => <li><button onClick={() => document.getElementById(`item-${work.subject}`)?.scrollIntoView()}>{work.need}: {item(work.subject)?.title ?? 'Unknown item'}<Show when={work.other}>{other => <> ↔ {item(other())?.title ?? 'Unknown item'}</>}</Show></button><p>{work.reason}</p><small>{work.source} · priority {(work.priority / 1000).toFixed(2)}</small><Show when={work.source === 'deliberation'}><p><strong>crux</strong></p><a href={deliberationUrl()}>Open in Deliberation</a></Show><Show when={work.source === 'deliberation' ? null : work.other}>{other => <div class="compare"><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Prefer ${item(work.subject)?.title ?? 'Unknown item'} over ${item(other())?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'a')}>Prefer {item(work.subject)?.title ?? 'Unknown item'}</button><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Prefer ${item(other())?.title ?? 'Unknown item'} over ${item(work.subject)?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'b')}>Prefer {item(other())?.title ?? 'Unknown item'}</button><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Equal: ${item(work.subject)?.title ?? 'Unknown item'} and ${item(other())?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'equal')}>Equal</button></div>}</Show></li>}</For></ol></section>
       <p class="hint">Your ratings and comparisons are drafts until confirmed in <a href={attitudesUrl()}>Attitudes</a>. Enable chosen roles there before running them.</p>

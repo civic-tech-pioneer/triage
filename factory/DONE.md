@@ -323,3 +323,12 @@ Upkeep lane. Sketched 2026-12-15 by Deputy Paper, without a spec-check (upkeep: 
 - Protects: core (#138), else polish.
 - PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part.
 - Done 2026-12-15 (PR #141, rebase d3c0629e; builder Codex, reviewer Claude, 1 round: r1 0/7; adversary not run (no boundaries), user-sim REJECTED 1 = ranking#131, fixed by ranking S544 the same hour; about 1.5 h from PR to merge). Digest: triage's own board commit conflict retries and finishes; batch runs keep their completed count on a session limit; refreshes queue. Accepted A1.1 (until triage pins ranking with S544) and A1.2; leftovers #142.
+
+### S552: triage upkeep (#142, S547 leftovers)
+Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
+1. Core first: move triage's ranking pin (the provider set in `.github/workflows/provider-wit.yml` and `scripts/provider_pins.py`) to a ranking commit that carries S544 (ranking#134, merge 3f13e422, which fixes ranking#131); refresh `wit/deps/` if the copies drift. Then re-run the two-tab import story the S547 user-sim rejected: two pages continue the same import at once, and neither keeps `state key "ranking-index" changed` until reload. Record what still holds in `design/TECHNICAL.md` 7 (A1.1 ends with the pin; A1.2 stays: a retried import step can leave an orphan attitudes subject).
+2. Then P1.2 (a mount-time `conflict` host error reaches the person in plain words, can be tried again, and a later refresh clears it; the review holds a red test), P1.3, P1.4, P1.5, P1.7 where cheap.
+- Touches: triage `.github/workflows/provider-wit.yml`, `scripts/`, `wit/deps/`, `ui-src/`, `logic/`, its tests, `design/TECHNICAL.md` (section 7). Interfaces: none changed.
+- Protects: core (the pin and the two-tab story), else polish.
+- PR body: `Fixes #142` if all of it is done, else `Refs #142`.
+- Done 2026-12-16 (PR #144, rebase c9c3cfbb; builder Codex, reviewer Claude, 2 rounds: r1 1/4, r2 0/2; adversary not run (no boundaries), user-sim ACCEPTED at r2 with two and three tabs; ~3.5 h in flight). A busy board read on the page now offers "Try loading board again" and clears itself on the next refresh; ranking pinned at S544 (3f13e422) so concurrent imports and reads finish. Refs #142 (P1.6 left). Leftovers: #145 (polish), ranking#138 (slow imports on built-up data, unverified).

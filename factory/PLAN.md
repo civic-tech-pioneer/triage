@@ -4,14 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S552: triage upkeep (#142, S547 leftovers)
-Upkeep lane. Sketched 2026-12-15 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first: move triage's ranking pin (the provider set in `.github/workflows/provider-wit.yml` and `scripts/provider_pins.py`) to a ranking commit that carries S544 (ranking#134, merge 3f13e422, which fixes ranking#131); refresh `wit/deps/` if the copies drift. Then re-run the two-tab import story the S547 user-sim rejected: two pages continue the same import at once, and neither keeps `state key "ranking-index" changed` until reload. Record what still holds in `design/TECHNICAL.md` 7 (A1.1 ends with the pin; A1.2 stays: a retried import step can leave an orphan attitudes subject).
-2. Then P1.2 (a mount-time `conflict` host error reaches the person in plain words, can be tried again, and a later refresh clears it; the review holds a red test), P1.3, P1.4, P1.5, P1.7 where cheap.
-- Touches: triage `.github/workflows/provider-wit.yml`, `scripts/`, `wit/deps/`, `ui-src/`, `logic/`, its tests, `design/TECHNICAL.md` (section 7). Interfaces: none changed.
-- Protects: core (the pin and the two-tab story), else polish.
-- PR body: `Fixes #142` if all of it is done, else `Refs #142`.
-
 ## Sketched
 
 ## Done

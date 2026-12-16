@@ -6,14 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S566: triage upkeep: pin ranking with S544 and S559 (#142, #145)
-Upkeep lane. Sketched 2026-12-16 by Deputy Rock, without a spec-check (upkeep: each item is its issue's own check). Builder Codex, reviewer Claude.
-1. Core first (#142): move `PIN_RANKING` (and every other place that pins ranking) from 3f13e422 to ranking 2bada6a0, which carries ranking S544 (#131 fixed) and S559 (no order-changed flood on a built-up stack; interfaces unchanged). Re-run the two-tab import story the S547 user-sim rejected: two pages continue one import, and neither keeps `state key "ranking-index" changed` until reload. Then update `design/TECHNICAL.md` 7, "Two pages that continue the same import at once", to what holds now (A1.1 gone if the story passes; A1.2, an orphan attitudes subject after a retried step, stays recorded).
-2. Then #145: P2.1 (the red test for the `!!boardId()` guard), P2.2 (a neutral label such as "Refresh board", or a short loading state). #142 P1.6 only if cheap.
-- Touches: triage `.github/workflows/` (the pin), `ui-src/src/App.tsx` and its tests, `tests/`, `design/TECHNICAL.md` section 7. Interfaces: none changed (C-ranking as at 2bada6a0).
-- Protects: core (#142 pin and story), else polish.
-- PR body: `Fixes #<n>` for each issue fixed, `Refs #<n>` for one fixed in part (comment the parts still open on the issue).
-
 ## Done
 
 ## Deputy decisions

@@ -96,6 +96,7 @@ it('s566_ac1_conflict_without_board_has_no_refresh_action', async () => {
   await vi.waitFor(() => expect(create()?.disabled).toBe(false));
   create()!.click();
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('busy'));
+  // F-ITM-1: a failed board creation has no board id to refresh.
   expect(Array.from(host.querySelectorAll('button')).some(entry => entry.textContent === 'Refresh board')).toBe(false);
   expect(call.mock.calls.some(([name, args]) => (name === 'api.get' || name === 'api.continue-import') && args?.board === '')).toBe(false);
   dispose();

@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from regress_S345_triage_item_read import call, check_pins, serve
+from provider_pins import pins
 
 SPACE = 'overlap'
 PLAN = ''.join(f'- Item {n}\n' for n in range(25))
@@ -25,6 +26,7 @@ def ok(preview, package, name, args):
 
 def main():
     check_pins()
+    assert pins()['ranking'] == '2bada6a0f8038f5007d6230ddd356f19ce56a32e', 'F-ITM-2: ranking S559 pin'
     with tempfile.TemporaryDirectory(prefix='triage-s538-get-') as directory:
         tmp = Path(directory)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))
@@ -65,6 +67,10 @@ def main():
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = list(pool.map(lambda _: call(preview, 'triage', 'api.get', get), range(2)))
             assert all('ok' in result for result in results), ('F-ITM-2: concurrent board reads', results)
+            for _ in range(2):
+                result = call(preview, 'triage', 'api.get', get)
+                assert 'ok' in result, ('F-ITM-2: later page read needs no reload', result)
+                assert len(result['ok']['items']) == 25, ('F-ITM-2: both pages see all items', result)
             print('regress_S538_concurrent_get: ok (two import continuations and concurrent board reads)')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

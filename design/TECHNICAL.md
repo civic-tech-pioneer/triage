@@ -236,9 +236,11 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   `conflict` for that case, distinct from `state_unavailable`; the page retries
   the failed import step once from the latest board state. A second conflict
   says the board is busy and invites another try. Each state write is explicitly
-  committed before the next awaited provider call. With ranking S544 pinned,
-  a concurrent board read no longer keeps a `ranking-index` conflict until
-  reload (ranking#131). A retried step can still leave an orphan attitudes
+  committed before the next awaited provider call. With ranking S544 and S559
+  pinned at `2bada6a0`, concurrent continuations finish and subsequent board
+  reads do not keep a `ranking-index` conflict until reload (ranking#131).
+  S559 also avoids an `order-changed` flood on a built-up stack. A retried step
+  can still leave an orphan attitudes
   subject if its commit conflicts after subject creation; the board and
   ranking remain consistent, but that subject is not reclaimed.
 

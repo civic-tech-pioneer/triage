@@ -52,6 +52,6 @@ jobs:
       - name: S538 F-AGT-4 F-RNK-1 — awaited role turns on pinned providers
         run: python3 tests/regress_S285_slow_agent.py
         working-directory: triage
-      - name: S538 F2.1 — direct concurrent-get provider probe
+      - name: S566 F-ITM-2 — concurrent provider calls and two-page import
         run: python3 tests/regress_S538_concurrent_get.py
         working-directory: triage

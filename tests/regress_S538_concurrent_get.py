@@ -3,6 +3,7 @@
 The page serializes its own reads, but separate pages can still overlap. The pinned
 ranking must not return its former ranking-index conflict to either caller.
 """
+import json
 import os
 import subprocess
 import sys
@@ -11,11 +12,32 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from regress_S345_triage_item_read import call, check_pins, serve
+from regress_S345_triage_item_read import call, check_pins, page_url, serve
 from provider_pins import pins
 
 SPACE = 'overlap'
 PLAN = ''.join(f'- Item {n}\n' for n in range(25))
+
+TWO_TABS = r"""
+const { chromium } = require('playwright');
+const url = process.argv[1];
+(async () => {
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox']});
+  try {
+    const context = await browser.newContext();
+    const tabs = await Promise.all([context.newPage(), context.newPage()]);
+    await Promise.all(tabs.map(tab => tab.goto(url)));
+    await Promise.all(tabs.map(tab => tab.locator('.items article').nth(39).waitFor({timeout: 120000})));
+    for (const tab of tabs) {
+      await tab.getByRole('alert').filter({hasText: 'busy'}).waitFor({state: 'hidden', timeout: 120000});
+      const body = await tab.locator('body').innerText();
+      if (body.includes('state key "ranking-index" changed')) throw new Error('persistent ranking-index conflict');
+      if (await tab.locator('.items article').count() !== 40) throw new Error('incomplete board in a tab');
+    }
+    console.log(JSON.stringify({ok: true, tabs: tabs.length}));
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
 
 
 def ok(preview, package, name, args):
@@ -71,7 +93,14 @@ def main():
                 result = call(preview, 'triage', 'api.get', get)
                 assert 'ok' in result, ('F-ITM-2: later page read needs no reload', result)
                 assert len(result['ok']['items']) == 25, ('F-ITM-2: both pages see all items', result)
-            print('regress_S538_concurrent_get: ok (two import continuations and concurrent board reads)')
+            reloaded = call(preview, 'triage', 'api.reload', {
+                'board': board, 'markdown': ''.join(f'- Item {n}\n' for n in range(40))})
+            assert 'ok' in reloaded, ('F-ITM-2: start a second import for two tabs', reloaded)
+            browser = subprocess.run(['node', '-e', TWO_TABS, page_url(preview, 'triage')],
+                                     env=env, text=True, capture_output=True, timeout=180)
+            assert browser.returncode == 0, ('F-ITM-2: two tab import', browser.stdout, browser.stderr)
+            assert json.loads(browser.stdout.strip().splitlines()[-1]) == {'ok': True, 'tabs': 2}
+            print('regress_S538_concurrent_get: ok (concurrent calls, later reads, and two browser tabs)')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
                            env=env, capture_output=True)

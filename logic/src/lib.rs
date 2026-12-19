@@ -85,12 +85,80 @@ fn population_name(value: &api::Population) -> &'static str {
         api::Population::Both => "both",
     }
 }
-fn boards() -> Result<Vec<Board>, String> {
-    state::get("boards")
-        .map_err(|_| "state_unavailable".to_string())?
-        .map_or(Ok(Vec::new()), |bytes| {
-            serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
-        })
+#[derive(Clone, Serialize, Deserialize)]
+struct BoardHeader {
+    id: String,
+    source: String,
+    space: String,
+    scale: String,
+    ranking: String,
+}
+
+impl From<&Board> for BoardHeader {
+    fn from(board: &Board) -> Self {
+        Self {
+            id: board.id.clone(),
+            source: board.source.clone(),
+            space: board.space.clone(),
+            scale: board.scale.clone(),
+            ranking: board.ranking.clone(),
+        }
+    }
+}
+
+trait BoardStore {
+    fn get(&mut self, key: &str) -> Result<Option<Vec<u8>>, String>;
+    fn put(&mut self, key: &str, value: &[u8]) -> Result<(), String>;
+    fn commit(&mut self) -> Result<(), String>;
+}
+
+struct HostBoardStore;
+
+impl BoardStore for HostBoardStore {
+    fn get(&mut self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        state::get(key).map_err(|_| "state_unavailable".into())
+    }
+
+    fn put(&mut self, key: &str, value: &[u8]) -> Result<(), String> {
+        state::put(key, value).map_err(|_| "state_unavailable".into())
+    }
+
+    fn commit(&mut self) -> Result<(), String> {
+        state::commit().map_err(commit_error)
+    }
+}
+
+fn board_key(id: &str) -> String {
+    format!("board-state:{id}")
+}
+
+fn index_in(store: &mut impl BoardStore) -> Result<Option<Vec<BoardHeader>>, String> {
+    store
+        .get("board-index")?
+        .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into()))
+        .transpose()
+}
+
+fn legacy_boards_in(store: &mut impl BoardStore) -> Result<Vec<Board>, String> {
+    store.get("boards")?.map_or(Ok(Vec::new()), |bytes| {
+        serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
+    })
+}
+
+fn board_headers_in(store: &mut impl BoardStore) -> Result<Vec<BoardHeader>, String> {
+    index_in(store)?.map_or_else(
+        || {
+            Ok(legacy_boards_in(store)?
+                .iter()
+                .map(BoardHeader::from)
+                .collect())
+        },
+        Ok,
+    )
+}
+
+fn board_headers() -> Result<Vec<BoardHeader>, String> {
+    board_headers_in(&mut HostBoardStore)
 }
 fn commit_error(error: state::StateError) -> String {
     match error {
@@ -98,26 +166,68 @@ fn commit_error(error: state::StateError) -> String {
         state::StateError::Refused(_) => "state_unavailable".into(),
     }
 }
-fn save(boards: &[Board]) -> Result<(), String> {
-    let bytes = serde_json::to_vec(boards).map_err(|_| "encode_error".to_string())?;
-    state::put("boards", &bytes).map_err(|_| "state_unavailable".to_string())?;
-    state::commit().map_err(commit_error)?;
-    Ok(())
-}
-fn board(id: &str) -> Result<Board, String> {
-    boards()?
+fn board_in(store: &mut impl BoardStore, id: &str) -> Result<Board, String> {
+    if let Some(index) = index_in(store)? {
+        if !index.iter().any(|entry| entry.id == id) {
+            return Err("board_missing".into());
+        }
+        let bytes = store.get(&board_key(id))?.ok_or("invalid_state")?;
+        return serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into());
+    }
+    legacy_boards_in(store)?
         .into_iter()
         .find(|board| board.id == id)
         .ok_or("board_missing".into())
 }
-fn update(board: Board) -> Result<(), String> {
-    let mut list = boards()?;
-    if let Some(old) = list.iter_mut().find(|old| old.id == board.id) {
-        *old = board;
+
+fn board(id: &str) -> Result<Board, String> {
+    board_in(&mut HostBoardStore, id)
+}
+
+fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
+    let mut list = if let Some(index) = index_in(store)? {
+        if index.iter().any(|entry| entry.id == board.id) {
+            store.put(
+                &board_key(&board.id),
+                &serde_json::to_vec(&board).map_err(|_| "encode_error")?,
+            )?;
+            return store.commit();
+        }
+        index
     } else {
-        list.push(board);
-    }
-    save(&list)
+        let mut legacy = legacy_boards_in(store)?;
+        if let Some(old) = legacy.iter_mut().find(|old| old.id == board.id) {
+            *old = board.clone();
+        } else {
+            legacy.push(board.clone());
+        }
+        for existing in &legacy {
+            store.put(
+                &board_key(&existing.id),
+                &serde_json::to_vec(existing).map_err(|_| "encode_error")?,
+            )?;
+        }
+        let headers: Vec<_> = legacy.iter().map(BoardHeader::from).collect();
+        store.put(
+            "board-index",
+            &serde_json::to_vec(&headers).map_err(|_| "encode_error")?,
+        )?;
+        return store.commit();
+    };
+    list.push(BoardHeader::from(&board));
+    store.put(
+        &board_key(&board.id),
+        &serde_json::to_vec(&board).map_err(|_| "encode_error")?,
+    )?;
+    store.put(
+        "board-index",
+        &serde_json::to_vec(&list).map_err(|_| "encode_error")?,
+    )?;
+    store.commit()
+}
+
+fn update(board: Board) -> Result<(), String> {
+    update_in(&mut HostBoardStore, board)
 }
 fn rating_lens(lens: &api::Lens) -> rating::Lens {
     rating::Lens {
@@ -265,7 +375,7 @@ where
     Ok(())
 }
 async fn advance_import(board: &mut Board) -> Result<(), String> {
-    let entries: Vec<_> = board.pending.iter().take(1).cloned().collect();
+    let entries: Vec<_> = board.pending.iter().take(30).cloned().collect();
     // Save each allocation before another provider is called. A failed grant can
     // then resume with the same subject instead of allocating an orphan.
     let mut known = board.items.clone();
@@ -808,12 +918,15 @@ fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pa
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
-        if let Ok(boards) = boards() {
+        if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
+                let Ok(current) = self::board(&board.id) else {
+                    continue;
+                };
                 let _ = <Mod as api::Guest>::bridge(
                     board.id.clone(),
                     api::Lens {
-                        population: population(&board.population),
+                        population: population(&current.population),
                     },
                 )
                 .await;
@@ -825,7 +938,7 @@ impl changes::Guest for Mod {
 }
 impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
-        if let Ok(boards) = boards() {
+        if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
                 let _ = test_top(&board.id).await;
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
@@ -836,8 +949,11 @@ impl ranking_changes::Guest for Mod {
 }
 impl deliberation_changes::Guest for Mod {
     async fn changed(space: String, question: String) -> Result<(), deliberation_changes::Code> {
-        if let Ok(boards) = boards() {
-            for mut board in boards.into_iter().filter(|board| board.space == space) {
+        if let Ok(boards) = board_headers() {
+            for header in boards.into_iter().filter(|board| board.space == space) {
+                let Ok(mut board) = self::board(&header.id) else {
+                    continue;
+                };
                 let tested: Vec<_> = board
                     .questions
                     .iter()
@@ -867,7 +983,7 @@ impl deliberation_changes::Guest for Mod {
 }
 impl api::Guest for Mod {
     async fn list_boards() -> Result<Vec<api::BoardRef>, String> {
-        Ok(boards()?
+        Ok(board_headers()?
             .into_iter()
             .map(|board| api::BoardRef {
                 id: board.id,
@@ -1371,6 +1487,104 @@ mod s547_commit_error_tests {
             )),
             "state_unavailable"
         );
+    }
+}
+
+#[cfg(test)]
+mod s597_storage_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct MemoryStore {
+        values: BTreeMap<String, Vec<u8>>,
+        writes: Vec<String>,
+    }
+
+    impl BoardStore for MemoryStore {
+        fn get(&mut self, key: &str) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.values.get(key).cloned())
+        }
+
+        fn put(&mut self, key: &str, value: &[u8]) -> Result<(), String> {
+            self.values.insert(key.into(), value.to_vec());
+            self.writes.push(key.into());
+            Ok(())
+        }
+
+        fn commit(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    fn sample(id: &str) -> Board {
+        Board {
+            id: id.into(),
+            source: format!("{id}.md"),
+            space: id.into(),
+            scale: format!("scale:{id}"),
+            ranking: format!("ranking:{id}"),
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn ac1_ac2_f_itm_2_migrates_legacy_then_updates_only_one_board() {
+        let first = sample("first");
+        let second = sample("second");
+        let mut store = MemoryStore::default();
+        let legacy = serde_json::to_vec(&vec![first.clone(), second.clone()]).expect("legacy");
+        store.values.insert("boards".into(), legacy.clone());
+
+        let mut changed = second.clone();
+        changed.population = "people".into();
+        update_in(&mut store, changed.clone()).expect("migration");
+        assert_eq!(
+            board_in(&mut store, "first").expect("first").source,
+            first.source
+        );
+        assert_eq!(
+            board_in(&mut store, "second").expect("second").population,
+            "people"
+        );
+        assert_eq!(
+            store.values["boards"], legacy,
+            "the old value stays as a backup"
+        );
+        assert_eq!(
+            store.writes,
+            [
+                board_key("first"),
+                board_key("second"),
+                "board-index".into()
+            ]
+        );
+
+        store.writes.clear();
+        changed.population = "agents".into();
+        update_in(&mut store, changed).expect("board-local update");
+        assert_eq!(store.writes, [board_key("second")]);
+        assert_eq!(
+            board_in(&mut store, "first").expect("other board").source,
+            first.source
+        );
+    }
+
+    #[test]
+    fn ac1_f_itm_1_new_boards_extend_index_in_order() {
+        let mut store = MemoryStore::default();
+        update_in(&mut store, sample("first")).expect("first board");
+        store.writes.clear();
+        update_in(&mut store, sample("second")).expect("second board");
+        let headers = board_headers_in(&mut store).expect("index");
+        assert_eq!(
+            headers
+                .iter()
+                .map(|board| board.id.as_str())
+                .collect::<Vec<_>>(),
+            ["first", "second"]
+        );
+        assert_eq!(store.writes, [board_key("second"), "board-index".into()]);
+        assert_eq!(board_in(&mut store, "first").expect("first").space, "first");
     }
 }
 

@@ -9,6 +9,7 @@ interface api {
   enum bases { opinion, assessment, both }
   record lens { voices: voices, basis: bases, dropped: list<string> }
   record budget { claims: u32, rounds: u32 }
+  record governance-record { budget: budget, roles: list<string>, judges: list<string>, muted: list<string> }
   record deliberation-record { id: string, subject: string, title: string, roots: list<string>, creator: string, state: string, budget: budget }
   record map-node { id: string, text: string, kind: string, polarity: option<polarity>, source: option<string>, target: option<string>, credence: u16, settled: bool, raised: bool }
   record map-view { question: string, nodes: list<map-node> }
@@ -24,6 +25,7 @@ interface api {
   open: async func(space: string, subject: option<string>, question: option<string>, positions: list<string>) -> result<string, string>;
   open-readings: async func(space: string, subject: option<string>, question: option<string>, readings: list<string>) -> result<string, string>;
   govern: async func(space: string, question: string, budget: option<budget>, roles: option<list<string>>, judges: option<list<string>>, muted: option<list<string>>) -> result<_, string>;
+  governance: async func(space: string, question: string) -> result<governance-record, string>;
   pause: async func(space: string, question: string) -> result<_, string>;
   resume: async func(space: string, question: string) -> result<_, string>;
   stop: async func(space: string, question: string) -> result<_, string>;
@@ -34,6 +36,7 @@ interface api {
   cruxes: async func(space: string, question: string, lens: lens) -> result<list<crux>, string>;
   worklist: async func(space: string, question: string, lens: lens) -> result<list<work-item>, string>;
   inspect: async func(space: string, node: string, lens: lens) -> result<node-detail, string>;
+  inspect-question: async func(space: string, question: string, node: string, lens: lens) -> result<node-detail, string>;
   raise-claim: async func(space: string, question: string, text: string, target: option<string>, polarity: option<polarity>, mode: write-mode) -> result<string, string>;
   raise-edge: async func(space: string, question: string, polarity: polarity, source: string, target: string, mode: write-mode) -> result<string, string>;
   stance: async func(space: string, node: string, per-mille: u16, basis: basis-kind, mode: write-mode) -> result<string, string>;
@@ -69,6 +72,7 @@ interface api {
   record round-view { id: string, number: u32, state: string, steps: list<round-step>, drafts: list<round-draft>, outcome: option<string> }
   round-progress: async func(space: string, question: string) -> result<option<round-view>, string>;
   confirm-round-draft: async func(space: string, question: string, draft: string) -> result<string, string>;
+  dismiss-round-draft: async func(space: string, question: string, draft: string) -> result<_, string>;
 }
 
 /// Notification only; callers re-read through checked API calls.

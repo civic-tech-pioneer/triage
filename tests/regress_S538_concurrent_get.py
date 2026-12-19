@@ -48,7 +48,7 @@ def ok(preview, package, name, args):
 
 def main():
     check_pins()
-    assert pins()['ranking'] == '2bada6a0f8038f5007d6230ddd356f19ce56a32e', 'F-ITM-2: ranking S559 pin'
+    assert pins()['ranking'] == '214b25068decaafe51629d88fb6a51b0c54697f0', 'F-ITM-2: ranking scoped-write pin'
     with tempfile.TemporaryDirectory(prefix='triage-s538-get-') as directory:
         tmp = Path(directory)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))

@@ -136,8 +136,9 @@ An item links back to its line (`<source>#L<n>`): with a web address as the
 source label the page opens it in a new tab; a file on the device shows the
 place as text, since the page cannot open it. C1 allocates the subject id; a
 reload uses the map to keep that id and every attitude on it (F-ITM-2).
-The file is parsed in one call, then triage registers items in bounded batches
-through `continue-import`; the page finishes those calls before showing the
+The file is parsed in one call, then triage registers items in batches of at
+most 30, the first during `open-board` and the rest through `continue-import`;
+the page finishes those calls before showing the
 board. A page visit stops after 1024 non-true `continue-import` replies and
 reports the import as incomplete; reloading the page resumes it. This cap
 counts healthy progress too. The import status shows no count because a
@@ -148,6 +149,13 @@ Opening a board sets up rating's scale and ranking's ranking, and registers an i
 both, even when one of them refuses: each provider declares its kinds on that call, so one
 approval round in Attitudes covers all of them, and the call returns the first refusal. The
 page tries a refused Create board again when the person comes back to it (section 5).
+
+Private state keeps an ordered `board-index` of board ids, spaces, sources and provider ids,
+and a `board-state:<id>` value for each board. The first write on a home with the legacy
+`boards` array copies its boards to these keys in one commit; the old array remains as a
+backup. Later changes to one board commit only that board's key; adding a board also extends
+the index. Provider change handlers use the index to find matching boards before reading
+their state, so an import in one space does not repeatedly read or rewrite other boards.
 
 ## 5. Parts
 
@@ -221,6 +229,15 @@ job (`tests/regress_S345_triage_item_read.py`); `scripts/provider_wit.py --write
 copies, and without `--write` checks them, failing with the name of each provider whose copy
 drifted. CI runs the 300-item board (import, load under both lenses, refresh after
 a confirmed rating) against the pinned provider set.
+
+The kept ST14 slow proof uses one served host: a fresh 30-item page import,
+then sixteen other spaces each with a 30-item board and a 10-item board,
+then another 30-item page import in a new space. It fails if the latter takes
+more than `max(1.6 × fresh, fresh + 10 s)`. On 2026-12-19 with the S597 pins,
+the page measured 2.52 s fresh and 11.52 s built-up on the same Linux host
+(limit 12.52 s). Before the scoped provider work, S571's full-stack probe
+measured about 12 s fresh and 165 s built-up. The residual nine-second gap
+is within this absolute tolerance; a later provider slice can reduce it.
 
 ## 7. Known limits
 

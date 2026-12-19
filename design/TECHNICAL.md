@@ -284,6 +284,37 @@ Realises: –  the questions the human answers.
   initial lens. Open: the lens of the bridge voice once triage states in
   `agent:triage/bridge`.
 
+## 9. Security boundaries
+
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1
+
+The section `factory/config.toml` `boundaries` names. It restates what the code already does and
+must keep doing; it adds no promise beyond sections 2 and 5.
+
+1. **Read authority.** Triage reads attitudes only through rating, ranking and deliberation, whose
+   own checked C1 reads decide what comes back (their `scores`, `worklist`, `inspect`, `answer`
+   and `cruxes`, under the board's lens); its only direct attitudes calls register item subjects
+   and declare the item kind. Whatever the board shows, bridges or emits (`board-changed`, the
+   merged worklist, `inspect-ratings`) comes from those returns, scoped to the board's own space,
+   scale and ranking, and `inspect-ratings` answers only for an item that is active on the board
+   (`item_not_on_board` otherwise). A space the caller cannot read is never named or counted.
+   Files: `logic/src/lib.rs` (`bridge`, `bridge_answer`, the three change handlers,
+   `inspect-ratings`, the worklist), `logic/src/ranking_adapter.rs`,
+   `logic/src/deliberation_adapter.rs`.
+2. **Carried values are drafts.** Everything triage writes into another capability on the person's
+   behalf, the score-to-prior and answer-to-rating bridges, is a draft with a source naming its
+   origin (`draft`, never stated); only the person's confirmation on Attitudes makes it count
+   (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
+   (`bridge`, `send_holds_up`, `holds_up_args`, `rate`), `logic/src/ranking_adapter.rs`
+   (`prior_args`, `send_prior`).
+3. **Agent role turns.** A rater or comparer acts only through one awaited rating or ranking
+   `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
+   `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary
+   under their own names; `session-limit` stops the batch, `claim-held` skips one item (F-AGT-4).
+   Files: `logic/src/lib.rs` (`run_rater`, `run_comparer`, `rater_failure`, `comparer_failure`).
+
+`logic/src/source.rs` only parses text handed to it and holds no read or write authority.
+
 ## Decisions
 
 Realises: –  the rules in force with their reasons.

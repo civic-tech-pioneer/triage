@@ -89,7 +89,7 @@ it('s566_ac1_conflict_without_board_has_no_refresh_action', async () => {
   window.watane = { call, on: vi.fn() } as unknown as typeof window.watane;
   const host = document.createElement('div'); document.body.append(host);
   const dispose = render(() => <App />, host);
-  const field = Array.from(host.querySelectorAll('label')).find(entry => entry.textContent?.startsWith('Markdown file'))!.querySelector('input')!;
+  const field = Array.from(host.querySelectorAll('label')).find(entry => entry.textContent?.startsWith('Source file'))!.querySelector('input')!;
   const picked = new File(['- Alpha\n'], 'plan.md'); Object.defineProperty(picked, 'text', { value: async () => '- Alpha\n' });
   Object.defineProperty(field, 'files', { value: [picked] }); field.dispatchEvent(new Event('change', { bubbles: true }));
   const create = () => Array.from(host.querySelectorAll('button')).find(entry => entry.textContent === 'Create board');

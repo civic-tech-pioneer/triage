@@ -23,7 +23,7 @@ const button = (host: HTMLElement, text: string) => Array.from(host.querySelecto
 const input = (host: HTMLElement, label: string) => Array.from(host.querySelectorAll('label')).find(entry => entry.textContent?.startsWith(label))!.querySelector('input')!;
 const status = (host: HTMLElement) => Array.from(host.querySelectorAll('[role="status"]')).map(entry => entry.textContent).join(' ');
 const pickFile = (host: HTMLElement) => {
-  const field = input(host, 'Markdown file');
+  const field = input(host, 'Source file');
   const picked = new File(['- Alpha\n'], 'plan.md'); Object.defineProperty(picked, 'text', { value: async () => '- Alpha\n' });
   Object.defineProperty(field, 'files', { value: [picked] });
   field.dispatchEvent(new Event('change', { bubbles: true }));

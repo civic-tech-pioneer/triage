@@ -1,0 +1,103 @@
+"""Slow served-stack proof for F-OUT-1 and F-OUT-3: token read, grants and copy order."""
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+PROVIDERS = Path(os.environ.get('PROVIDERS_DIR', ROOT.parent))
+
+
+def command(*args, env):
+    result = subprocess.run(args, env=env, text=True, capture_output=True, timeout=900)
+    if result.returncode:
+        raise RuntimeError(f"{args}:\n{result.stdout}\n{result.stderr}")
+    return result.stdout
+
+
+def page(preview, package, name, args):
+    port = urlparse(preview['api']).port
+    url = next(row['url'] for row in preview['pages'] if urlparse(row['url']).hostname.split('.')[0] == package)
+    request = urllib.request.Request(f'http://localhost:{port}/call', json.dumps({'fn': name, 'args': args}).encode(),
+                                     headers={'Host': urlparse(url).netloc, 'Origin': url.rstrip('/'), 'Content-Type': 'application/json'})
+    return json.load(urllib.request.urlopen(request))['value']
+
+
+def tool(preview, name, args):
+    request = urllib.request.Request(preview['mcp']['url'], json.dumps({
+        'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+        'params': {'name': f'triage_api_{name}', 'arguments': args},
+    }).encode(), headers={'Authorization': f"Bearer {preview['mcp']['token']}", 'Content-Type': 'application/json'})
+    response = json.load(urllib.request.urlopen(request))
+    result = response['result'] if 'result' in response else response
+    return json.loads(result['content'][0]['text']) if not result['isError'] else result
+
+
+def approve(preview, space, excluded=()):
+    for row in page(preview, 'attitudes', 'owner.access', {'space': space})['ok']:
+        reads = [kind for kind in row['declared-reads'] if (row['identity'], kind) not in excluded]
+        result = page(preview, 'attitudes', 'owner.approve', {
+            'space': space, 'identity': row['identity'], 'reads': reads, 'writes': row['declared-writes'],
+        })
+        assert 'ok' in result, result
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='triage-s610-') as name:
+        tmp = Path(name)
+        env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))
+        mock = Path(os.environ.get('AGENT_MOCK_DIR', PROVIDERS / 'agentic-harness/mock'))
+        folders = {part: Path(os.environ.get(part.upper().replace('-', '_') + '_MOD_DIR', PROVIDERS / part))
+                   for part in ['attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'gateway', 'vault']}
+        folders['triage'] = ROOT
+        for part, source in folders.items():
+            shutil.copytree(source, tmp / part, ignore=shutil.ignore_patterns('.git', 'target', 'node_modules', '.watane-dev.json', 'logic.wasm'))
+        (tmp / 'attitudes/.watane-dev.json').write_text(json.dumps({'local_providers': {'agent': str(mock)}}))
+        for part in ['rating', 'ranking']:
+            (tmp / part / '.watane-dev.json').write_text(json.dumps({'local_providers': {'attitudes': str(tmp / 'attitudes')}}))
+        (tmp / 'deliberation/.watane-dev.json').write_text(json.dumps({'local_providers': {
+            'attitudes': str(tmp / 'attitudes'), 'agent': str(mock), 'system-one': str(tmp / 'system-one')}}))
+        (tmp / 'system-one/.watane-dev.json').write_text(json.dumps({'local_providers': {'gateway': str(tmp / 'gateway')}}))
+        (tmp / 'gateway/.watane-dev.json').write_text(json.dumps({'local_providers': {'vault': str(tmp / 'vault')}}))
+        (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {
+            part: str(tmp / part) for part in ['attitudes', 'rating', 'ranking', 'deliberation']}}))
+        preview = json.loads(command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env).splitlines()[-1])['result']
+        try:
+            source = {'format': 'triage-target-work-v1', 'entries': [
+                {'id': f'plan-{i}', 'title': title, 'body': f'private body {i}', 'link': f'https://github.com/civic-tech-pioneer/watane/blob/main/factory/PLAN.md#L{i}'}
+                for i, title in enumerate(['First', 'Second', 'Third'], 1)]}
+            args = {'space': 's610', 'source': 'watane-target-work.json', 'markdown': json.dumps(source),
+                    'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
+            for _ in range(7):
+                opened = page(preview, 'triage', 'api.open-board', args)
+                if 'ok' in opened:
+                    break
+                approve(preview, 's610')
+            assert 'ok' in opened, opened
+            board = opened['ok']
+            approve(preview, 's610')
+            before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+            rows = tool(preview, 'read-order', {'board': board})
+            assert len(rows) == 3, rows  # F-OUT-3: every active item
+            assert 'private body' not in json.dumps(rows), rows
+            assert [row['title'] for row in rows] == [item['title'] for item in before['items']]
+            assert [row['link'] for row in rows] == [item['link'] for item in before['items']]
+            assert all(row['place'] is None and row['sureness'] == 'not placed yet' for row in rows)
+            assert page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'both'}})['ok'] == ''  # F-OUT-1
+            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
+            withdrawn = page(preview, 'attitudes', 'owner.withdraw', {'space': 's610', 'identity': 'local/ranking'})
+            assert 'ok' in withdrawn, withdrawn
+            denied = tool(preview, 'read-order', {'board': board})
+            assert denied.get('isError') is True or 'err' in denied, denied  # F-OUT-3: no item on refusal
+            assert 'First' not in json.dumps(denied), denied
+        finally:
+            subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
+                           env=env, capture_output=True, timeout=30)
+
+
+if __name__ == '__main__':
+    main()

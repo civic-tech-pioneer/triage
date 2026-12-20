@@ -60,3 +60,6 @@ jobs:
       - name: S597 ST14 stack ceiling — page import after 16 populated spaces
         run: python3 tests/regress_S597_import_slope.py
         working-directory: triage
+      - name: S610 F-OUT-3 — toolset board order and read grant
+        run: python3 tests/regress_S610_read_order.py
+        working-directory: triage

@@ -18,9 +18,11 @@ What triage does, without technology. The terms of
 ### 2.1 Items (serves V1)
 
 - **F-ITM-1** The person makes a board from a source. Each entry becomes an item with a title, a body and a link back to the source.
-  A markdown file's first level-one heading before any entry is its document title and does not become an item.
+  A markdown file's first level-one heading before any entry is its document title and does not become an item. When an entry carries its own web link, that link is its item's link.
 - **F-ITM-2** Reloading the source adds new items and marks removed ones as gone; attitudes on existing items stay.
 - **F-ITM-3** Triage never changes the source.
+- **F-ITM-4** A small export, kept outside the shipped mod, writes a project's target work to a file triage reads: the main-line items of its `factory/PLAN.md`, each linking to its line, and its open issues not labelled upkeep, with title, body, labels and web link. Upkeep issues are left out.
+- **F-ITM-5** An entry's body is bounded and escaped, so no body splits into extra items or changes another item.
 
 ### 2.2 Rating and ranking (serves V1, V4)
 
@@ -45,6 +47,7 @@ What triage does, without technology. The terms of
 - **F-AGT-2** The board shows the order under a lens: people only, agents only, both. Both is the default until the person has rated.
 - **F-AGT-3** One worklist merges the capabilities' worklists for the board, most valuable first: a split rating, a close pair, a crux.
 - **F-AGT-4** When an agent's turn cannot start because its claim on an item is held, a batch skips that item and continues. When the participant's live-session limit is reached, the batch stops and says which board is blocked and that the person can start it again later. Other failures remain visible.
+- **F-AGT-5** While the page stays open, the person can run the agents until every item is placed: rated, and in its comparisons.
 
 ### 2.5 Output (serves V1)
 

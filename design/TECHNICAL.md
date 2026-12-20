@@ -123,7 +123,17 @@ Realises: F-ITM-*
 | Source | Read as | Grant |
 |---|---|---|
 | a markdown file | one item per top-level list entry or heading | a file the person picks |
+| exported target-work file | one item per entry in a versioned JSON object | a file the person picks |
 | GitHub issues (Later) | one item per open issue | network: `api.github.com` |
+
+The target-work export is an unshipped command that reads the local plan and open issues through
+`gh`, and writes one UTF-8 JSON file. Its `format` is `triage-target-work-v1`; `entries` is an array
+of objects with string `id`, `title`, `body`, and `link`. A plan entry's link points to its line on
+main; an issue's link is its own web URL. The export excludes upkeep work and truncates each body
+to 4096 characters before JSON encoding. The parser accepts this version only, treats every body
+as data, and uses the entry id and source label for stable subject keys. It rejects duplicate ids
+and malformed entries. This format is local to triage, so a later exporter can change it with the
+parser in one slice.
 
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before
@@ -181,6 +191,10 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1
   retry or per-board pending-turn storage.
   The batch runs show their progress (n of N) and end with what they did, or
   that no pairs are left. Each batch awaits one turn before starting the next.
+  Run until placed traverses each active item and rateable dimension with enabled raters, then
+  awaits comparer turns until no pair remains; it refreshes the board and reports completion only
+  when the order has no unplaced items. It uses the same progress line and failure handling as
+  the bounded batches, while the page remains open (F-AGT-5).
   A `claim-held` failure skips that item and continues; `session-limit` stops
   the batch and names its blocked board with an invitation to start again later
   (F-AGT-4). Other failures remain visible. A participant holds at most four

@@ -27,6 +27,7 @@ const action = (host: HTMLElement) => Array.from(host.querySelectorAll('button')
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 
 it('ac1_awaits_all_rateable_jobs_then_pairs_until_exhausted_and_placed', async () => {
+  // F-AGT-5: one run reaches all ratings and comparisons while the page is open.
   let release: () => void = () => {};
   const gate = new Promise<void>(resolve => { release = resolve; });
   let turns = 0;

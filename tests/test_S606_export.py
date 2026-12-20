@@ -53,6 +53,7 @@ class ExportTargetWorkTests(unittest.TestCase):
         return json.loads(self.output.read_text(encoding="utf-8"))
 
     def test_ac1_main_line_plan_entries_link_to_main_branch_lines(self):
+        # F-ITM-4: each main-line plan item has its own link; upkeep stays out.
         entries = self.run_export()["entries"]
         plans = [entry for entry in entries if entry["id"].startswith("plan:")]
         self.assertEqual([entry["id"] for entry in plans], ["plan:5", "plan:11"])
@@ -79,6 +80,7 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertEqual(issues, [{"id": "issue:7", "title": "Open work", "body": "Labels: feature\n\nDetails", "link": "https://github.com/owner/repo/issues/7"}])
 
     def test_ac3_hostile_long_body_remains_one_bounded_json_string(self):
+        # F-ITM-5: body markers and length cannot change the exported entries.
         self.issues[0]["body"] = "\n## Injected\n- fake entry\n\"}, {\"id\":\"issue:999\"\n" + "x" * 20000
         data = self.run_export()
         issues = [entry for entry in data["entries"] if entry["id"].startswith("issue:")]

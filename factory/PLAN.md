@@ -6,20 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S597: ST14 demo: an import on a built-up app is as fast as on a fresh one
-Main line. Sketched 2026-12-19 by Deputy Scissors, without a spec-check: it adds a test, a CI job, provider pins and one TECHNICAL line, and changes no FUNCTIONAL text. Builder Codex, reviewer Claude.
-Initiative part: collective-stack / P29 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md), line P29). Ledger verbatim: "P29: the ST14 demo, and a new kept slow regression: a 30-item import after 16+ built-up spaces stays within a stated tolerance of the fresh import (tolerance set once P30 to P33 land; re-pin providers)". Story ST14: "Alice imports a 30-item backlog into triage on an app she has used for weeks (16 or more spaces with boards and imports), and it finishes about as fast as on a fresh app: work in her other spaces does not slow it". Demo: "triage import page on a served preview built up to 16+ spaces (the S571 slope probe data); import time near the fresh time". Builds on P30 (attitudes ed09c9d2), P31 (rating 9c6df8a8), P32 (ranking), P33 (deliberation 47bb1a71): all done.
-Contracts (ledger verbatim, its rows are their one home): C1-SP (attitudes); D25 "an import's writes into one space cost ranking work in proportion to that space, not to every space it holds" against C3 (unchanged); D26 as D25 for rating against C2 (unchanged); D27 as D25 for deliberation against C4 (unchanged). Contract tests: each provider's own C1-SP scoping tests; triage adds no contract.
-
-Outcomes:
-1. Triage's provider pins move to attitudes ed09c9d2, rating 9c6df8a8, ranking 214b2506, deliberation 6f549162 (or later mains), `wit/deps/` refreshed, and everything Alice does on the triage page behaves as on main (F-ITM-1, F-RAT-2, F-RNK-2).
-2. On a served preview built up to 16 or more spaces with boards and imports (the S571 slope probe's shape), Alice imports a 30-item backlog on the triage page and it completes; the time is measured next to a fresh import on the same machine (ST14 demo, F-ITM-1).
-3. A new kept slow regression runs that comparison and fails when the built-up import takes more than a stated tolerance over the fresh one; the tolerance is set from the measured numbers and written with them in triage design/TECHNICAL.md (ledger P29).
-4. The PR body gives the fresh and built-up times before (the probe's ~12 s and ~165 s) and after, so ranking can retire its TECHNICAL 8 slope limit (ledger P32) in a follow-up.
-
-Touches: triage `tests/` (new regress script), `.github/workflows/` (pins, the slow job, as `s355-proof.yml` runs its slow proofs), `scripts/`, `wit/deps/`, `design/TECHNICAL.md` (tolerance line).
-Constraints: edit no provider file; a provider bug found here goes to that project as an issue, and the slice reports it (BLOCKED if the outcome cannot hold). The slow job need not run on every PR; it runs on this PR and on main. Size below 1,500 lines: it is the story's last part, a demo and a guard, with nothing else to join it.
-
 ## Done
 
 ## Deputy decisions

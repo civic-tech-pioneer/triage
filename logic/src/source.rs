@@ -190,6 +190,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn markdown_starting_with_link_stays_markdown() {
+        let entries = parse("README.md", "[[CI](https://x.test/badge.svg)](https://x.test)\n## Alpha")
+            .expect("markdown that opens with a link");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "Alpha");
+    }
+
+    #[test]
+    fn markdown_starting_with_brace_stays_markdown() {
+        let entries = parse("README.md", "{a note}\n## Alpha")
+            .expect("markdown that opens with a brace");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "Alpha");
+    }
+
+    #[test]
     fn s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items() {
         let exported = std::env::var("S606_TARGET_WORK_JSON").unwrap_or_else(|_| {
             r#"{"format":"triage-target-work-v1","entries":[{"id":"plan:5","title":"S1: first main-line work","body":"First detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L5"},{"id":"plan:11","title":"S3: second main-line work","body":"Second detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L11"},{"id":"issue:7","title":"Open work","body":"Labels: feature\n\nDetails","link":"https://github.com/owner/repo/issues/7"}]}"#.to_owned()

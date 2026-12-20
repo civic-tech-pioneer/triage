@@ -10,7 +10,6 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/export_target_work.py"
-CONTRACT_FIXTURE = Path(__file__).resolve().parent / "fixtures/S606_target_work.json"
 
 
 class ExportTargetWorkTests(unittest.TestCase):
@@ -97,7 +96,12 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["PLAN.md", "bin", "gh-args", "issues.json", "out.json"])
 
     def test_s606_4_ac1_f_itm_4_export_matches_logic_import_fixture(self):
-        self.assertEqual(self.run_export(), json.loads(CONTRACT_FIXTURE.read_text(encoding="utf-8")))
+        env = dict(os.environ, S606_TARGET_WORK_JSON=json.dumps(self.run_export()), PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run(
+            ["cargo", "test", "--manifest-path", str(SCRIPT.parents[1] / "logic/Cargo.toml"), "s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items"],
+            cwd=SCRIPT.parents[1], env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

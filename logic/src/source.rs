@@ -191,8 +191,10 @@ mod tests {
 
     #[test]
     fn s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items() {
-        let exported = include_str!("../../tests/fixtures/S606_target_work.json");
-        let entries = parse("target-work.json", exported).expect("exported file");
+        let exported = std::env::var("S606_TARGET_WORK_JSON").unwrap_or_else(|_| {
+            r#"{"format":"triage-target-work-v1","entries":[{"id":"plan:5","title":"S1: first main-line work","body":"First detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L5"},{"id":"plan:11","title":"S3: second main-line work","body":"Second detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L11"},{"id":"issue:7","title":"Open work","body":"Labels: feature\n\nDetails","link":"https://github.com/owner/repo/issues/7"}]}"#.to_owned()
+        });
+        let entries = parse("target-work.json", &exported).expect("exported file");
         assert_eq!(entries.len(), 3);
         assert_eq!(entries[0].title, "S1: first main-line work");
         assert_eq!(

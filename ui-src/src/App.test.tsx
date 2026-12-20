@@ -258,7 +258,7 @@ describe('triage page', () => {
     expect(panel().textContent).toContain('no answer yet');
     expect(panel().textContent).toContain("Approve deliberation's access to triage items in Attitudes");
     expect(panel().textContent).toContain('counts once confirmed in Attitudes');
-    expect(panel().querySelector<HTMLAnchorElement>('li a')?.href).toMatch(/^http:\/\/deliberation\b.*\/$/);
+    expect(panel().querySelector<HTMLAnchorElement>('li a')?.href).toContain('?space=s&question=q%3A9');
     [...panel().querySelectorAll('button')].find(button => button.textContent === 'Test the top again')!.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: sample.id }));
     dispose();

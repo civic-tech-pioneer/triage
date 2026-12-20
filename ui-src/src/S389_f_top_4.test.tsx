@@ -18,7 +18,7 @@ it('ac1_answer_origin_and_confirmation_f_top_4', async () => {
   const panel = host.querySelector('section[aria-label="Top, tested"]')!;
   expect(panel.querySelector('li')?.textContent).toContain('holds up draft 4.2');
   const origin = panel.querySelector<HTMLAnchorElement>('li a');
-  expect(origin?.href).toBe('http://deliberation.home.test:8080/');
+  expect(origin?.href).toBe('http://deliberation.home.test:8080/?space=s&question=q%3A1');
   expect(origin?.textContent).toBe('Open in Deliberation');
   expect(panel.textContent).toContain('counts once confirmed in Attitudes');
   dispose();

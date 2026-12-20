@@ -186,6 +186,7 @@ export default function App() {
     await refresh();
   });
   const runUntilPlaced = () => batch(async () => {
+    const runBoardId = boardId();
     const jobs = activeItems().flatMap(entry => board()!.dimensions.filter(rateable).map(dimension => ({ subject: entry.subject, dimension: dimension.id })));
     let rated = 0;
     let compared = 0;
@@ -196,7 +197,7 @@ export default function App() {
       (heldPairs.length ? ` Skipped ${heldPairs.length} held ${heldPairs.length === 1 ? 'pair' : 'pairs'}.` : '');
     for (const [index, job] of jobs.entries()) {
       setProgress(`Running raters: ${index + 1} of ${jobs.length}…`);
-      try { await runRater(job.subject, job.dimension); rated++; }
+      try { await call<string>('run-rater', { board: runBoardId, subject: job.subject, dimension: job.dimension }); rated++; }
       catch (reason) {
         if (failureCode(reason) === 'claim-held') { heldRaters++; continue; }
         if (failureCode(reason) === 'session-limit') setProgress(summary());
@@ -206,7 +207,7 @@ export default function App() {
     if (board()?.['comparer-profile']) {
       for (;;) {
         setProgress(`Comparing pair ${compared + heldPairs.length + 1}…`);
-        try { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: [...heldPairs] }); compared++; }
+        try { await call<string>('run-comparer', { board: runBoardId, lens: lens(), skip: [...heldPairs] }); compared++; }
         catch (reason) {
           if (failureCode(reason) === 'no-pair') break;
           const held = failureCode(reason).match(/^claim-held:(\S+)$/);
@@ -216,7 +217,7 @@ export default function App() {
         }
       }
     }
-    await refresh();
+    await refresh(runBoardId);
     const remaining = unplaced().length;
     setProgress(`${summary()} ${remaining === 0 && heldRaters === 0 && heldPairs.length === 0 ? 'Every item is placed.' : remaining > 0 ? `${remaining} ${remaining === 1 ? 'item is' : 'items are'} not placed yet. Start this run again later.` : 'Some jobs were held. Start this run again later.'}`);
   });
@@ -246,7 +247,7 @@ export default function App() {
     const newest = known[known.length - 1];
     if (newest && !boardId()) showBoard(newest.id);
   };
-  const switchBoard = (id: string) => run(async () => { showBoard(id); await finishImport(id); await refresh(id); });
+  const switchBoard = (id: string) => { if (!busy()) void run(async () => { showBoard(id); await finishImport(id); await refresh(id); }); };
   onMount(() => {
     window.addEventListener('focus', comeBack);
     document.addEventListener('visibilitychange', comeBack);
@@ -285,7 +286,7 @@ export default function App() {
   onCleanup(() => clearTimeout(movementTimer));
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
-    <section class="panel" aria-label="Source"><h2>Source</h2><Show when={boards().length > 1}><label>Board <select value={boardId()} onChange={event => void switchBoard(event.currentTarget.value)}><For each={boards()}>{known => <option value={known.id}>{known.source} ({known.space})</option>}</For></select></label></Show><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Source file <input ref={fileInput} type="file" accept=".md,.json,text/markdown,text/plain,application/json" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Choose a markdown or exported target-work file. Give a markdown file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
+    <section class="panel" aria-label="Source"><h2>Source</h2><Show when={boards().length > 1}><label>Board <select value={boardId()} disabled={busy()} onChange={event => void switchBoard(event.currentTarget.value)}><For each={boards()}>{known => <option value={known.id}>{known.source} ({known.space})</option>}</For></select></label></Show><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Source file <input ref={fileInput} type="file" accept=".md,.json,text/markdown,text/plain,application/json" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Choose a markdown or exported target-work file. Give a markdown file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={proposer()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={judge()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
     <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show><Show when={retryRead()}><button disabled={busy()} onClick={() => void run(async () => { await finishImport(); await refresh(); })}>Refresh board</button></Show></p>}</Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><label>Lens <select value={population()} onChange={event => { setPopulation(event.currentTarget.value as Population); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }}><option value="both">People and agents</option><option value="people">People only</option><option value="agents">Agents only</option></select></label><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>

@@ -1,9 +1,10 @@
-//! Markdown plan entry extraction, owned by design/TECHNICAL.md section 4.
+//! Markdown and target-work JSON entry extraction, owned by design/TECHNICAL.md section 4.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_SOURCE_BYTES: usize = 1_048_576;
 const MAX_BODY_CHARS: usize = 4_096;
+const MAX_TITLE_CHARS: usize = 256;
 
 #[derive(Deserialize)]
 struct TargetWork {
@@ -87,7 +88,8 @@ pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
     if markdown.len() > MAX_SOURCE_BYTES {
         return Err("source_too_large".into());
     }
-    if markdown.trim_start().starts_with(['{', '[']) {
+    if matches!(serde_json::from_str::<serde_json::Value>(markdown), Ok(serde_json::Value::Object(ref object)) if object.get("format").and_then(serde_json::Value::as_str) == Some("triage-target-work-v1"))
+    {
         return parse_target_work(source, markdown);
     }
     parse_markdown(source, markdown)
@@ -111,7 +113,14 @@ fn parse_target_work(source: &str, json: &str) -> Result<Vec<Entry>, String> {
             }
             Ok(Entry {
                 key: hash(&format!("{}:{}", hash(source), entry.id)),
-                title: entry.title,
+                title: entry
+                    .title
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(MAX_TITLE_CHARS)
+                    .collect(),
                 body: entry.body.chars().take(MAX_BODY_CHARS).collect(),
                 link: entry.link,
             })
@@ -191,33 +200,84 @@ mod tests {
 
     #[test]
     fn markdown_starting_with_link_stays_markdown() {
-        let entries = parse("README.md", "[[CI](https://x.test/badge.svg)](https://x.test)\n## Alpha")
-            .expect("markdown that opens with a link");
+        let entries = parse(
+            "README.md",
+            "[[CI](https://x.test/badge.svg)](https://x.test)\n## Alpha",
+        )
+        .expect("markdown that opens with a link");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Alpha");
     }
 
     #[test]
     fn markdown_starting_with_brace_stays_markdown() {
-        let entries = parse("README.md", "{a note}\n## Alpha")
-            .expect("markdown that opens with a brace");
+        let entries =
+            parse("README.md", "{a note}\n## Alpha").expect("markdown that opens with a brace");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Alpha");
     }
 
     #[test]
+    fn s606_json_titles_are_single_line_and_bounded() {
+        let long = "x".repeat(300);
+        let json = format!(
+            r#"{{"format":"triage-target-work-v1","entries":[{{"id":"a","title":"  First\n2. [bad]  {long}","body":"","link":"url"}}]}}"#
+        );
+        let entries = parse("work.json", &json).expect("target work");
+        assert_eq!(entries[0].title.chars().count(), MAX_TITLE_CHARS);
+        assert!(entries[0].title.starts_with("First 2. [bad]"));
+        assert!(!entries[0].title.contains('\n'));
+    }
+
+    #[test]
+    fn s606_json_rejects_empty_fields() {
+        for field in ["id", "title", "link"] {
+            let mut entry = serde_json::json!({"id":"a","title":"A","body":"","link":"url"});
+            entry[field] = serde_json::json!("");
+            let json = serde_json::json!({"format":"triage-target-work-v1","entries":[entry]});
+            assert_eq!(
+                parse("work.json", &json.to_string()),
+                Err("invalid_source".into())
+            );
+        }
+    }
+
+    #[test]
     fn s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items() {
-        let exported = std::env::var("S606_TARGET_WORK_JSON").unwrap_or_else(|_| {
+        let handoff = std::env::var("S606_TARGET_WORK_JSON").ok();
+        let exported = handoff.clone().unwrap_or_else(|| {
             r#"{"format":"triage-target-work-v1","entries":[{"id":"plan:5","title":"S1: first main-line work","body":"First detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L5"},{"id":"plan:11","title":"S3: second main-line work","body":"Second detail.","link":"https://github.com/owner/repo/blob/main/factory/PLAN.md#L11"},{"id":"issue:7","title":"Open work","body":"Labels: feature\n\nDetails","link":"https://github.com/owner/repo/issues/7"}]}"#.to_owned()
         });
         let entries = parse("target-work.json", &exported).expect("exported file");
         assert_eq!(entries.len(), 3);
+        let keys: BTreeSet<_> = entries.iter().map(|entry| &entry.key).collect();
+        assert_eq!(keys.len(), 3);
         assert_eq!(entries[0].title, "S1: first main-line work");
+        assert_eq!(entries[0].body, "First detail.");
+        assert_eq!(
+            entries[0].link,
+            "https://github.com/owner/repo/blob/main/factory/PLAN.md#L5"
+        );
+        assert_eq!(entries[1].title, "S3: second main-line work");
+        assert_eq!(entries[1].body, "Second detail.");
         assert_eq!(
             entries[1].link,
             "https://github.com/owner/repo/blob/main/factory/PLAN.md#L11"
         );
-        assert_eq!(entries[2].body, "Labels: feature\n\nDetails");
+        assert_eq!(entries[2].title, "Open work");
+        assert!(entries[2].body.chars().count() <= MAX_BODY_CHARS);
+        if handoff.is_some() {
+            let hostile = format!(
+                "Labels: feature\n\n\n## Injected\n- fake entry\n\"}}, {{\"id\":\"issue:999\"\n{}",
+                "x".repeat(20_000)
+            );
+            assert_eq!(
+                entries[2].body,
+                hostile.chars().take(MAX_BODY_CHARS).collect::<String>()
+            );
+        } else {
+            assert_eq!(entries[2].body, "Labels: feature\n\nDetails");
+        }
         assert_eq!(entries[2].link, "https://github.com/owner/repo/issues/7");
     }
     #[test]
@@ -355,12 +415,15 @@ mod tests {
         );
         for malformed in [
             r#"{"format":"triage-target-work-v1","entries":[{"id":"one"}]}"#,
-            r#"{"format":"other","entries":[]}"#,
-            r#"{"format":"triage-target-work-v1","entries":[]"#,
             r#"{"format":"triage-target-work-v1","entries":[{"id":"same","title":"A","body":"","link":"x"},{"id":"same","title":"B","body":"","link":"y"}]}"#,
         ] {
             assert!(parse("targets.json", malformed).is_err(), "{malformed}");
         }
+        assert!(
+            parse("targets.json", r#"{"format":"other","entries":[]}"#)
+                .expect("markdown fallback")
+                .is_empty()
+        );
         assert_eq!(
             parse("targets.json", &"x".repeat(1_048_577)),
             Err("source_too_large".into())

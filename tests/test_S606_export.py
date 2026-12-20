@@ -80,6 +80,16 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertEqual([entry["id"] for entry in plans], ["plan:5:S430", "plan:5:S431", "plan:5:S404", "plan:5:S405"])
         self.assertTrue(all(entry["link"].endswith("#L5") for entry in plans))
 
+    def test_ac1_prose_upkeep_slice_stays_out(self):
+        self.plan.write_text("# Plan\n\n## Slices\n\nThe main line: S603 (upkeep, core) builds now, S700 designs X now.\n")
+        plans = [entry for entry in self.run_export()["entries"] if entry["id"].startswith("plan:")]
+        self.assertEqual([entry["id"] for entry in plans], ["plan:5:S700"])
+
+    def test_ac1_prose_ids_are_unique(self):
+        self.plan.write_text("# Plan\n\n## Slices\n\nThe main line: S700 designs X now, S700 builds it later.\n")
+        plans = [entry for entry in self.run_export()["entries"] if entry["id"].startswith("plan:")]
+        self.assertEqual([entry["id"] for entry in plans], ["plan:5:S700"])
+
     def test_ac2_open_issues_include_labels_and_web_links_but_not_upkeep(self):
         entries = self.run_export()["entries"]
         issues = [entry for entry in entries if entry["id"].startswith("issue:")]
@@ -115,13 +125,37 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertFalse((self.plan.parent / "out.json").exists())
         self.assertEqual(self.plan.read_bytes(), source)
 
+    def test_ac4_refuses_nested_repo_output(self):
+        subprocess.run(["git", "init", str(self.plan.parent)], check=True, capture_output=True)
+        docs = self.plan.parent / "docs"
+        docs.mkdir()
+        nested_plan = docs / "PLAN.md"
+        nested_plan.write_text("## Slices\n")
+        result = subprocess.run([sys.executable, str(SCRIPT), "--repo", "owner/repo", "--plan", str(nested_plan), "--output", str(self.plan.parent / "out.json")], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--output must be outside the source repository", result.stderr)
+        self.assertFalse((self.plan.parent / "out.json").exists())
+
+    def test_regress_S606_gh_failure_says_why(self):
+        gh = self.root / "bin/gh"
+        gh.write_text("#!/bin/sh\necho 'gh: forbidden' >&2\nexit 1\n")
+        gh.chmod(0o755)
+        env = dict(os.environ, PATH=f"{gh.parent}:{os.environ['PATH']}")
+        result = subprocess.run([sys.executable, str(SCRIPT), "--repo", "owner/repo", "--plan", str(self.plan), "--output", str(self.output)], env=env, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gh: forbidden", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_s606_4_ac1_f_itm_4_export_matches_logic_import_fixture(self):
-        env = dict(os.environ, S606_TARGET_WORK_JSON=json.dumps(self.run_export()), PYTHONDONTWRITEBYTECODE="1")
+        self.issues[0]["body"] = "\n## Injected\n- fake entry\n\"}, {\"id\":\"issue:999\"\n" + "x" * 20000
+        self.run_export()
+        env = dict(os.environ, S606_TARGET_WORK_JSON=self.output.read_text(encoding="utf-8"), PYTHONDONTWRITEBYTECODE="1")
         result = subprocess.run(
-            ["cargo", "test", "--manifest-path", str(SCRIPT.parents[1] / "logic/Cargo.toml"), "s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items"],
+            ["cargo", "test", "--manifest-path", str(SCRIPT.parents[1] / "logic/Cargo.toml"), "--", "--exact", "source::tests::s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items"],
             cwd=SCRIPT.parents[1], env=env, text=True, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("1 passed", result.stdout)
 
 
 if __name__ == "__main__":

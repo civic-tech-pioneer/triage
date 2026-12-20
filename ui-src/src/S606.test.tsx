@@ -131,3 +131,26 @@ it('ac3_skips_a_held_pair_and_passes_its_id_to_later_turns', async () => {
   expect(host.querySelector('[role=status]')?.textContent).toContain('Skipped 1 held pair');
   dispose();
 });
+
+it('ac2_does_not_claim_placement_while_items_remain_unplaced', async () => {
+  const { host, dispose } = mount(async name => name === 'api.get' ? { ok: base } : name === 'api.run-comparer' ? { err: 'no-pair' } : { ok: 'rated' });
+  await vi.waitFor(() => expect(action(host)).toBeDefined());
+  action(host).click();
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toContain('2 items are not placed yet'));
+  expect(host.querySelector('[role=status]')?.textContent).not.toContain('Every item is placed');
+  dispose();
+});
+
+it('ac3_comparer_session_limit_stops_with_summary_and_other_comparer_errors_stay_visible', async () => {
+  const limited = mount(async name => name === 'api.get' ? { ok: base } : name === 'api.run-comparer' ? { err: 'session-limit' } : { ok: 'rated' });
+  await vi.waitFor(() => expect(action(limited.host)).toBeDefined());
+  action(limited.host).click();
+  await vi.waitFor(() => expect(limited.host.querySelector('[role=alert]')?.textContent).toContain('live-session limit'));
+  expect(limited.host.querySelector('[role=status]')?.textContent).toContain('Ran 4 raters and compared 0 pairs.');
+  limited.dispose();
+  const failed = mount(async name => name === 'api.get' ? { ok: base } : name === 'api.run-comparer' ? { err: 'comparer-unavailable' } : { ok: 'rated' });
+  await vi.waitFor(() => expect(action(failed.host)).toBeDefined());
+  action(failed.host).click();
+  await vi.waitFor(() => expect(failed.host.querySelector('[role=alert]')?.textContent).toContain('comparer-unavailable'));
+  failed.dispose();
+});

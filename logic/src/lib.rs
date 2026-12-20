@@ -18,6 +18,95 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use watane::host::state;
 
+#[cfg(test)]
+mod s610_tests {
+    use super::*;
+
+    // F-OUT-3: the read lists placed items first and preserves active unplaced items.
+    #[test]
+    fn ac1_f_out_3_read_order_matches_page_order() {
+        let board = Board {
+            items: vec![
+                Item {
+                    key: "a".into(),
+                    subject: "a".into(),
+                    title: "Alpha".into(),
+                    body: "private".into(),
+                    link: "https://example.test/a".into(),
+                    gone: false,
+                },
+                Item {
+                    key: "b".into(),
+                    subject: "b".into(),
+                    title: "Beta".into(),
+                    body: "private".into(),
+                    link: "https://example.test/b".into(),
+                    gone: false,
+                },
+                Item {
+                    key: "c".into(),
+                    subject: "c".into(),
+                    title: "Gone".into(),
+                    body: "private".into(),
+                    link: "https://example.test/c".into(),
+                    gone: true,
+                },
+            ],
+            ..Board::default()
+        };
+        let rows = order_entries(&board, &[("b".into(), "sure".into())]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (&rows[0].title, rows[0].place),
+            (&"Beta".to_string(), Some(1))
+        );
+        assert_eq!(
+            (&rows[1].title, rows[1].place),
+            (&"Alpha".to_string(), None)
+        );
+        assert_eq!(rows[1].sureness, "not placed yet");
+        assert_eq!(rows[0].link, "https://example.test/b");
+    }
+}
+
+fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEntry> {
+    let active: BTreeMap<_, _> = board
+        .items
+        .iter()
+        .filter(|item| !item.gone)
+        .map(|item| (item.subject.as_str(), item))
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut entries = Vec::new();
+    for (subject, sureness) in placed {
+        if let Some(item) = active.get(subject.as_str())
+            && seen.insert(subject.as_str())
+        {
+            entries.push(api::OrderEntry {
+                title: item.title.clone(),
+                link: item.link.clone(),
+                place: Some(entries.len() as u32 + 1),
+                sureness: if sureness.is_empty() {
+                    "likely".into()
+                } else {
+                    sureness.clone()
+                },
+            });
+        }
+    }
+    for item in board.items.iter().filter(|item| !item.gone) {
+        if !seen.contains(item.subject.as_str()) {
+            entries.push(api::OrderEntry {
+                title: item.title.clone(),
+                link: item.link.clone(),
+                place: None,
+                sureness: "not placed yet".into(),
+            });
+        }
+    }
+    entries
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Item {
     key: String,
@@ -1388,6 +1477,22 @@ impl api::Guest for Mod {
             })
             .collect::<Vec<_>>()
             .join("\n"))
+    }
+    async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
+        let board = self::board(&board)?;
+        let lens = api::Lens {
+            population: population(&board.population),
+        };
+        // Both provider reads enforce the caller's space grants. No item leaves this call
+        // until both succeed; this path performs no state or provider writes (F-OUT-3).
+        rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
+        let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
+        let placed: Vec<_> = standings
+            .into_iter()
+            .filter(|row| row.fused_milli.is_some())
+            .map(|row| (row.subject, row.certainty))
+            .collect();
+        Ok(order_entries(&board, &placed))
     }
 }
 export!(Mod);

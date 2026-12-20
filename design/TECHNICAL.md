@@ -129,7 +129,8 @@ Realises: F-ITM-*
 The target-work export is an unshipped command that reads the local plan and open issues through
 `gh`, and writes one UTF-8 JSON file. Its `format` is `triage-target-work-v1`; `entries` is an array
 of objects with string `id`, `title`, `body`, and `link`. A plan entry's link points to its line on
-main; an issue's link is its own web URL. The export excludes upkeep work and truncates each body
+main; when several slice references share a line, their ids include their slice numbers. An issue's
+link is its own web URL. The export excludes upkeep work and truncates each body
 to 4096 characters before JSON encoding. The parser accepts this version only, treats every body
 as data, and uses the entry id and source label for stable subject keys. It rejects duplicate ids
 and malformed entries. This format is local to triage, so a later exporter can change it with the

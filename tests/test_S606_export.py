@@ -18,7 +18,8 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "bin").mkdir()
-        self.plan = self.root / "PLAN.md"
+        (self.root / "repo").mkdir()
+        self.plan = self.root / "repo/PLAN.md"
         self.plan.write_text(
             "# Plan\n\n## Slices\n\n"
             "### S1: first main-line work\nFirst detail.\n\n"
@@ -95,7 +96,19 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertEqual(data["format"], "triage-target-work-v1")
         self.assertEqual(self.plan.read_bytes(), before)
         self.assertEqual((self.root / "gh-args").read_text(), "issue list --repo owner/repo --state open --limit 1000 --json number,title,body,labels,url")
-        self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["PLAN.md", "bin", "gh-args", "issues.json", "out.json"])
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["bin", "gh-args", "issues.json", "out.json", "repo"])
+
+    def test_ac4_refuses_an_output_inside_the_source_repository(self):
+        # F-ITM-3: the export command cannot change its source repository.
+        source = self.plan.read_bytes()
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", "owner/repo", "--plan", str(self.plan), "--output", str(self.plan.parent / "out.json")],
+            cwd=self.root, text=True, capture_output=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--output must be outside the source repository", result.stderr)
+        self.assertFalse((self.plan.parent / "out.json").exists())
+        self.assertEqual(self.plan.read_bytes(), source)
 
     def test_s606_4_ac1_f_itm_4_export_matches_logic_import_fixture(self):
         env = dict(os.environ, S606_TARGET_WORK_JSON=json.dumps(self.run_export()), PYTHONDONTWRITEBYTECODE="1")

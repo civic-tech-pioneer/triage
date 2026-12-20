@@ -136,7 +136,7 @@ export default function App() {
     }
   };
   const importFile = () => run(async () => {
-    const picked = file(); if (!picked) throw new Error('Choose a markdown file');
+    const picked = file(); if (!picked) throw new Error('Choose a source file');
     const markdown = await readMarkdown(picked);
     if (board()?.source === (sourceLabel() || picked.name)) {
       const args = { board: boardId(), markdown }; checkSourceCallSize(args); await call<null>('reload', args);

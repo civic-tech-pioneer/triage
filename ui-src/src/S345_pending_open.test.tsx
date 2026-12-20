@@ -24,7 +24,7 @@ const opens = (call: ReturnType<typeof vi.fn>) => call.mock.calls.filter(([name]
 const refusedCreate = async (refusal = 'not_granted', check: (host: HTMLElement) => void = () => {}) => {
   const first = mount(async name => name === 'api.open-board' ? { err: refusal } : { ok: true });
   const space = input(first.host, 'Space'); space.value = 'fresh'; space.dispatchEvent(new Event('input', { bubbles: true }));
-  const field = input(first.host, 'Markdown file');
+  const field = input(first.host, 'Source file');
   const picked = new File(['- Alpha\n'], 'plan.md'); Object.defineProperty(picked, 'text', { value: async () => '- Alpha\n' });
   Object.defineProperty(field, 'files', { value: [picked] }); field.dispatchEvent(new Event('change', { bubbles: true }));
   await vi.waitFor(() => expect(button(first.host, 'Create board')?.disabled).toBe(false));

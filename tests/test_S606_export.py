@@ -10,9 +10,14 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/export_target_work.py"
+ROOT = SCRIPT.parents[1]
 
 
 class ExportTargetWorkTests(unittest.TestCase):
+    def test_regress_S606_export_regression_is_gated(self):
+        gates = [ROOT / "check.sh", *sorted((ROOT / ".github/workflows").glob("*.yml"))]
+        self.assertTrue(any("test_S606_export" in p.read_text() for p in gates))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

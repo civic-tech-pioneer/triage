@@ -13,8 +13,8 @@ const base: Board = {
   ratings: [], order: [], work: [], 'rater-profile': 'rater', 'comparer-profile': 'comparer',
   population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
-const mount = (turn: (name: string, args: Record<string, unknown>) => Promise<{ ok: unknown } | { err: string }>) => {
-  localStorage.setItem('triage-board', 'b');
+const mount = (turn: (name: string, args: Record<string, unknown>) => Promise<{ ok: unknown } | { err: string }>, initial = 'b') => {
+  localStorage.setItem('triage-board', initial);
   window.watane = { call: vi.fn(async (name: string, args: Record<string, unknown>) => {
     if (name === 'api.continue-import') return { ok: true };
     return turn(name, args);
@@ -25,6 +25,30 @@ const mount = (turn: (name: string, args: Record<string, unknown>) => Promise<{ 
 };
 const action = (host: HTMLElement) => Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Run until placed')!;
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
+
+it('adv_S606_board_switch_mid_batch_moves_agent_turns_to_other_board', async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const turns: string[] = [];
+  let raters = 0;
+  const { host, dispose } = mount(async (name, args) => {
+    if (name === 'api.list-boards') return { ok: [{ id: 'a', space: 's', source: 'a.md' }, { id: 'c', space: 's', source: 'c.md' }] };
+    if (name === 'api.get') return { ok: { ...base, id: args.board, source: `${args.board}.md` } };
+    if (name === 'api.run-rater') { turns.push(`${name}:${args.board}`); if (++raters === 1) await gate; return { ok: 'rated' }; }
+    if (name === 'api.run-comparer') { turns.push(`${name}:${args.board}`); return { err: 'no-pair' }; }
+    return { ok: null };
+  }, 'a');
+  await vi.waitFor(() => expect(action(host)).toBeDefined());
+  action(host).click();
+  await vi.waitFor(() => expect(raters).toBe(1));
+  const picker = Array.from(host.querySelectorAll('select')).find(select => select.closest('label')?.textContent?.startsWith('Board'))!;
+  picker.value = 'c';
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+  release();
+  await vi.waitFor(() => expect(action(host).disabled).toBe(false));
+  expect(turns.filter(t => !t.endsWith(':a'))).toEqual([]);
+  dispose();
+});
 
 it('ac1_awaits_all_rateable_jobs_then_pairs_until_exhausted_and_placed', async () => {
   // F-AGT-5: one run reaches all ratings and comparisons while the page is open.

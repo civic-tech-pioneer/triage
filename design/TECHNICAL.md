@@ -127,7 +127,8 @@ Realises: F-ITM-*
 | GitHub issues (Later) | one item per open issue | network: `api.github.com` |
 
 The target-work export is an unshipped command that reads the local plan and open issues through
-`gh`, and writes one UTF-8 JSON file. Its `format` is `triage-target-work-v1`; `entries` is an array
+`gh`, and writes one UTF-8 JSON file outside the source repository. Its `format` is
+`triage-target-work-v1`; `entries` is an array
 of objects with string `id`, `title`, `body`, and `link`. A plan entry's link points to its line on
 main; when several slice references share a line, their ids include their slice numbers. An issue's
 link is its own web URL. The export excludes upkeep work and truncates each body

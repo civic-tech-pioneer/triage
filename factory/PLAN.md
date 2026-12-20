@@ -6,16 +6,20 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S607 (spike): where does a built-up import still grow with spaces?
-Spike, main line. Sketched 2026-12-20 by Deputy Scissors. Builder Claude; no review round (a spike): the deputy reads the write-up and closes the PR.
-Initiative part: collective-stack / P34 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md), line P34). Ledger verbatim: "P34: find where a 30-item import on a built-up app still grows with the number of spaces (CI after S597: 3.9 s fresh, 22.8 s after 16 spaces, 17.9 s of it in `open-board`), per provider call, on the S597 slow proof; report the call and project that grows, as a demand for the next part. A probe: no fix, no contract change". Story ST14: "Alice imports a 30-item backlog into triage on an app she has used for weeks (16 or more spaces with boards and imports), and it finishes about as fast as on a fresh app: work in her other spaces does not slow it". Builds on P29 (S597, done).
+### S610: an agent reads a board's order through one call
+Main line. Sketched 2026-12-20 by Deputy Rock, without a separate spec-check: the human agreed this part in the ledger (2026-12-18); the slice writes its requirement into design/FUNCTIONAL.md as worded below. Smaller than a whole capability on purpose: DT5 (the deputy reads the board) and DT7 (needs T1 to T5) wait on it for Wed 23. Builder Codex, reviewer Claude.
+Initiative part: dogfood-triage / T5 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT5). Ledger verbatim: "T5: one read call that returns a board's current order (items, links, places, sureness) under its default lens, callable by a toolset agent". Story DT5: the deputy reads the board through the toolset and sketches from its top. Builds on: T1 (S606, merged). Contracts: none new; it is triage's own export, listed in its WIT world and design/TECHNICAL.md 1.
 
-Question: which calls under triage's `open-board` (attitudes declare and subject writes, rating and ranking open and writes, `changed` handling in rating, ranking and deliberation, triage's own state) take longer after 16 populated spaces than fresh, and by how much each?
-Options it may find: a provider call that still walks every space (a demand on that provider), attitudes' write cost per space (P30's promise not held), host or store cost that grows with data (a watane demand), or triage's own state.
-Answer that settles it: on the S597 slow proof (`tests/regress_S597_import_slope.py`, the `proof` job), a table of time per call fresh vs built-up (at least 4 and 16 spaces), naming the calls whose time grows with the number of spaces and the project that owns each, with the evidence (timings, traces, file:line) and a recommendation for the next part.
+Requirement the slice writes into design/FUNCTIONAL.md, beside F-OUT-1 (F-OUT-2 is taken by the ledger's T7b):
+- F-OUT-3: "A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing."
 
-Outcome: a write-up in the PR body; throwaway instrumentation on `slice/S607` only, never merged. Touches: nothing on main.
-Constraints: change no provider repository; edit nothing outside the spike branch; the CI `proof` job may be run on the branch for the numbers.
+Outcomes:
+1. On the served stack, a toolset agent with a token the person granted calls the read on a board made from watane's target work and gets every active item, in the order the page shows under the board's lens, with title, link, place and sureness (F-OUT-3).
+2. A caller without the person's grant for that board's space gets a refusal and no item; the read changes nothing in the board, ranking or rating (F-OUT-3).
+3. A kept regression checks outcomes 1 and 2 on the served stack, and the order it returns matches "Copy linked order" for the same board (F-OUT-1, F-OUT-3).
+
+Touches: triage `logic/` (the export), its `wit/`, `tests/`, `design/FUNCTIONAL.md`, `design/TECHNICAL.md` (sections 1 and 9). No page change.
+Constraints: read only. It reads through the same ranking and rating calls the page uses, adds no state, and returns no body text beyond what the page shows. A security boundary (TECHNICAL 9, caller grants): the adversary runs. Edit no provider file; a provider bug goes to that project as an issue.
 
 ## Done
 

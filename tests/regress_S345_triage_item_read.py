@@ -91,7 +91,7 @@ BROWSER = r"""
 const { chromium } = require('playwright');
 const [url, space] = JSON.parse(process.argv[1]);
 (async () => {
-  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox']});
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: process.env.CHROMIUM_EXECUTABLE || process.getuid?.() === 0 ? ['--no-sandbox'] : []});
   try {
     const page = await browser.newPage();
     await page.goto(url);

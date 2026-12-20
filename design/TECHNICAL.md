@@ -136,6 +136,7 @@ to 4096 characters before JSON encoding. The parser accepts this version only, t
 as data, and uses the entry id and source label for stable subject keys. It rejects duplicate ids
 and malformed entries. This format is local to triage, so a later exporter can change it with the
 parser in one slice.
+The export bounds each body, not the whole file; dozens of hostile open issues can push it past the source size limit, and the person recovers by labelling or closing them.
 
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before

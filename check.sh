@@ -5,6 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 step() { echo "== $*"; "$@"; }
+step env PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p test_S606_export.py
 [ -f .claude/factory/check-docs.sh ] && step sh .claude/factory/check-docs.sh
 if [ -f logic/Cargo.toml ]; then
   step cargo +nightly fmt --manifest-path logic/Cargo.toml --check  # nightly: rustfmt.toml options

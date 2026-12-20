@@ -57,6 +57,6 @@ jobs:
       - name: S566 F-ITM-2 — concurrent provider calls and two-page import
         run: python3 tests/regress_S538_concurrent_get.py
         working-directory: triage
-      - name: S597 F-ITM-1 — page import after 16 populated spaces
+      - name: S597 ST14 stack ceiling — page import after 16 populated spaces
         run: python3 tests/regress_S597_import_slope.py
         working-directory: triage

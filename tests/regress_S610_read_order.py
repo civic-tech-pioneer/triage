@@ -50,7 +50,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix='triage-s610-') as name:
         tmp = Path(name)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))
-        mock = Path(os.environ.get('AGENT_MOCK_DIR', PROVIDERS / 'agentic-harness/mock'))
+        mock_source = Path(os.environ.get('AGENT_MOCK_DIR', PROVIDERS / 'agentic-harness/mock'))
+        mock = tmp / 'mock'
+        shutil.copytree(mock_source, mock, ignore=shutil.ignore_patterns('.git', 'target', 'node_modules', '.watane-dev.json', 'logic.wasm'))
         folders = {part: Path(os.environ.get(part.upper().replace('-', '_') + '_MOD_DIR', PROVIDERS / part))
                    for part in ['attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'gateway', 'vault']}
         folders['triage'] = ROOT

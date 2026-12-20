@@ -361,6 +361,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    under their own names; `session-limit` stops the batch, `claim-held` skips one item (F-AGT-4).
    Files: `logic/src/lib.rs` (`run_rater`, `run_comparer`, `rater_failure`, `comparer_failure`).
 
+4. **Judge grants per space.** The owner enables Deliberation's `judge-claim` and `judge-edge` roles in Attitudes for one space at a time; triage never enables either role. A board's Judge choice governs only that board's questions, naming Jev when checked and no judge when unchecked. A claim impression requires `judge-claim`, an edge impression requires `judge-edge`, and an enabled role in one space does not grant another. Files: `ui-src/src/App.tsx` (the choice and space link), `logic/src/deliberation_adapter.rs` (`govern`), `tests/regress_S613_judge.py` (served grant proof).
+
 `logic/src/source.rs` only parses text handed to it and holds no read or write authority.
 
 ## Decisions

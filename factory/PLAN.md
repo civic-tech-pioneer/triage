@@ -6,9 +6,29 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S606: a board from watane's target work, placed by agents while the page is open
+Main line. Sketched 2026-12-20 by Deputy Scissors, without a separate spec-check: the human agreed this part's requirements in the ledger (2026-12-18); the slice writes them into design/FUNCTIONAL.md as worded below (Deputy decisions). Builder Codex, reviewer Claude.
+Initiative part: dogfood-triage / T1 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT1). Ledger verbatim: "T1: a board from a file of watane's target work. A small export script outside the shipped mod writes the main-line items of watane's `factory/PLAN.md` (each with a link to its line) and the open issues not labelled upkeep (title, body, labels, web link); upkeep issues are left out (the human, 2026-12-18 20:59) as a file triage reads, bodies bounded and escaped so they cannot split into extra items; an entry's own web link becomes its item's link; a batch that runs until every item is placed (rated and in its comparisons) while the page stays open. Requirements: F-ITM-1 (changed), new ones for the export and the run-until-placed batch". Story DT1: "Merlijn exports watane's target work (the main-line items of its `factory/PLAN.md` and the open issues not labelled upkeep; 7 today of 132) to a file, makes a triage board from it, and the rater and comparer agents on his plan place every item in a draft order". Demo: triage's page. Builds on: none. Contracts: none new (C2, C3 unchanged).
+
+Requirements the slice writes into design/FUNCTIONAL.md, 2.1 and 2.4 (wording may be tightened, not changed in meaning):
+- F-ITM-1 (changed, add): "When an entry carries its own web link, that link is its item's link."
+- F-ITM-4: "A small export, kept outside the shipped mod, writes a project's target work to a file triage reads: the main-line items of its factory/PLAN.md, each linking to its line, and its open issues not labelled upkeep, with title, body, labels and web link. Upkeep issues are left out."
+- F-ITM-5: "An entry's body is bounded and escaped, so no body splits into extra items or changes another item."
+- F-AGT-5: "While the page stays open, the person can run the agents until every item is placed: rated, and in its comparisons."
+
+Outcomes:
+1. Merlijn runs the export against civic-tech-pioneer/watane (its `factory/PLAN.md` on main and its open issues) and gets one file: every main-line plan item with a link to its line, every open issue not labelled `upkeep` with title, body, labels and web link, and no upkeep issue (F-ITM-4).
+2. He makes a board from that file on triage's page: one item per entry, each item's link is the entry's own web link, and an issue body holding markdown headings, list markers, the file's separators or 20,000 characters still makes exactly one item with a bounded body (F-ITM-1, F-ITM-5).
+3. With the rater and comparer roles on his plan, he starts the agents once and leaves the page open: the batch keeps going until every item is rated and in its comparisons, shows its progress, and ends saying every item is placed; the order then lists no item as not placed (F-AGT-5, F-RNK-2, F-AGT-4 skips still hold).
+4. A kept regression runs the export on a fixture repository (plan items, upkeep and non-upkeep issues, hostile bodies) and checks the file and the board made from it, with no network.
+
+Touches: triage `scripts/` (the export, not shipped in the mod), the source parser in the logic, the page's batch (`ui/` or wherever the batch runs), `tests/`, `design/FUNCTIONAL.md`, `design/TECHNICAL.md`.
+Constraints: the export reads GitHub with `gh` and the file system, never writes to the repository (F-ITM-3). No new page element beyond the batch's existing progress line and its end message: Design: the page as on main (`factory/screens/`), deputy compares. Edit no provider file. A provider bug goes to that project as an issue, and the slice reports it.
+
 ## Done
 
 ## Deputy decisions
+- 2026-12-20 (Deputy Scissors, rung 1, S606 sketch): T1's FUNCTIONAL requirements (F-ITM-1 change, F-ITM-4, F-ITM-5, F-AGT-5) are written by the slice from the sketch's wording, which restates the ledger line the human agreed on 2026-12-18; no separate spec-change PR, so T1 starts today (DT7 needs T1 and T5 merged by Sun 20). Undo: amend the requirement text in a spec-change.
 - 2026-12-20 (Deputy Paper, rung 1) S597 F0.ci.1: accepted the 16-space page import growth (CI 22.8 s vs 3.9 s fresh) as the stack-level limit of attitudes#199, same kind as ranking S571 R1.1; the proof guards the stack ceiling, triage TECHNICAL records it. Undo: attitudes#199.
 - 2026-12-15 (Deputy Rock) S538 merged on r3 approve (r1 2/8, r2 1/4, r3 0/2; no adversary: no boundaries; user-sim REJECTED once on R3.1, accepted). Accepted R3.1 (two pages continuing one import: one errors until reload) and R3.2 (copy order outside the read queue; ranking#131). Polish #134-#138; host observation watane#810.
 - 2026-12-15 (Deputy Rock, S538 sketch; ledger open question on T): the page's resume of pending raters and pairs after a reload goes: an awaited turn is cancelled when its call drops and its claim released, with no rejoin. FUNCTIONAL promises nothing about agent work across a reload (spec-check: only TECHNICAL 156-160, 168-169 hold it); the person starts the batch again. Undo: a later slice keeps turns running in a durable workflow (C-wf).

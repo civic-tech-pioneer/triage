@@ -1,0 +1,217 @@
+"""S613 served F-AGT-1/F-TOP-1..4 proof with Deliberation and scripted System One.
+
+The System One provider is always its scripted fake; this test never reaches Jev or a key.
+"""
+import os
+import sys
+sys.dont_write_bytecode = True
+import json
+import urllib.error
+import urllib.request
+from urllib.parse import urlparse
+import subprocess
+import shutil
+from contextlib import contextmanager
+import time
+from pathlib import Path
+
+from regress_S345_triage_item_read import ROOT, check_pins, serve
+
+def call(preview, package, name, args):
+    port = urlparse(preview['api']).port
+    url = next(row['url'] for row in preview['pages']
+               if (urlparse(row['url']).hostname or '').split('.')[0] == package)
+    request = urllib.request.Request(f'http://localhost:{port}/call', json.dumps({'fn': name, 'args': args}).encode(),
+        headers={'Host': urlparse(url).netloc, 'Origin': url.rstrip('/'), 'Content-Type': 'application/json'})
+    try:
+        return json.load(urllib.request.urlopen(request))['value']
+    except urllib.error.HTTPError as error:
+        return {'err': error.read().decode()}
+
+
+@contextmanager
+def run_dir():
+    path = ROOT.parent / '.s613-run'
+    if path.exists():
+        raise RuntimeError(f'previous S613 run still exists: {path}')
+    path.mkdir()
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path)
+
+
+LENS = {'population': 'people'}
+FULL = {'voices': 'both', 'basis': 'both', 'dropped': []}
+PLAN = '- Alpha\n- Beta\n- Gamma\n- Delta\n'
+
+
+def ok(preview, package, name, args):
+    value = call(preview, package, name, args)
+    assert 'ok' in value, (package, name, value)
+    return value['ok']
+
+
+def approve(preview, space):
+    for row in ok(preview, 'attitudes', 'owner.access', {'space': space}):
+        ok(preview, 'attitudes', 'owner.approve', {'space': space, 'identity': row['identity'],
+           'reads': row['declared-reads'], 'writes': row['declared-writes']})
+
+
+def confirm(preview, space):
+    drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
+    if drafts:
+        ok(preview, 'attitudes', 'owner.confirm', {'space': space, 'decisions': [
+            {'id': row['id'], 'action': 'confirm', 'value': None} for row in drafts]})
+    return drafts
+
+
+def test_top(preview, ident, space):
+    for _ in range(10):
+        result = call(preview, 'triage', 'api.test-top', {'board': ident})
+        if 'ok' in result:
+            return
+        assert result.get('err') == 'not_granted', result
+        approve(preview, space)
+    raise AssertionError(('test-top', result))
+
+
+def board(preview, space, roles, markdown=PLAN):
+    args = {'space': space, 'source': 'plan.md', 'markdown': markdown,
+            'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': roles}
+    for _ in range(10):
+        result = call(preview, 'triage', 'api.open-board', args)
+        if 'ok' in result:
+            break
+        approve(preview, space)
+    assert 'ok' in result, result
+    ident = result['ok']
+    approve(preview, space)
+    for _ in range(12):
+        if ok(preview, 'triage', 'api.continue-import', {'board': ident}):
+            break
+    return ident
+
+
+def view(preview, ident):
+    return ok(preview, 'triage', 'api.get', {'board': ident, 'lens': LENS})
+
+
+def roots(preview, space, question):
+    record = next(row for row in ok(preview, 'deliberation', 'api.list', {'space': space})
+                  if row['id'] == question)
+    return record['roots']
+
+
+def impressions(preview, space, question, node):
+    detail = ok(preview, 'deliberation', 'api.inspect-question', {
+        'space': space, 'question': question, 'node': node, 'lens': FULL})
+    return [entry for entry in detail['entries'] if entry['kind'].endswith('deliberation.impression')]
+
+
+def main():
+    check_pins()
+    with run_dir() as directory:
+        env = dict(os.environ, WATANE_HOME=str(Path(directory) / 'home'))
+        env['SYSTEM_ONE_MOD_DIR'] = str(Path(os.environ.get('PROVIDERS_DIR', ROOT.parent)) / 'system-one' / 'fake')
+        previous = os.environ.get('SYSTEM_ONE_MOD_DIR')
+        os.environ['SYSTEM_ONE_MOD_DIR'] = env['SYSTEM_ONE_MOD_DIR']
+        try:
+            preview = serve(Path(directory), env)
+        finally:
+            if previous is None:
+                os.environ.pop('SYSTEM_ONE_MOD_DIR', None)
+            else:
+                os.environ['SYSTEM_ONE_MOD_DIR'] = previous
+        try:
+            space = 's613-judge'
+            # Declare Deliberation's roles before the board opens its first top question.
+            for _ in range(8):
+                setup = call(preview, 'deliberation', 'api.open', {
+                    'space': space, 'subject': None, 'question': 'Judge setup?', 'positions': []})
+                if 'ok' in setup:
+                    break
+                approve(preview, space)
+            assert 'ok' in setup, setup
+            approve(preview, space)
+            for name in ('judge-claim', 'judge-edge'):
+                ok(preview, 'attitudes', 'owner.enable-role', {
+                    'space': space, 'identity': 'local/deliberation', 'name': name, 'enabled': True})
+            ident = board(preview, space, ['judge'])
+            items = [row['subject'] for row in view(preview, ident)['items']]
+            # Confirm comparisons so all four items have a rank under the people-first lens.
+            for first, second in zip(items, items[1:]):
+                ok(preview, 'triage', 'api.prefer', {
+                    'board': ident, 'a': first, 'b': second, 'choice': 'a'})
+                confirm(preview, space)
+            # A modest stated rating gives the fourth item a close prior without
+            # putting it in the top before the crux answer changes the third.
+            for dimension in view(preview, ident)['dimensions']:
+                if dimension['name'] in ('importance', 'urgency'):
+                    ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[3],
+                        'dimension': dimension['id'], 'milli': 4000})
+                    confirm(preview, space)
+            for _ in range(8):
+                confirm(preview, space)
+            test_top(preview, ident, space)
+            first = view(preview, ident)
+            assert len(first['order']) == 4, first['order']
+            top = first['order'][:3]
+            questions = {row['subject']: row['question'] for row in first['tested']}
+            assert set(row['subject'] for row in top) <= questions.keys(), (top, questions)  # F-TOP-1
+            assert len({questions[row['subject']] for row in top}) == 3, questions
+            for subject in [row['subject'] for row in top]:
+                question = questions[subject]
+                assert ok(preview, 'deliberation', 'api.governance', {
+                    'space': space, 'question': question})['judges'] == ['jev']
+                root = roots(preview, space, question)[0]
+                for _ in range(40):
+                    if impressions(preview, space, question, root):
+                        break
+                    time.sleep(0.25)
+                assert impressions(preview, space, question, root), question  # F-AGT-1 scripted Jev
+            other = 's613-no-judge'
+            assert not [r for r in ok(preview, 'attitudes', 'api.roles', {'space': other})
+                        if r['name'] in ('judge-claim', 'judge-edge') and r['enabled']]
+            quiet = board(preview, other, [], '- Quiet\n- Other\n')
+            quiet_items = [row['subject'] for row in view(preview, quiet)['items']]
+            ok(preview, 'triage', 'api.prefer', {'board': quiet, 'a': quiet_items[0], 'b': quiet_items[1], 'choice': 'a'})
+            confirm(preview, other)
+            test_top(preview, quiet, other)
+            for row in view(preview, quiet)['tested']:
+                assert ok(preview, 'deliberation', 'api.governance', {
+                    'space': other, 'question': row['question']})['judges'] == []
+                assert not impressions(preview, other, row['question'], roots(preview, other, row['question'])[0])
+            outgoing = top[2]['subject']
+            question = questions[outgoing]
+            root = roots(preview, space, question)[0]
+            assert any(row['node'] == root for row in ok(preview, 'deliberation', 'api.cruxes', {
+                'space': space, 'question': question, 'lens': FULL}))  # F-TOP-2: person answers a crux
+            draft = ok(preview, 'deliberation', 'api.stance', {
+                'space': space, 'node': root, 'per-mille': 0, 'basis': 'opinion', 'mode': 'draft'})
+            ok(preview, 'attitudes', 'owner.confirm', {'space': space, 'decisions': [
+                {'id': draft, 'action': 'confirm', 'value': None}]})
+            test_top(preview, ident, space)
+            changed = view(preview, ident)
+            assert any(row['subject'] == outgoing and row['holds-up'] is not None
+                       for row in changed['tested']), changed['tested']  # F-TOP-2, F-TOP-4
+            drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
+            assert any(f'deliberation answer@1 {question}' in row['prov']['source'] for row in drafts), drafts  # F-TOP-4
+            confirm(preview, space)  # Person confirms the sourced holds-up rating in Attitudes.
+            for _ in range(8):
+                confirm(preview, space)  # The changed score re-drafts a prior.
+                test_top(preview, ident, space)
+                changed = view(preview, ident)
+                if outgoing not in [row['subject'] for row in changed['order'][:3]]:
+                    break
+            assert outgoing not in [row['subject'] for row in changed['order'][:3]], (first['order'], changed['order'])  # F-TOP-2
+            assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
+            assert items[3] in {row['subject'] for row in changed['tested']}  # F-TOP-2 entrant
+            print('regress_S613_judge: ok (scripted judge, grants, top and bridge)')
+        finally:
+            subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(Path(directory) / 'triage')],
+                           env=env, capture_output=True)
+
+
+if __name__ == '__main__':
+    main()

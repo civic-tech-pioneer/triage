@@ -1,5 +1,6 @@
 """Slow served-stack proof for F-OUT-1 and F-OUT-3: token read, grants and copy order."""
 import json
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -70,9 +71,12 @@ def main():
             part: str(tmp / part) for part in ['attitudes', 'rating', 'ranking', 'deliberation']}}))
         preview = json.loads(command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env).splitlines()[-1])['result']
         try:
-            source = {'format': 'triage-target-work-v1', 'entries': [
-                {'id': f'plan-{i}', 'title': title, 'body': f'private body {i}', 'link': f'https://github.com/civic-tech-pioneer/watane/blob/main/factory/PLAN.md#L{i}'}
-                for i, title in enumerate(['First', 'Second', 'Third'], 1)]}
+            exporter_spec = importlib.util.spec_from_file_location('export_target_work', ROOT / 'scripts/export_target_work.py')
+            exporter = importlib.util.module_from_spec(exporter_spec)
+            exporter_spec.loader.exec_module(exporter)
+            fixture = (ROOT / 'tests/fixtures/S610_PLAN.md').read_text()
+            source = {'format': 'triage-target-work-v1',
+                      'entries': exporter.plan_entries(fixture, 'civic-tech-pioneer/watane')}
             args = {'space': 's610', 'source': 'watane-target-work.json', 'markdown': json.dumps(source),
                     'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
             for _ in range(7):
@@ -85,6 +89,11 @@ def main():
             approve(preview, 's610')
             initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
             subjects = [item['subject'] for item in initial['items']]
+            dimension = initial['dimensions'][0]['id']
+            rated = page(preview, 'triage', 'api.rate', {
+                'board': board, 'subject': subjects[0], 'dimension': dimension, 'milli': 7000,
+            })
+            assert 'ok' in rated, rated
             compared = page(preview, 'triage', 'api.prefer', {
                 'board': board, 'a': subjects[0], 'b': subjects[1], 'choice': 'a',
             })
@@ -103,6 +112,20 @@ def main():
                     break
                 time.sleep(0.2)
             assert before['order'], 'confirmed comparison should place items'
+            assert before['ratings'], 'confirmed rating should be visible before reads'
+            # Confirm bridge drafts created by the earlier comparison before checking read purity.
+            for _ in range(10):
+                drafts = page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
+                if not drafts:
+                    break
+                confirmed = page(preview, 'attitudes', 'owner.confirm', {
+                    'space': 's610', 'decisions': [
+                        {'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts
+                    ],
+                })
+                assert 'ok' in confirmed, confirmed
+            assert not drafts, drafts
+            before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
             rows = tool(preview, 'read-order', {'board': board})
             assert len(rows) == 3, rows  # F-OUT-3: every active item
             assert 'private body' not in json.dumps(rows), rows
@@ -118,11 +141,16 @@ def main():
             copied = page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'both'}})['ok']
             assert copied == '\n'.join(f"{row['place']}. [{row['title']}]({row['link']})" for row in rows[:len(placed)])  # F-OUT-1, F-OUT-3
             assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
+            assert page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok'] == []
             withdrawn = page(preview, 'attitudes', 'owner.withdraw', {'space': 's610', 'identity': 'local/ranking'})
             assert 'ok' in withdrawn, withdrawn
             denied = tool(preview, 'read-order', {'board': board})
-            assert denied.get('isError') is True or 'err' in denied, denied  # F-OUT-3: no item on refusal
+            assert denied.get('isError') is True, denied  # F-OUT-3: no item on refusal
+            assert 'not_granted' in json.dumps(denied), denied
             assert 'First' not in json.dumps(denied), denied
+            assert page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok'] == []
+            approve(preview, 's610')
+            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
                            env=env, capture_output=True, timeout=30)

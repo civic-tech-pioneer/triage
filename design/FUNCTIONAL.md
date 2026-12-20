@@ -52,6 +52,7 @@ What triage does, without technology. The terms of
 ### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
+- **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing.
 
 ## 3. Journeys
 

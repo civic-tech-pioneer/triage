@@ -398,6 +398,22 @@
       }
     },
     {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": [
+          {
+            "title": "Alpha",
+            "link": "plan.md#L1",
+            "place": 1,
+            "sureness": "sure"
+          }
+        ]
+      }
+    },
+    {
       "call": "api.copy-order",
       "args": {
         "board": "board:7785a7ea461677a6",

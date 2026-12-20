@@ -21,6 +21,13 @@ are async.
 | the answer and cruxes of the top items | `../deliberation` |
 | the score-to-prior and answer-to-rating attitudes, the merged worklist | triage (section 2, section 3) |
 
+`read-order(board)` exports the current order through one call. It uses the board's stored
+population, reads rating scores and ranking standings for that board, and returns active placed
+items in standings order followed by active unplaced items in board order. Each row has title,
+link, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
+unplaced item). It returns no bodies. Both provider reads must succeed before any rows are
+returned. The call writes no state or provider data (F-OUT-3).
+
 ## 2. The flow
 
 Realises: F-RNK-1, F-TOP-*, F-AGT-1
@@ -317,7 +324,7 @@ Realises: –  the questions the human answers.
 
 ## 9. Security boundaries
 
-Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3
 
 The section `factory/config.toml` `boundaries` names. It restates what the code already does and
 must keep doing; it adds no promise beyond sections 2 and 5.
@@ -332,6 +339,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`bridge`, `bridge_answer`, the three change handlers,
    `inspect-ratings`, the worklist), `logic/src/ranking_adapter.rs`,
    `logic/src/deliberation_adapter.rs`.
+   `read-order` also crosses this boundary: it must complete both checked rating and ranking
+   reads under the saved lens before returning active board items, and never returns bodies.
+   Files: `logic/src/lib.rs` (`read_order`, `order_entries`).
 2. **Carried values are drafts.** Everything triage writes into another capability on the person's
    behalf, the score-to-prior and answer-to-rating bridges, is a draft with a source naming its
    origin (`draft`, never stated); only the person's confirmation on Attitudes makes it count

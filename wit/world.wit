@@ -30,7 +30,7 @@ interface api {
   run-comparer: async func(board: string, lens: lens, skip: list<string>) -> result<string, string>;
   test-top: async func(board: string) -> result<_, string>;
   copy-order: async func(board: string, lens: lens) -> result<string, string>;
-  /// The active page order under the board's saved lens, for an allowed caller.
+  /// Active board rows under the saved lens: title, link, numbered place and sureness. An unplaced item has no place. A refused provider read returns not_granted; grant the provider access in the board's space to retry.
   read-order: async func(board: string) -> result<list<order-entry>, string>;
 }
 interface changes {

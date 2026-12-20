@@ -340,7 +340,13 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `inspect-ratings`, the worklist), `logic/src/ranking_adapter.rs`,
    `logic/src/deliberation_adapter.rs`.
    `read-order` also crosses this boundary: it must complete both checked rating and ranking
-   reads under the saved lens before returning active board items, and never returns bodies.
+   reads under the saved lens before returning active board items. Its rows carry only titles,
+   links, places and sureness, so this call avoids returning bodies.
+   Not protected: a toolset agent with the host's token reads every board triage holds;
+   the grant is the providers', per space. Board ids can be worked out from space and source,
+   and `list-boards` also names them. Withdrawing a read kind not needed by rating or ranking
+   for their own checked reads (for example `subject.item`, `rating.cell`, `ranking.tier`,
+   or `triage.item`) can still leave titles and links readable as unplaced rows.
    Files: `logic/src/lib.rs` (`read_order`, `order_entries`).
 2. **Carried values are drafts.** Everything triage writes into another capability on the person's
    behalf, the score-to-prior and answer-to-rating bridges, is a draft with a source naming its

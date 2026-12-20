@@ -18,95 +18,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use watane::host::state;
 
-#[cfg(test)]
-mod s610_tests {
-    use super::*;
-
-    // F-OUT-3: the read lists placed items first and preserves active unplaced items.
-    #[test]
-    fn ac1_f_out_3_read_order_matches_page_order() {
-        let board = Board {
-            items: vec![
-                Item {
-                    key: "a".into(),
-                    subject: "a".into(),
-                    title: "Alpha".into(),
-                    body: "private".into(),
-                    link: "https://example.test/a".into(),
-                    gone: false,
-                },
-                Item {
-                    key: "b".into(),
-                    subject: "b".into(),
-                    title: "Beta".into(),
-                    body: "private".into(),
-                    link: "https://example.test/b".into(),
-                    gone: false,
-                },
-                Item {
-                    key: "c".into(),
-                    subject: "c".into(),
-                    title: "Gone".into(),
-                    body: "private".into(),
-                    link: "https://example.test/c".into(),
-                    gone: true,
-                },
-            ],
-            ..Board::default()
-        };
-        let rows = order_entries(&board, &[("b".into(), "sure".into())]);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(
-            (&rows[0].title, rows[0].place),
-            (&"Beta".to_string(), Some(1))
-        );
-        assert_eq!(
-            (&rows[1].title, rows[1].place),
-            (&"Alpha".to_string(), None)
-        );
-        assert_eq!(rows[1].sureness, "not placed yet");
-        assert_eq!(rows[0].link, "https://example.test/b");
-    }
-}
-
-fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEntry> {
-    let active: BTreeMap<_, _> = board
-        .items
-        .iter()
-        .filter(|item| !item.gone)
-        .map(|item| (item.subject.as_str(), item))
-        .collect();
-    let mut seen = BTreeSet::new();
-    let mut entries = Vec::new();
-    for (subject, sureness) in placed {
-        if let Some(item) = active.get(subject.as_str())
-            && seen.insert(subject.as_str())
-        {
-            entries.push(api::OrderEntry {
-                title: item.title.clone(),
-                link: item.link.clone(),
-                place: Some(entries.len() as u32 + 1),
-                sureness: if sureness.is_empty() {
-                    "likely".into()
-                } else {
-                    sureness.clone()
-                },
-            });
-        }
-    }
-    for item in board.items.iter().filter(|item| !item.gone) {
-        if !seen.contains(item.subject.as_str()) {
-            entries.push(api::OrderEntry {
-                title: item.title.clone(),
-                link: item.link.clone(),
-                place: None,
-                sureness: "not placed yet".into(),
-            });
-        }
-    }
-    entries
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 struct Item {
     key: String,
@@ -575,11 +486,178 @@ fn crux_priority(voi: f64) -> u32 {
         0
     }
 }
+#[cfg(test)]
+mod s610_tests {
+    use super::*;
+
+    // F-OUT-3: the read lists placed items first and preserves active unplaced items.
+    #[test]
+    fn ac1_f_out_3_read_order_matches_page_order() {
+        let board = Board {
+            items: vec![
+                Item {
+                    key: "a".into(),
+                    subject: "a".into(),
+                    title: "Alpha".into(),
+                    body: "private".into(),
+                    link: "https://example.test/a".into(),
+                    gone: false,
+                },
+                Item {
+                    key: "b".into(),
+                    subject: "b".into(),
+                    title: "Beta".into(),
+                    body: "private".into(),
+                    link: "https://example.test/b".into(),
+                    gone: false,
+                },
+                Item {
+                    key: "c".into(),
+                    subject: "c".into(),
+                    title: "Gone".into(),
+                    body: "private".into(),
+                    link: "https://example.test/c".into(),
+                    gone: true,
+                },
+            ],
+            ..Board::default()
+        };
+        let rows = order_entries(&board, &[("b".into(), "sure".into())]);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (&rows[0].title, rows[0].place),
+            (&"Beta".to_string(), Some(1))
+        );
+        assert_eq!(
+            (&rows[1].title, rows[1].place),
+            (&"Alpha".to_string(), None)
+        );
+        assert_eq!(rows[1].sureness, "not placed yet");
+        assert_eq!(rows[0].link, "https://example.test/b");
+    }
+
+    #[test]
+    fn read_order_keeps_standings_order_and_default_sureness() {
+        let item = |key: &str, gone| Item {
+            key: key.into(),
+            subject: key.into(),
+            title: key.to_uppercase(),
+            body: String::new(),
+            link: format!("l/{key}"),
+            gone,
+        };
+        let board = Board {
+            items: vec![
+                item("a", false),
+                item("b", false),
+                item("c", false),
+                item("g", true),
+            ],
+            ..Board::default()
+        };
+        let placed: Vec<(String, String)> = [
+            ("c", ""),
+            ("x", "sure"),
+            ("g", "sure"),
+            ("a", "sure"),
+            ("c", "sure"),
+        ]
+        .into_iter()
+        .map(|(s, c)| (s.into(), c.into()))
+        .collect();
+        let rows = order_entries(&board, &placed);
+        let got: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                (
+                    r.title.as_str(),
+                    r.link.as_str(),
+                    r.place,
+                    r.sureness.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("C", "l/c", Some(1), "likely"),
+                ("A", "l/a", Some(2), "sure"),
+                ("B", "l/b", None, "not placed yet")
+            ]
+        );
+    }
+
+    #[test]
+    fn board_lens_uses_saved_population() {
+        let mut board = Board {
+            population: "people".into(),
+            ..Board::default()
+        };
+        assert!(matches!(
+            board_lens(&board).population,
+            api::Population::People
+        ));
+        board.population = "agents".into();
+        assert!(matches!(
+            board_lens(&board).population,
+            api::Population::Agents
+        ));
+        board.population = "both".into();
+        assert!(matches!(
+            board_lens(&board).population,
+            api::Population::Both
+        ));
+    }
+}
+
+/// The active board rows in standings order, followed by unplaced items (TECHNICAL 9.1).
+fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEntry> {
+    let active: BTreeMap<_, _> = board
+        .items
+        .iter()
+        .filter(|item| !item.gone)
+        .map(|item| (item.subject.as_str(), item))
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut entries = Vec::new();
+    for (subject, sureness) in placed {
+        if let Some(item) = active.get(subject.as_str())
+            && seen.insert(subject.as_str())
+        {
+            entries.push(api::OrderEntry {
+                title: item.title.clone(),
+                link: item.link.clone(),
+                place: Some(entries.len() as u32 + 1),
+                sureness: if sureness.is_empty() {
+                    "likely".into()
+                } else {
+                    sureness.clone()
+                },
+            });
+        }
+    }
+    for item in board.items.iter().filter(|item| !item.gone) {
+        if !seen.contains(item.subject.as_str()) {
+            entries.push(api::OrderEntry {
+                title: item.title.clone(),
+                link: item.link.clone(),
+                place: None,
+                sureness: "not placed yet".into(),
+            });
+        }
+    }
+    entries
+}
+
+/// The board's saved lens for provider reads (TECHNICAL 9.1).
+fn board_lens(board: &Board) -> api::Lens {
+    api::Lens {
+        population: population(&board.population),
+    }
+}
 /// The board's order under its own lens: the subjects with a fused score, first to last.
 async fn board_order(board: &Board) -> Result<Vec<String>, String> {
-    let lens = api::Lens {
-        population: population(&board.population),
-    };
+    let lens = board_lens(board);
     Ok(
         ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
             .await?
@@ -1480,11 +1558,10 @@ impl api::Guest for Mod {
     }
     async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
         let board = self::board(&board)?;
-        let lens = api::Lens {
-            population: population(&board.population),
-        };
+        let lens = board_lens(&board);
         // Both provider reads enforce the caller's space grants. No item leaves this call
         // until both succeed; this path performs no state or provider writes (F-OUT-3).
+        // This rating read is the grant check required by TECHNICAL 9.1.
         rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         let placed: Vec<_> = standings

@@ -1,6 +1,23 @@
 //! Markdown plan entry extraction, owned by design/TECHNICAL.md section 4.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_SOURCE_BYTES: usize = 1_048_576;
+const MAX_BODY_CHARS: usize = 4_096;
+
+#[derive(Deserialize)]
+struct TargetWork {
+    format: String,
+    entries: Vec<TargetEntry>,
+}
+
+#[derive(Deserialize)]
+struct TargetEntry {
+    id: String,
+    title: String,
+    body: String,
+    link: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -67,9 +84,42 @@ pub fn plain_title(raw: &str) -> String {
 }
 
 pub fn parse(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
-    if markdown.len() > 1_048_576 {
+    if markdown.len() > MAX_SOURCE_BYTES {
         return Err("source_too_large".into());
     }
+    if markdown.trim_start().starts_with(['{', '[']) {
+        return parse_target_work(source, markdown);
+    }
+    parse_markdown(source, markdown)
+}
+
+fn parse_target_work(source: &str, json: &str) -> Result<Vec<Entry>, String> {
+    let work: TargetWork = serde_json::from_str(json).map_err(|_| "invalid_source")?;
+    if work.format != "triage-target-work-v1" {
+        return Err("invalid_source".into());
+    }
+    let mut ids = BTreeSet::new();
+    work.entries
+        .into_iter()
+        .map(|entry| {
+            if entry.id.is_empty()
+                || entry.title.trim().is_empty()
+                || entry.link.is_empty()
+                || !ids.insert(entry.id.clone())
+            {
+                return Err("invalid_source".into());
+            }
+            Ok(Entry {
+                key: hash(&format!("{}:{}", hash(source), entry.id)),
+                title: entry.title,
+                body: entry.body.chars().take(MAX_BODY_CHARS).collect(),
+                link: entry.link,
+            })
+        })
+        .collect()
+}
+
+fn parse_markdown(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     let mut fenced = false;
@@ -220,6 +270,67 @@ mod tests {
     fn ac1_rejects_large_source() {
         assert_eq!(
             parse("p", &"x".repeat(1_048_577)),
+            Err("source_too_large".into())
+        );
+    }
+
+    #[test]
+    fn s606_ac1_json_entries_keep_titles_links_and_bounded_bodies() {
+        let body = "é".repeat(4_097);
+        let input = serde_json::json!({
+            "format": "triage-target-work-v1",
+            "entries": [
+                {"id": "one", "title": "First", "body": body, "link": "https://example.test/one"},
+                {"id": "two", "title": "Second", "body": "Details", "link": "https://example.test/two"}
+            ]
+        });
+        let entries = parse("targets.json", &input.to_string()).expect("valid JSON source");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].title, "First");
+        assert_eq!(entries[0].body.chars().count(), 4_096);
+        assert_eq!(entries[0].link, "https://example.test/one");
+        assert_eq!(entries[1].title, "Second");
+        assert_eq!(entries[1].body, "Details");
+        assert_eq!(entries[1].link, "https://example.test/two");
+    }
+
+    #[test]
+    fn s606_ac2_json_body_markers_are_only_data() {
+        let input = serde_json::json!({
+            "format": "triage-target-work-v1",
+            "entries": [{"id": "one", "title": "First", "body": "# Heading\n---\n- Fake item\n1. Another", "link": "https://example.test/one"}]
+        });
+        let entries = parse("targets.json", &input.to_string()).expect("valid JSON source");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "First");
+        assert_eq!(entries[0].body, "# Heading\n---\n- Fake item\n1. Another");
+    }
+
+    #[test]
+    fn s606_ac3_json_keys_use_stable_ids_and_bad_sources_fail() {
+        let first = serde_json::json!({"format": "triage-target-work-v1", "entries": [
+            {"id": "one", "title": "Old", "body": "", "link": "https://example.test/one"}
+        ]});
+        let reload = serde_json::json!({"format": "triage-target-work-v1", "entries": [
+            {"id": "one", "title": "New", "body": "new", "link": "https://example.test/new"}
+        ]});
+        let a = parse("targets.json", &first.to_string()).expect("first");
+        let b = parse("targets.json", &reload.to_string()).expect("reload");
+        assert_eq!(a[0].key, b[0].key);
+        assert_ne!(
+            a[0].key,
+            parse("other.json", &reload.to_string()).expect("other")[0].key
+        );
+        for malformed in [
+            r#"{"format":"triage-target-work-v1","entries":[{"id":"one"}]}"#,
+            r#"{"format":"other","entries":[]}"#,
+            r#"{"format":"triage-target-work-v1","entries":[]"#,
+            r#"{"format":"triage-target-work-v1","entries":[{"id":"same","title":"A","body":"","link":"x"},{"id":"same","title":"B","body":"","link":"y"}]}"#,
+        ] {
+            assert!(parse("targets.json", malformed).is_err(), "{malformed}");
+        }
+        assert_eq!(
+            parse("targets.json", &"x".repeat(1_048_577)),
             Err("source_too_large".into())
         );
     }

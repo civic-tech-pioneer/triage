@@ -79,6 +79,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.plan.resolve() == args.output.resolve():
         parser.error("--output must differ from --plan")
+    source_root = args.plan.resolve().parent
+    if source_root.name == "factory":
+        source_root = source_root.parent
+    if args.output.resolve().is_relative_to(source_root):
+        parser.error("--output must be outside the source repository")
 
     plan = args.plan.read_text(encoding="utf-8")
     result = subprocess.run(

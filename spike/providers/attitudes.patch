@@ -1,0 +1,727 @@
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/attitudes/logic/src/lib.rs pinst/attitudes/logic/src/lib.rs
+--- prov/attitudes/logic/src/lib.rs	2026-12-20 11:42:02.937165166 +0000
++++ pinst/attitudes/logic/src/lib.rs	2026-12-20 12:15:59.338689088 +0000
+@@ -1,5 +1,6 @@
+ //! The attitudes mod entry points, owned by design/TECHNICAL.md sections 1–3 and 7.
+ #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
++mod s607;
+ wit_bindgen::generate!({ path: "../wit", world: "attitudes", generate_all });
+ 
+ mod access;
+@@ -622,7 +623,7 @@
+     match outcome {
+         Ok(status) => {
+             if status == "accepted" {
+-                let _ = changes::changed().await;
++                let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+             }
+             Ok(status)
+         }
+@@ -635,7 +636,7 @@
+                 if data["shared_spaces"][&space]["last_check"][key]["state"] == "excluded"
+                     && held_file_with(&host_get, &space, key)?.is_some()
+                 {
+-                    let _ = changes::changed().await;
++                    let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+                 }
+             }
+             Err(code)
+@@ -725,7 +726,21 @@
+ }
+ 
+ fn host_get(key: &str) -> Result<Option<Vec<u8>>, String> {
+-    state::get(key).map_err(|_| "state_unavailable".into())
++    let prefix = key.split(':').next().unwrap_or(key);
++    let started = std::time::Instant::now();
++    let out = state::get(key).map_err(|_| "state_unavailable".into());
++    let label: &'static str = match prefix {
++        "attitudes-v2-access" => "host.get.access",
++        "attitudes-v2-index" => "host.get.index",
++        "attitudes-v2-space" => "host.get.space",
++        "attitudes-v2-subject" => "host.get.subject",
++        _ => "host.get.other",
++    };
++    crate::s607::record(label, started);
++    if let Ok(Some(bytes)) = &out {
++        crate::s607::bytes(label, bytes.len());
++    }
++    out
+ }
+ 
+ fn load() -> Result<Data, String> {
+@@ -751,6 +766,7 @@
+ }
+ 
+ fn decode_state(bytes: &[u8]) -> Result<Data, String> {
++    let _s607 = crate::s607::Guard::new("attitudes.decode_state");
+     serde_json::from_slice(bytes).map_err(|_| "corrupt_store".into())
+ }
+ 
+@@ -1827,7 +1843,7 @@
+         )
+     };
+     let id = retry_write_with(&write, &state::commit)?;
+-    let _ = changes::changed().await;
++    let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+     Ok(id)
+ }
+ 
+@@ -2198,6 +2214,7 @@
+ 
+ impl api::Guest for Mod {
+     async fn changed_spaces(marker: Option<String>) -> Result<api::ChangeSet, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.changed_spaces");
+         let mut data = read_access()?;
+         if let Some(index) = host_get("attitudes-v2-index")? {
+             let index = decode_state(&index)?;
+@@ -2213,6 +2230,7 @@
+         item: String,
+         value: Vec<u8>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.replay");
+         let identity = caller::identity();
+         if identity == "page" {
+             return Err("caller_not_mod".into());
+@@ -2226,7 +2244,7 @@
+             Ok(id)
+         };
+         let id = retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(id)
+     }
+     async fn declare_role(
+@@ -2238,6 +2256,7 @@
+         basis: String,
+         mode: String,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.declare_role");
+         let identity = caller::identity();
+         let write = || {
+             let mut data = load()?;
+@@ -2259,11 +2278,12 @@
+         // Lists attitudes as a client of the agent layer, so the participant can allow this
+         // profile before the role first runs; refusals are for `role-turn` (TECHNICAL 5).
+         let _ = sessions::check(profile, "{}".to_string()).await;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn roles(space: String) -> Result<Vec<api::RoleRecord>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.roles");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -2297,6 +2317,7 @@
+         item: String,
+         ttl: u64,
+     ) -> Result<String, api::RoleFailure> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.role_turn");
+         Self::role_turn_detailed(space, name, item, ttl)
+             .await
+             .map_err(|failure| match failure {
+@@ -2314,6 +2335,7 @@
+         item: String,
+         ttl: u64,
+     ) -> Result<String, RoleFailure> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.role_turn_detailed");
+         use RoleFailure::{Failed, Refused};
+         let identity = caller::identity();
+         let load_local = || read_write_space_with(&host_get, &space);
+@@ -2359,7 +2381,7 @@
+         save_local(&data).map_err(|_| Failed)?;
+         // Publish the claim before awaiting the agent, so other takers see it.
+         state::commit().map_err(|_| Failed)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         // The signal may arrive during changed or just after C5 answers.
+         let answer = role_answer_live(
+             async {
+@@ -2423,12 +2445,12 @@
+                             state::commit().map_err(|_| "state_unavailable".into())
+                         });
+                     if result.is_ok() {
+-                        let _ = changes::changed().await;
++                        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+                     }
+                     result
+                 },
+                 || async {
+-                    let _ = changes::changed().await;
++                    let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+                 },
+             )
+             .await
+@@ -2443,6 +2465,7 @@
+         value: Vec<u8>,
+         request: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.relay_role");
+         let write = || {
+             let mut data = read_write_space_with(&host_get, &space)?;
+             let id = relay(
+@@ -2460,7 +2483,7 @@
+             Ok(id)
+         };
+         let id = retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(id)
+     }
+ 
+@@ -2472,6 +2495,7 @@
+         request: String,
+         label: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.relay_role_labelled");
+         let write = || {
+             let mut data = read_write_space_with(&host_get, &space)?;
+             let id = relay_labelled(
+@@ -2490,11 +2514,12 @@
+             Ok(id)
+         };
+         let id = retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(id)
+     }
+ 
+     async fn declare(reads: Vec<String>, writes: Vec<String>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.declare");
+         let write = || {
+             let mut data = load()?;
+             access::declare(
+@@ -2506,7 +2531,7 @@
+             save(&data)
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+@@ -2517,6 +2542,7 @@
+         body: String,
+         refs: Vec<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.subject");
+         let write = || {
+             let shared_key = if space.starts_with("shared:") {
+                 let data = load()?;
+@@ -2572,11 +2598,14 @@
+             Ok(id)
+         };
+         let id = retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(id)
+     }
+ 
+     async fn get(id: String) -> Result<Option<api::SubjectRecord>, String> {
++        if id.as_str() == "s607-trace" { return Err(crate::s607::dump().into()); }
++        if id.as_str() == "s607-reset" { crate::s607::reset(); return Err("s607-reset".to_string().into()); }
++        let _s607 = crate::s607::Guard::new("attitudes.api.get");
+         get_subject(id)
+     }
+ 
+@@ -2589,6 +2618,7 @@
+         prov: api::SourceProvenance,
+         voice: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.state");
+         append(space, subject, kind, value, basis, prov, voice, "stated").await
+     }
+ 
+@@ -2601,6 +2631,7 @@
+         prov: api::SourceProvenance,
+         voice: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.draft");
+         append(space, subject, kind, value, basis, prov, voice, "draft").await
+     }
+ 
+@@ -2610,6 +2641,7 @@
+         kind: String,
+         voice: String,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.retract");
+         let voice = validate_voice(&caller::who(), &caller::identity(), &voice, false)?;
+         if space.starts_with("shared:") && voice != "self" {
+             return Err("agent_voice_not_shared".into());
+@@ -2627,7 +2659,7 @@
+             )
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+@@ -2636,6 +2668,7 @@
+         kinds: Vec<String>,
+         subjects: Option<Vec<String>>,
+     ) -> Result<Vec<api::Attitude>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.current");
+         if space.starts_with("shared:") {
+             return shared_current(&space, &kinds, subjects.as_deref());
+         }
+@@ -2691,6 +2724,7 @@
+         kinds: Vec<String>,
+         subjects: Option<Vec<String>>,
+     ) -> Result<Vec<api::HistoryEntry>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.history");
+         if space.starts_with("shared:") {
+             return Ok(shared_current(&space, &kinds, subjects.as_deref())?
+                 .into_iter()
+@@ -2719,6 +2753,7 @@
+     }
+ 
+     async fn drafts(space: String) -> Result<Vec<api::Attitude>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.drafts");
+         authorize(&space, &[], false)?;
+         let data = read_space(&space)?;
+         array(&data, "logs")?
+@@ -2729,6 +2764,7 @@
+     }
+ 
+     async fn claim(space: String, worklist: String, item: String, ttl: u64) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.claim");
+         authorize(&space, std::slice::from_ref(&worklist), true)?;
+         if !valid_claim_ttl(ttl) {
+             return Err("invalid_ttl".into());
+@@ -2746,11 +2782,12 @@
+             )
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn claims(space: String) -> Result<Vec<api::ClaimRecord>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.api.claims");
+         authorize(&space, &[], false)?;
+         let data = read_space(&space)?;
+         let now = now_ms()?;
+@@ -2867,6 +2904,7 @@
+ 
+ impl owner::Guest for Mod {
+     async fn followed() -> Result<Vec<owner::FollowedKey>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.followed");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -2884,6 +2922,7 @@
+         nonce: String,
+         mut members: Vec<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.create_shared");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -2931,10 +2970,11 @@
+             &members,
+         )?;
+         let _written = publish_bytes(&space, &bytes);
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(space)
+     }
+     async fn invite(space: String, members: Vec<String>) -> Result<owner::SharedBatch, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.invite");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -2981,7 +3021,7 @@
+             &roster,
+         )?;
+         let written = publish_bytes(&space, &bytes);
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(owner::SharedBatch {
+             seq: batch.seq,
+             bytes: u32::try_from(bytes.len()).map_err(|_| "form")?,
+@@ -2989,6 +3029,7 @@
+         })
+     }
+     async fn join(invite: String) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.join");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3019,6 +3060,7 @@
+         Ok(invite)
+     }
+     async fn offer(space: String, bytes: Vec<u8>) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.offer");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3029,6 +3071,7 @@
+         ingest(space, bytes, None, &followed).await
+     }
+     async fn publish(space: String) -> Result<owner::SharedBatch, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.publish");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3047,6 +3090,7 @@
+         })
+     }
+     async fn retract(space: String, id: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.retract");
+         if !page_caller(&caller::who(), &caller::identity()) {
+             return Err("owner_only".into());
+         }
+@@ -3085,7 +3129,7 @@
+             Ok(())
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+     async fn enable_role(
+@@ -3094,6 +3138,7 @@
+         name: String,
+         enabled: bool,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.enable_role");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3128,11 +3173,12 @@
+             Ok(())
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn demo_space(space: String, enabled: bool) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.demo_space");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3145,7 +3191,7 @@
+             save(&data)
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+@@ -3156,6 +3202,7 @@
+         item: String,
+         value: Vec<u8>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.replay");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3184,10 +3231,11 @@
+             Ok(id)
+         };
+         let id = retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(id)
+     }
+     async fn access(space: String) -> Result<Vec<owner::AccessRecord>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.access");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3213,6 +3261,7 @@
+         reads: Vec<String>,
+         writes: Vec<String>,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.approve");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3222,11 +3271,12 @@
+             save(&data)
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn withdraw(space: String, identity: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.withdraw");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3241,11 +3291,12 @@
+             Ok(())
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn remove(identity: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.remove");
+         if caller::identity() != "page" {
+             return Err("owner_only".into());
+         }
+@@ -3256,11 +3307,12 @@
+             save(&data)
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ 
+     async fn confirm(space: String, decisions: Vec<owner::DraftDecision>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("attitudes.owner.confirm");
+         if !page_caller(&caller::who(), &caller::identity()) {
+             return Err("owner_only".into());
+         }
+@@ -3272,7 +3324,7 @@
+             })
+         };
+         retry_write_with(&write, &state::commit)?;
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(())
+     }
+ }
+@@ -3360,6 +3412,7 @@
+ 
+ impl sharing_api::Guest for Mod {
+     async fn spaces() -> Result<Vec<String>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.sharing_api.spaces");
+         let data = load()?;
+         let mut spaces = Vec::new();
+         if let Some(all) = data["shared_spaces"].as_object() {
+@@ -3372,11 +3425,13 @@
+         Ok(spaces)
+     }
+     async fn members(space: String) -> Result<sharing_api::SpaceInfo, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.sharing_api.members");
+         let data = load()?;
+         shared_readable(&data, &space)?;
+         member_info(&space, &shared_meta(&data, &space)?)
+     }
+     async fn refresh(space: String) -> Result<sharing_api::SpaceInfo, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.sharing_api.refresh");
+         let data = load()?;
+         shared_readable(&data, &space)?;
+         let followed = followed_list()?;
+@@ -3426,13 +3481,14 @@
+                     .flatten()
+                     .is_some()
+             {
+-                let _ = changes::changed().await;
++                let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+                 break;
+             }
+         }
+         result
+     }
+     async fn pending(space: String, kinds: Vec<String>) -> Result<Vec<api::Attitude>, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.sharing_api.pending");
+         authorize(&space, &kinds, false)?;
+         let data = load()?;
+         let meta = shared_meta(&data, &space)?;
+@@ -3452,6 +3508,7 @@
+         space: String,
+         changes: Vec<sharing_api::ShareChange>,
+     ) -> Result<sharing_api::SharedBatch, String> {
++        let _s607 = crate::s607::Guard::new("attitudes.sharing_api.share");
+         let mut data = load()?;
+         let base = data.clone();
+         let meta = shared_meta(&data, &space)?;
+@@ -3581,7 +3638,7 @@
+             checked_members,
+         )?;
+         let written = publish_bytes(&space, &file);
+-        let _ = changes::changed().await;
++        let _ = crate::s607::time("attitudes-emit.changed", changes::changed()).await;
+         Ok(sharing_api::SharedBatch {
+             seq: batch.seq,
+             bytes: u32::try_from(file.len()).map_err(|_| "form")?,
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/attitudes/logic/src/s607.rs pinst/attitudes/logic/src/s607.rs
+--- prov/attitudes/logic/src/s607.rs	1970-01-01 00:00:00.000000000 +0000
++++ pinst/attitudes/logic/src/s607.rs	2026-12-20 12:37:06.446099213 +0000
+@@ -0,0 +1,172 @@
++//! S607 spike (throwaway, never merged): wall-time per labelled call, kept in memory and read back
++//! through a hijacked call (design/TECHNICAL.md section 6, the import slope).
++use std::cell::RefCell;
++use std::collections::BTreeMap;
++use std::time::Instant;
++
++#[derive(Default, Clone, Copy)]
++struct Span {
++    count: u64,
++    total_us: u128,
++    max_us: u128,
++}
++
++thread_local! {
++    static SPANS: RefCell<BTreeMap<String, Span>> = RefCell::new(BTreeMap::new());
++    static BORN: Instant = Instant::now();
++    static DEPTH: RefCell<u32> = const { RefCell::new(0) };
++}
++const KEY: &str = "s607-spans";
++
++fn parse(bytes: &[u8]) -> BTreeMap<String, Span> {
++    let text = String::from_utf8_lossy(bytes);
++    let mut out = BTreeMap::new();
++    for line in text.lines() {
++        let mut parts = line.split('\t');
++        if let (Some(label), Some(c), Some(t), Some(m)) = (parts.next(), parts.next(), parts.next(), parts.next()) {
++            out.insert(label.to_owned(), Span {
++                count: c.parse().unwrap_or(0),
++                total_us: t.parse().unwrap_or(0),
++                max_us: m.parse().unwrap_or(0),
++            });
++        }
++    }
++    out
++}
++
++/// Merges this instance's spans into the mod's state; one put and commit per outermost call.
++fn persist() {
++    use crate::watane::host::state;
++    let mine = SPANS.with(|spans| std::mem::take(&mut *spans.borrow_mut()));
++    if mine.is_empty() {
++        return;
++    }
++    for _ in 0..3 {
++        let mut stored = state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++        for (label, s) in &mine {
++            let e = stored.entry(label.clone()).or_default();
++            e.count += s.count;
++            e.total_us += s.total_us;
++            e.max_us = e.max_us.max(s.max_us);
++        }
++        let text: String = stored
++            .iter()
++            .map(|(l, s)| format!("{l}\t{}\t{}\t{}\n", s.count, s.total_us, s.max_us))
++            .collect();
++        if state::put(KEY, text.as_bytes()).is_err() {
++            return;
++        }
++        if state::commit().is_ok() {
++            return;
++        }
++    }
++}
++
++pub fn record(label: &str, started: Instant) {
++    let us = started.elapsed().as_micros();
++    SPANS.with(|spans| {
++        let mut spans = spans.borrow_mut();
++        let span = spans.entry(label.to_owned()).or_default();
++        span.count += 1;
++        span.total_us += us;
++        span.max_us = span.max_us.max(us);
++    });
++}
++
++pub async fn time<F: Future>(label: &str, future: F) -> F::Output {
++    let started = Instant::now();
++    let out = future.await;
++    record(label, started);
++    out
++}
++
++pub fn time_sync<T>(label: &str, f: impl FnOnce() -> T) -> T {
++    let started = Instant::now();
++    let out = f();
++    record(label, started);
++    out
++}
++
++pub fn dump() -> String {
++    let age = BORN.with(|born| born.elapsed().as_millis());
++    let stored = crate::watane::host::state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++    {
++        let rows: Vec<String> = stored
++            .iter()
++            .map(|(label, s)| {
++                format!(
++                    "\"{label}\":[{},{},{}]",
++                    s.count,
++                    s.total_us / 1000,
++                    s.max_us / 1000
++                )
++            })
++            .collect();
++        format!("S607TRACE{{\"instance_age_ms\":{age},\"spans\":{{{}}}}}", rows.join(","))
++    }
++}
++
++pub fn reset() {
++    SPANS.with(|spans| spans.borrow_mut().clear());
++    let _ = crate::watane::host::state::delete(KEY);
++    let _ = crate::watane::host::state::commit();
++}
++
++/// Records the time from creation to drop under its label.
++pub struct Guard(&'static str, Instant);
++impl Guard {
++    pub fn new(label: &'static str) -> Self {
++        DEPTH.with(|d| *d.borrow_mut() += 1);
++        Self(label, Instant::now())
++    }
++}
++impl Drop for Guard {
++    fn drop(&mut self) {
++        record(self.0, self.1);
++        let outer = DEPTH.with(|d| {
++            let mut d = d.borrow_mut();
++            *d -= 1;
++            *d == 0
++        });
++        // Cheap attitudes reads are timed by their callers; a commit each would swamp them.
++        const CALLER_TIMED: &[&str] = &["attitudes.api.get", "attitudes.api.current",
++            "attitudes.api.changed_spaces", "attitudes.api.state", "attitudes.api.drafts"];
++        if outer && CALLER_TIMED.contains(&self.0) {
++            SPANS.with(|spans| spans.borrow_mut().clear());
++        } else if outer && cfg!(not(test)) {
++            persist();
++        }
++    }
++}
++
++/// Times one host state read and counts its bytes under `<label>.bytes`.
++pub fn state_get<E>(
++    label: &str,
++    read: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
++) -> Result<Option<Vec<u8>>, E> {
++    let started = Instant::now();
++    let out = read();
++    record(label, started);
++    if let Ok(Some(bytes)) = &out {
++        let n = bytes.len();
++        SPANS.with(|spans| {
++            let mut spans = spans.borrow_mut();
++            let span = spans.entry(format!("{label}.bytes")).or_default();
++            span.count += 1;
++            span.total_us += n as u128;
++            span.max_us = span.max_us.max(n as u128);
++        });
++    }
++    out
++}
++
++/// Adds a byte count under `<label>.bytes`.
++pub fn bytes(label: &str, n: usize) {
++    SPANS.with(|spans| {
++        let mut spans = spans.borrow_mut();
++        let span = spans.entry(format!("{label}.bytes")).or_default();
++        span.count += 1;
++        span.total_us += n as u128;
++        span.max_us = span.max_us.max(n as u128);
++    });
++}

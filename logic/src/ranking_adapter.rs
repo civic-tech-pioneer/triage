@@ -48,11 +48,11 @@ fn frame(title: &str, comparer: Option<&str>) -> ranking::Frame {
 }
 
 pub async fn add(id: &str, subjects: &[String]) -> Result<(), String> {
-    ranking::add(id.to_owned(), subjects.to_vec()).await
+    crate::s607::time("ranking.add", ranking::add(id.to_owned(), subjects.to_vec())).await
 }
 
 pub async fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
-    ranking::remove(id.to_owned(), subjects.to_vec()).await
+    crate::s607::time("ranking.remove", ranking::remove(id.to_owned(), subjects.to_vec())).await
 }
 
 fn prior_args(scale: &str) -> (String, String, String) {

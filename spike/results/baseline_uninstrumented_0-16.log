@@ -1,0 +1,20 @@
+S597 page calls: api.open-board=1x/3.53s/max3.53s api.continue-import=1x/0.00s/max0.00s api.get=1x/0.37s/max0.37s
+S597 F-ITM-1: fresh 30-item page import 4.00s
+S597: populated 1/16 other spaces
+S597: populated 2/16 other spaces
+S597: populated 3/16 other spaces
+S597: populated 4/16 other spaces
+S597: populated 5/16 other spaces
+S597: populated 6/16 other spaces
+S597: populated 7/16 other spaces
+S597: populated 8/16 other spaces
+S597: populated 9/16 other spaces
+S597: populated 10/16 other spaces
+S597: populated 11/16 other spaces
+S597: populated 12/16 other spaces
+S597: populated 13/16 other spaces
+S597: populated 14/16 other spaces
+S597: populated 15/16 other spaces
+S597: populated 16/16 other spaces
+S597 page calls: api.open-board=1x/15.62s/max15.62s api.continue-import=1x/0.00s/max0.00s api.get=1x/1.24s/max1.24s
+S597 ST14: fresh 4.00s; after 16 spaces 16.96s; stack ceiling 60s (attitudes#199)

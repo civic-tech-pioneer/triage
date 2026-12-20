@@ -1,0 +1,481 @@
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/deliberation/logic/src/changed.rs pinst/deliberation/logic/src/changed.rs
+--- prov/deliberation/logic/src/changed.rs	2026-12-20 11:42:04.890637694 +0000
++++ pinst/deliberation/logic/src/changed.rs	2026-12-20 12:05:30.604938872 +0000
+@@ -34,7 +34,7 @@
+         state::get(MARKER).ok().flatten()
+     }
+     async fn changed_spaces(&mut self, marker: Option<String>) -> Result<Selection, ()> {
+-        api::changed_spaces(marker)
++        crate::s607::time("deliberation-to-attitudes.changed_spaces", api::changed_spaces(marker))
+             .await
+             .map(|set| Selection {
+                 marker: set.marker,
+@@ -50,7 +50,7 @@
+         open::read_kinds().map_err(|_| ())
+     }
+     async fn can_read(&mut self, space: &str, kind: &str) -> bool {
+-        api::current(space.into(), vec![kind.into()], None)
++        crate::s607::time("deliberation-to-attitudes.current", api::current(space.into(), vec![kind.into()], None))
+             .await
+             .is_ok()
+     }
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/deliberation/logic/src/lib.rs pinst/deliberation/logic/src/lib.rs
+--- prov/deliberation/logic/src/lib.rs	2026-12-20 11:42:04.890637694 +0000
++++ pinst/deliberation/logic/src/lib.rs	2026-12-20 11:53:27.949263730 +0000
+@@ -1,5 +1,6 @@
+ //! C4 guest skeleton and checked provider bindings (TECHNICAL 5).
+ #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
++mod s607;
+ wit_bindgen::generate!({ path: "../wit", world: "deliberation", generate_all });
+ 
+ pub(crate) const CAPABILITY_IDENTITY: &str = "local/deliberation";
+@@ -110,6 +111,9 @@
+ 
+ impl Guest for Mod {
+     async fn list(space: String) -> Result<Vec<DeliberationRecord>, String> {
++        if space.as_str() == "s607-trace" { return Err(crate::s607::dump().into()); }
++        if space.as_str() == "s607-reset" { crate::s607::reset(); return Err("s607-reset".to_string().into()); }
++        let _s607 = crate::s607::Guard::new("deliberation.api.list");
+         read::list(&space)
+     }
+     async fn open(
+@@ -118,6 +122,7 @@
+         question: Option<String>,
+         positions: Vec<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.open");
+         let opened = open::open(&space, subject.as_deref(), question.as_deref(), &positions).await;
+         finish_open(&space, opened).await
+     }
+@@ -127,11 +132,13 @@
+         question: Option<String>,
+         readings: Vec<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.open_readings");
+         let opened =
+             open::open_readings(&space, subject.as_deref(), question.as_deref(), &readings).await;
+         finish_open(&space, opened).await
+     }
+     async fn governance(space: String, question: String) -> Result<GovernanceRecord, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.governance");
+         let saved = jobs::view(&space, &question)?;
+         Ok(GovernanceRecord {
+             budget: saved.budget,
+@@ -148,6 +155,7 @@
+         judges: Option<Vec<String>>,
+         muted: Option<Vec<String>>,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.govern");
+         commit::committed(|| {
+             jobs::govern(
+                 &space,
+@@ -165,6 +173,7 @@
+         Ok(())
+     }
+     async fn pause(space: String, question: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.pause");
+         commit::committed(|| {
+             jobs::pause(&space, &question, runner::in_flight(&space, &question)?)
+         })?;
+@@ -172,17 +181,20 @@
+         Ok(())
+     }
+     async fn resume(space: String, question: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.resume");
+         commit::committed(|| jobs::resume(&space, &question))?;
+         explore_on(&space, &question).await?;
+         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
+         Ok(())
+     }
+     async fn stop(space: String, question: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.stop");
+         commit::committed(|| jobs::stop(&space, &question, runner::in_flight(&space, &question)?))?;
+         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
+         Ok(())
+     }
+     async fn archive(space: String, question: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.archive");
+         commit::committed(|| {
+             jobs::archive(&space, &question, runner::in_flight(&space, &question)?)
+         })?;
+@@ -190,6 +202,7 @@
+         Ok(())
+     }
+     async fn map(space: String, question: String, lens: Lens) -> Result<MapView, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.map");
+         read::map(&space, &question, &lens).await
+     }
+     async fn answer(
+@@ -198,6 +211,7 @@
+         lens: Lens,
+         semantics: Option<String>,
+     ) -> Result<Vec<RootCredence>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.answer");
+         read::answer(&space, &question, &lens, semantics.as_deref()).await
+     }
+     async fn research(
+@@ -205,15 +219,19 @@
+         question: String,
+         lens: Lens,
+     ) -> Result<Vec<ResearchNode>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.research");
+         read::research(&space, &question, &lens).await
+     }
+     async fn cruxes(space: String, question: String, lens: Lens) -> Result<Vec<Crux>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.cruxes");
+         read::cruxes(&space, &question, &lens).await
+     }
+     async fn sways(space: String, question: String, lens: Lens) -> Result<Vec<NodeSway>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.sways");
+         read::sways(&space, &question, &lens).await
+     }
+     async fn exploration(space: String, question: String) -> Result<ExplorationRecord, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.exploration");
+         runner::exploration(&space, &question).await
+     }
+     async fn steer(
+@@ -222,6 +240,7 @@
+         node: String,
+         mode: SteerMode,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.steer");
+         let mode = match mode {
+             SteerMode::Auto => "auto",
+             SteerMode::Expand => "expand",
+@@ -243,12 +262,14 @@
+         question: String,
+         node: String,
+     ) -> Result<Vec<ProposalRecord>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.proposals");
+         runner::proposals(&space, &question, &node)
+     }
+     async fn round_progress(
+         space: String,
+         question: String,
+     ) -> Result<Option<exports::mods::deliberation::api::RoundView>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.round_progress");
+         runner::round_progress(&space, &question)
+     }
+     async fn confirm_round_draft(
+@@ -256,6 +277,7 @@
+         question: String,
+         draft: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.confirm_round_draft");
+         runner::confirm_draft(&space, &question, &draft).await
+     }
+     async fn dismiss_round_draft(
+@@ -263,6 +285,7 @@
+         question: String,
+         draft: String,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.dismiss_round_draft");
+         runner::dismiss_draft(&space, &question, &draft).await
+     }
+     async fn worklist(
+@@ -270,9 +293,11 @@
+         question: String,
+         lens: Lens,
+     ) -> Result<Vec<WorkItem>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.worklist");
+         read::worklist(&space, &question, &lens).await
+     }
+     async fn inspect(space: String, node: String, lens: Lens) -> Result<NodeDetail, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.inspect");
+         read::inspect(&space, &node, &lens).await
+     }
+     async fn inspect_question(
+@@ -281,6 +306,7 @@
+         node: String,
+         lens: Lens,
+     ) -> Result<NodeDetail, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.inspect_question");
+         read::inspect_question(&space, &question, &node, &lens).await
+     }
+     async fn raise_claim(
+@@ -291,6 +317,7 @@
+         polarity: Option<Polarity>,
+         mode: WriteMode,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.raise_claim");
+         let id = writes::raise_claim(&space, &question, &text, target.as_deref(), polarity, mode)
+             .await?;
+         commit::committed(|| jobs::reschedule(&space, &question))?;
+@@ -307,6 +334,7 @@
+         target: String,
+         mode: WriteMode,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.raise_edge");
+         let id = writes::raise_edge(&space, &question, polarity, &source, &target, mode).await?;
+         commit::committed(|| jobs::reschedule(&space, &question))?;
+         // The raise has landed; a round run that cannot start again is seen on the page.
+@@ -321,6 +349,7 @@
+         basis: BasisKind,
+         mode: WriteMode,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.stance");
+         let id = writes::stance(&space, &node, per_mille, basis, mode).await?;
+         for row in open::snapshot(&space)?.questions {
+             let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
+@@ -334,6 +363,7 @@
+         per_mille: Option<u16>,
+         model: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.impression");
+         let id = writes::impression(&space, &question, &node, per_mille, &model).await?;
+         for row in open::snapshot(&space)?.questions {
+             let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
+@@ -346,6 +376,7 @@
+         kind: String,
+         mode: WriteMode,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.retract");
+         writes::retract(&space, &node, &kind, mode).await?;
+         for row in open::snapshot(&space)?.questions {
+             let _ = changes::changed(space.to_owned(), row.question_id.to_owned()).await;
+@@ -353,12 +384,15 @@
+         Ok(())
+     }
+     async fn demo_item(space: String, node: String) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.demo_item");
+         open::demo_item(&space, &node).await
+     }
+     async fn run_demo(space: String) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.run_demo");
+         demo::run(&space).await
+     }
+     async fn stance_target(space: String, node: String) -> Result<AttitudeTarget, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.stance_target");
+         let subject = open::physical(&space, &node)?;
+         Ok(AttitudeTarget {
+             subject,
+@@ -373,29 +407,35 @@
+         quotes: bool,
+         agent: bool,
+     ) -> Result<TranscriptRecord, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.import_transcript");
+         let record = transcript::import(&space, &question, &text, &speakers, quotes, agent).await?;
+         let _ = changes::changed(space.to_owned(), question.to_owned()).await;
+         Ok(record)
+     }
+     async fn transcripts(space: String, question: String) -> Result<Vec<TranscriptRecord>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.transcripts");
+         transcript::transcripts(&space, &question)
+     }
+     async fn transcript_nodes(
+         space: String,
+         question: String,
+     ) -> Result<Vec<TranscriptNode>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.transcript_nodes");
+         transcript::nodes(&space, &question)
+     }
+     async fn utterances(space: String, node: String) -> Result<Vec<UtteranceRecord>, String> {
++        let _s607 = crate::s607::Guard::new("deliberation.api.utterances");
+         transcript::utterances(&space, &node)
+     }
+     async fn claim_id(text: String) -> String {
++        let _s607 = crate::s607::Guard::new("deliberation.api.claim_id");
+         format!("deliberation.claim:{}", identity::claim_key(&text))
+     }
+ }
+ 
+ impl TimerGuest for Mod {
+     async fn fired(id: String) {
++        let _s607 = crate::s607::Guard::new("deliberation.timer.fired");
+         if id.starts_with("wf:") || id.starts_with("wc:") {
+             let _ = durable::fired(&id);
+             return;
+@@ -414,24 +454,28 @@
+     ) -> wit_bindgen::rt::async_support::FutureReader<
+         Result<Vec<u8>, exports::watane::workflow::workflow::Failure>,
+     > {
++        let _s607 = crate::s607::Guard::new("deliberation.workflow.start");
+         durable::start(workflow, id, input).await
+     }
+     fn status(
+         workflow: String,
+         id: String,
+     ) -> Option<exports::watane::workflow::workflow::RunStatus> {
++        let _s607 = crate::s607::Guard::new("deliberation.workflow.status");
+         durable::status(workflow, id)
+     }
+     async fn cancel(
+         workflow: String,
+         id: String,
+     ) -> Result<(), exports::watane::workflow::workflow::Failure> {
++        let _s607 = crate::s607::Guard::new("deliberation.workflow.cancel");
+         durable::cancel(workflow, id).await
+     }
+ }
+ 
+ impl AttitudesChangedGuest for Mod {
+     async fn changed() -> Result<(), watane::host::refusal::Code> {
++        let _s607 = crate::s607::Guard::new("deliberation.attitudeschanged.changed");
+         changed::handle().await;
+         Ok(())
+     }
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/deliberation/logic/src/s607.rs pinst/deliberation/logic/src/s607.rs
+--- prov/deliberation/logic/src/s607.rs	1970-01-01 00:00:00.000000000 +0000
++++ pinst/deliberation/logic/src/s607.rs	2026-12-20 12:37:06.433756741 +0000
+@@ -0,0 +1,161 @@
++//! S607 spike (throwaway, never merged): wall-time per labelled call, kept in memory and read back
++//! through a hijacked call (design/TECHNICAL.md section 6, the import slope).
++use std::cell::RefCell;
++use std::collections::BTreeMap;
++use std::time::Instant;
++
++#[derive(Default, Clone, Copy)]
++struct Span {
++    count: u64,
++    total_us: u128,
++    max_us: u128,
++}
++
++thread_local! {
++    static SPANS: RefCell<BTreeMap<String, Span>> = RefCell::new(BTreeMap::new());
++    static BORN: Instant = Instant::now();
++    static DEPTH: RefCell<u32> = const { RefCell::new(0) };
++}
++const KEY: &str = "s607-spans";
++
++fn parse(bytes: &[u8]) -> BTreeMap<String, Span> {
++    let text = String::from_utf8_lossy(bytes);
++    let mut out = BTreeMap::new();
++    for line in text.lines() {
++        let mut parts = line.split('\t');
++        if let (Some(label), Some(c), Some(t), Some(m)) = (parts.next(), parts.next(), parts.next(), parts.next()) {
++            out.insert(label.to_owned(), Span {
++                count: c.parse().unwrap_or(0),
++                total_us: t.parse().unwrap_or(0),
++                max_us: m.parse().unwrap_or(0),
++            });
++        }
++    }
++    out
++}
++
++/// Merges this instance's spans into the mod's state; one put and commit per outermost call.
++fn persist() {
++    use crate::watane::host::state;
++    let mine = SPANS.with(|spans| std::mem::take(&mut *spans.borrow_mut()));
++    if mine.is_empty() {
++        return;
++    }
++    for _ in 0..3 {
++        let mut stored = state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++        for (label, s) in &mine {
++            let e = stored.entry(label.clone()).or_default();
++            e.count += s.count;
++            e.total_us += s.total_us;
++            e.max_us = e.max_us.max(s.max_us);
++        }
++        let text: String = stored
++            .iter()
++            .map(|(l, s)| format!("{l}\t{}\t{}\t{}\n", s.count, s.total_us, s.max_us))
++            .collect();
++        if state::put(KEY, text.as_bytes()).is_err() {
++            return;
++        }
++        if state::commit().is_ok() {
++            return;
++        }
++    }
++}
++
++pub fn record(label: &str, started: Instant) {
++    let us = started.elapsed().as_micros();
++    SPANS.with(|spans| {
++        let mut spans = spans.borrow_mut();
++        let span = spans.entry(label.to_owned()).or_default();
++        span.count += 1;
++        span.total_us += us;
++        span.max_us = span.max_us.max(us);
++    });
++}
++
++pub async fn time<F: Future>(label: &str, future: F) -> F::Output {
++    let started = Instant::now();
++    let out = future.await;
++    record(label, started);
++    out
++}
++
++pub fn time_sync<T>(label: &str, f: impl FnOnce() -> T) -> T {
++    let started = Instant::now();
++    let out = f();
++    record(label, started);
++    out
++}
++
++pub fn dump() -> String {
++    let age = BORN.with(|born| born.elapsed().as_millis());
++    let stored = crate::watane::host::state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++    {
++        let rows: Vec<String> = stored
++            .iter()
++            .map(|(label, s)| {
++                format!(
++                    "\"{label}\":[{},{},{}]",
++                    s.count,
++                    s.total_us / 1000,
++                    s.max_us / 1000
++                )
++            })
++            .collect();
++        format!("S607TRACE{{\"instance_age_ms\":{age},\"spans\":{{{}}}}}", rows.join(","))
++    }
++}
++
++pub fn reset() {
++    SPANS.with(|spans| spans.borrow_mut().clear());
++    let _ = crate::watane::host::state::delete(KEY);
++    let _ = crate::watane::host::state::commit();
++}
++
++/// Records the time from creation to drop under its label.
++pub struct Guard(&'static str, Instant);
++impl Guard {
++    pub fn new(label: &'static str) -> Self {
++        DEPTH.with(|d| *d.borrow_mut() += 1);
++        Self(label, Instant::now())
++    }
++}
++impl Drop for Guard {
++    fn drop(&mut self) {
++        record(self.0, self.1);
++        let outer = DEPTH.with(|d| {
++            let mut d = d.borrow_mut();
++            *d -= 1;
++            *d == 0
++        });
++        // Cheap attitudes reads are timed by their callers; a commit each would swamp them.
++        const CALLER_TIMED: &[&str] = &["attitudes.api.get", "attitudes.api.current",
++            "attitudes.api.changed_spaces", "attitudes.api.state", "attitudes.api.drafts"];
++        if outer && CALLER_TIMED.contains(&self.0) {
++            SPANS.with(|spans| spans.borrow_mut().clear());
++        } else if outer && cfg!(not(test)) {
++            persist();
++        }
++    }
++}
++
++/// Times one host state read and counts its bytes under `<label>.bytes`.
++pub fn state_get<E>(
++    label: &str,
++    read: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
++) -> Result<Option<Vec<u8>>, E> {
++    let started = Instant::now();
++    let out = read();
++    record(label, started);
++    if let Ok(Some(bytes)) = &out {
++        let n = bytes.len();
++        SPANS.with(|spans| {
++            let mut spans = spans.borrow_mut();
++            let span = spans.entry(format!("{label}.bytes")).or_default();
++            span.count += 1;
++            span.total_us += n as u128;
++            span.max_us = span.max_us.max(n as u128);
++        });
++    }
++    out
++}

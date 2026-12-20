@@ -5,6 +5,7 @@ wit_bindgen::generate!({ path: "../wit", world: "triage", generate_all });
 mod deliberation_adapter;
 mod ranking_adapter;
 mod source;
+mod s607;
 
 use exports::mods::deliberation::changes as deliberation_changes;
 use exports::mods::ranking::changes as ranking_changes;
@@ -158,6 +159,7 @@ fn board_headers_in(store: &mut impl BoardStore) -> Result<Vec<BoardHeader>, Str
 }
 
 fn board_headers() -> Result<Vec<BoardHeader>, String> {
+    let _s607 = crate::s607::Guard::new("triage.state.board_headers");
     board_headers_in(&mut HostBoardStore)
 }
 fn commit_error(error: state::StateError) -> String {
@@ -181,6 +183,7 @@ fn board_in(store: &mut impl BoardStore, id: &str) -> Result<Board, String> {
 }
 
 fn board(id: &str) -> Result<Board, String> {
+    let _s607 = crate::s607::Guard::new("triage.state.board");
     board_in(&mut HostBoardStore, id)
 }
 
@@ -227,6 +230,7 @@ fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
 }
 
 fn update(board: Board) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.state.update");
     update_in(&mut HostBoardStore, board)
 }
 fn rating_lens(lens: &api::Lens) -> rating::Lens {
@@ -305,6 +309,7 @@ fn reconcile(
     })
 }
 async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.import_entries");
     let entries = source::parse(&board.source, markdown)?;
     if entries.is_empty() {
         return Err("no_items".into());
@@ -343,10 +348,10 @@ async fn remove_from_providers(board: &Board, subjects: &[String]) -> Result<(),
     let ranking = board.ranking.clone();
     remove_each(
         subjects,
-        |subject| rating::remove(scale.clone(), vec![subject]),
+        |subject| crate::s607::time("rating.remove", rating::remove(scale.clone(), vec![subject])),
         |subject| {
             let ranking = ranking.clone();
-            async move { ranking_adapter::remove(&ranking, &[subject]).await }
+            async move { crate::s607::time("triage.ranking_adapter.remove", ranking_adapter::remove(&ranking, &[subject])).await }
         },
     )
     .await
@@ -375,19 +380,20 @@ where
     Ok(())
 }
 async fn advance_import(board: &mut Board) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.advance_import");
     let entries: Vec<_> = board.pending.iter().take(30).cloned().collect();
     // Save each allocation before another provider is called. A failed grant can
     // then resume with the same subject instead of allocating an orphan.
     let mut known = board.items.clone();
     for entry in &entries {
         if !known.iter().any(|item| item.key == entry.key) {
-            let subject = attitudes::subject(
+            let subject = crate::s607::time("attitudes.subject", attitudes::subject(
                 board.space.clone(),
                 ITEM_KIND.into(),
                 entry.title.clone(),
                 entry.body.clone(),
                 vec![],
-            )
+            ))
             .await?;
             known.push(Item {
                 key: entry.key.clone(),
@@ -411,8 +417,8 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
         register_pending(
             &mut board.registered,
             &to_register,
-            ranking_adapter::add(&board.ranking, &to_register),
-            rating::add(board.scale.to_owned(), to_register.to_owned()),
+            crate::s607::time("triage.ranking_adapter.add", ranking_adapter::add(&board.ranking, &to_register)),
+            crate::s607::time("rating.add", rating::add(board.scale.to_owned(), to_register.to_owned())),
         )
         .await?;
     }
@@ -453,6 +459,7 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
 /// Bridges the scores, then tests the top. A refused deliberation never fails the import: it is
 /// kept as the board's `test-issue`, and `test-top` retries it.
 async fn after_import(id: &str) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.after_import");
     let board = board(id)?;
     <Mod as api::Guest>::bridge(
         board.id.clone(),
@@ -492,7 +499,7 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
         population: population(&board.population),
     };
     Ok(
-        ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
+        crate::s607::time("ranking.standings", ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0))
             .await?
             .into_iter()
             .filter(|row| row.fused_milli.is_some())
@@ -509,6 +516,7 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
 async fn test_top(id: &str) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.test_top");
     let mut board = board(id)?;
     let result = open_and_bridge(&mut board).await;
     let mut saved = self::board(id)?;
@@ -517,6 +525,7 @@ async fn test_top(id: &str) -> Result<(), String> {
     result
 }
 async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.open_and_bridge");
     let order = board_order(board).await?;
     let space = board.space.clone();
     let roles = board.deliberation_roles.clone();
@@ -525,12 +534,12 @@ async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
         &order,
         |subject| {
             let space = space.clone();
-            async move { deliberation_adapter::open(&space, &subject).await }
+            async move { crate::s607::time("triage.deliberation_adapter.open", deliberation_adapter::open(&space, &subject)).await }
         },
         |question| {
             let space = space.clone();
             let roles = roles.clone();
-            async move { deliberation_adapter::govern(&space, &question, &roles).await }
+            async move { crate::s607::time("triage.deliberation_adapter.govern", deliberation_adapter::govern(&space, &question, &roles)).await }
         },
         |board| update(board.clone()),
     )
@@ -618,10 +627,11 @@ where
 /// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
 /// 2, interim: a draft the person confirms on Attitudes, its source naming the question).
 async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.bridge_answer");
     let Some(question) = board.questions.get(subject).cloned() else {
         return Ok(());
     };
-    let Some(per_mille) = deliberation_adapter::answer(&board.space, &question).await? else {
+    let Some(per_mille) = crate::s607::time("triage.deliberation_adapter.answer", deliberation_adapter::answer(&board.space, &question)).await? else {
         return Ok(());
     };
     board.answers.insert(subject.to_string(), per_mille);
@@ -646,7 +656,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     if let Some(id) = &board.holds_up {
         return Ok(id.clone());
     }
-    let existing = rating::get(board.scale.to_owned())
+    let existing = crate::s607::time("rating.get", rating::get(board.scale.to_owned()))
         .await?
         .dimensions
         .into_iter()
@@ -654,7 +664,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     let id =
         match existing {
             Some(dim) => dim.id,
-            None => rating::set_dim(
+            None => crate::s607::time("rating.set_dim", rating::set_dim(
                 board.scale.to_owned(),
                 rating::Dimension {
                     id: String::new(),
@@ -668,7 +678,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
                     weight: 1000,
                     dropped: false,
                 },
-            )
+            ))
             .await?,
         };
     board.holds_up = Some(id.clone());
@@ -687,8 +697,9 @@ async fn merged_work(
     places: &BTreeMap<String, usize>,
     names: &BTreeMap<String, String>,
 ) -> Result<Vec<api::Work>, String> {
+    let _s607 = crate::s607::Guard::new("triage.merged_work");
     let mut work = Vec::new();
-    for item in rating::worklist(board.scale.to_owned(), rating_lens(lens), None).await? {
+    for item in crate::s607::time("rating.worklist", rating::worklist(board.scale.to_owned(), rating_lens(lens), None)).await? {
         if names
             .get(&item.dimension)
             .is_some_and(|name| name == HOLDS_UP)
@@ -705,7 +716,7 @@ async fn merged_work(
         });
     }
     for pair in
-        ranking::next_pairs(board.ranking.clone(), ranking_lens(lens), "self".into(), 4).await?
+        crate::s607::time("ranking.next_pairs", ranking::next_pairs(board.ranking.clone(), ranking_lens(lens), "self".into(), 4)).await?
     {
         work.push(api::Work {
             subject: pair.a,
@@ -717,7 +728,7 @@ async fn merged_work(
         });
     }
     for (subject, question) in &board.questions {
-        for crux in deliberation_adapter::cruxes(&board.space, question).await? {
+        for crux in crate::s607::time("triage.deliberation_adapter.cruxes", deliberation_adapter::cruxes(&board.space, question)).await? {
             work.push(api::Work {
                 subject: subject.clone(),
                 other: None,
@@ -778,6 +789,7 @@ async fn open_scale(
     source: &str,
     rater_profile: Option<&str>,
 ) -> Result<String, String> {
+    let _s607 = crate::s607::Guard::new("triage.open_scale");
     let frame = rating::Frame {
         title: format!("Triage: {source}"),
         purpose: "Rate work by importance and urgency".into(),
@@ -786,7 +798,7 @@ async fn open_scale(
         archived: false,
         muted: vec![],
     };
-    let existing_scale = rating::scales(space.to_owned(), false)
+    let existing_scale = crate::s607::time("rating.scales", rating::scales(space.to_owned(), false))
         .await
         .ok()
         .and_then(|scales| {
@@ -797,13 +809,13 @@ async fn open_scale(
     let scale = if let Some(row) = existing_scale {
         let scale = row.id;
         // A retry can reuse a scale whose preset write stopped at a grant.
-        let dimensions = rating::get(scale.to_owned()).await?.dimensions;
+        let dimensions = crate::s607::time("rating.get", rating::get(scale.to_owned())).await?.dimensions;
         for name in ["importance", "urgency"] {
             if !dimensions
                 .iter()
                 .any(|dim| dim.name == name && !dim.dropped)
             {
-                rating::set_dim(
+                crate::s607::time("rating.set_dim", rating::set_dim(
                     scale.to_owned(),
                     rating::Dimension {
                         id: String::new(),
@@ -816,19 +828,19 @@ async fn open_scale(
                         dropped: false,
                     }
                     .to_owned(),
-                )
+                ))
                 .await?;
             }
         }
         scale
     } else {
-        rating::open_scale(space.to_owned(), frame, vec![]).await?
+        crate::s607::time("rating.open_scale", rating::open_scale(space.to_owned(), frame, vec![])).await?
     };
-    rating::allow_kind(scale.clone(), ITEM_KIND.into()).await?;
+    crate::s607::time("rating.allow_kind", rating::allow_kind(scale.clone(), ITEM_KIND.into())).await?;
     if let Some(profile) = rater_profile {
-        for dimension in rating::get(scale.to_owned()).await?.dimensions {
+        for dimension in crate::s607::time("rating.get", rating::get(scale.to_owned())).await?.dimensions {
             let name = rater_role(&dimension.name);
-            rating::configure_role(scale.clone(), name, profile.to_owned(), dimension.id, false)
+            crate::s607::time("rating.configure_role", rating::configure_role(scale.clone(), name, profile.to_owned(), dimension.id, false))
                 .await?;
         }
     }
@@ -868,8 +880,8 @@ where
 /// Registers subjects with ranking and rating, both asked even when one refuses.
 async fn add_to_providers(board: &Board, subjects: &[String]) -> Result<(), String> {
     both(
-        ranking_adapter::add(&board.ranking, subjects),
-        rating::add(board.scale.clone(), subjects.to_vec()),
+        crate::s607::time("triage.ranking_adapter.add", ranking_adapter::add(&board.ranking, subjects)),
+        crate::s607::time("rating.add", rating::add(board.scale.clone(), subjects.to_vec())),
     )
     .await
     .map(|_| ())
@@ -918,6 +930,7 @@ fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pa
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
+    let _s607 = crate::s607::Guard::new("triage.on.rating.scores_changed");
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
                 let Ok(current) = self::board(&board.id) else {
@@ -930,7 +943,7 @@ impl changes::Guest for Mod {
                     },
                 )
                 .await;
-                let _ = triage_changes::board_changed(board.id.to_owned()).await;
+                let _ = crate::s607::time("triage.emit.board_changed", triage_changes::board_changed(board.id.to_owned())).await;
             }
         }
         Ok(())
@@ -938,10 +951,11 @@ impl changes::Guest for Mod {
 }
 impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
+    let _s607 = crate::s607::Guard::new("triage.on.ranking.order_changed");
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
                 let _ = test_top(&board.id).await;
-                let _ = triage_changes::board_changed(board.id.to_owned()).await;
+                let _ = crate::s607::time("triage.emit.board_changed", triage_changes::board_changed(board.id.to_owned())).await;
             }
         }
         Ok(())
@@ -949,6 +963,7 @@ impl ranking_changes::Guest for Mod {
 }
 impl deliberation_changes::Guest for Mod {
     async fn changed(space: String, question: String) -> Result<(), deliberation_changes::Code> {
+    let _s607 = crate::s607::Guard::new("triage.on.deliberation.changed");
         if let Ok(boards) = board_headers() {
             for header in boards.into_iter().filter(|board| board.space == space) {
                 let Ok(mut board) = self::board(&header.id) else {
@@ -975,7 +990,7 @@ impl deliberation_changes::Guest for Mod {
                     }
                     let _ = update(saved);
                 }
-                let _ = triage_changes::board_changed(board.id.to_owned()).await;
+                let _ = crate::s607::time("triage.emit.board_changed", triage_changes::board_changed(board.id.to_owned())).await;
             }
         }
         Ok(())
@@ -1000,6 +1015,7 @@ impl api::Guest for Mod {
         comparer_profile: Option<String>,
         deliberation_roles: Vec<String>,
     ) -> Result<String, String> {
+    let _s607 = crate::s607::Guard::new("triage.api.open-board");
         if deliberation_roles
             .iter()
             .any(|role| !deliberation_adapter::ROLES.contains(&role.as_str()))
@@ -1024,14 +1040,14 @@ impl api::Guest for Mod {
             import_entries(&mut existing, &markdown).await?;
             return Ok(id);
         }
-        attitudes::declare([].to_vec(), [ITEM_KIND.into()].to_vec()).await?;
+        crate::s607::time("attitudes.declare", attitudes::declare([].to_vec(), [ITEM_KIND.into()].to_vec())).await?;
         let (scale, ranking) = both(
             open_scale(&space, &source, rater_profile.as_deref()),
-            ranking_adapter::open(
+            crate::s607::time("triage.ranking_adapter.open", ranking_adapter::open(
                 &space,
                 &format!("Triage: {source}"),
                 comparer_profile.as_deref(),
-            ),
+            )),
         )
         .await?;
         let mut board = Board {
@@ -1073,14 +1089,14 @@ impl api::Guest for Mod {
         {
             return Err("item_not_on_board".into());
         }
-        let dimensions = rating::get(board.scale.to_owned()).await?.dimensions;
+        let dimensions = crate::s607::time("rating.get", rating::get(board.scale.to_owned())).await?.dimensions;
         let mut rows = Vec::new();
         for dimension in dimensions {
-            for rating in rating::inspect(
+            for rating in crate::s607::time("rating.inspect", rating::inspect(
                 board.scale.clone(),
                 subject.clone(),
                 Some(dimension.id.clone()),
-            )
+            ))
             .await?
             {
                 rows.push(api::RatingDetail {
@@ -1101,6 +1117,7 @@ impl api::Guest for Mod {
         import_entries(&mut self::board(&board)?, &markdown).await
     }
     async fn continue_import(board: String) -> Result<bool, String> {
+    let _s607 = crate::s607::Guard::new("triage.api.continue-import");
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
@@ -1108,8 +1125,16 @@ impl api::Guest for Mod {
         Ok(board.pending.is_empty())
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
+        if board == "s607-trace" {
+            return Err(crate::s607::dump());
+        }
+        if board == "s607-reset" {
+            crate::s607::reset();
+            return Err("s607-reset".into());
+        }
+        let _s607 = crate::s607::Guard::new("triage.api.get");
         let board = self::board(&board)?;
-        let dimensions: Vec<_> = rating::get(board.scale.to_owned())
+        let dimensions: Vec<_> = crate::s607::time("rating.get", rating::get(board.scale.to_owned()))
             .await?
             .dimensions
             .into_iter()
@@ -1122,7 +1147,7 @@ impl api::Guest for Mod {
             .iter()
             .map(|dim| (dim.id.clone(), dim.name.clone()))
             .collect();
-        let ratings = rating::scores(board.scale.to_owned(), rating_lens(&lens))
+        let ratings = crate::s607::time("rating.scores", rating::scores(board.scale.to_owned(), rating_lens(&lens)))
             .await?
             .into_iter()
             .map(|row| api::Rating {
@@ -1132,7 +1157,7 @@ impl api::Guest for Mod {
             })
             .collect();
         let order_rows: Vec<_> =
-            ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
+            crate::s607::time("ranking.standings", ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0))
                 .await?
                 .into_iter()
                 .filter(|row| row.fused_milli.is_some())
@@ -1211,8 +1236,9 @@ impl api::Guest for Mod {
         Self::bridge(board.id, lens).await
     }
     async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
+    let _s607 = crate::s607::Guard::new("triage.api.bridge");
         let mut board = self::board(&board)?;
-        for row in rating::scores(board.scale.to_owned(), rating_lens(&lens)).await? {
+        for row in crate::s607::time("rating.scores", rating::scores(board.scale.to_owned(), rating_lens(&lens))).await? {
             if let Some(score) = row.score {
                 let milli = prior_milli(score, row.override_value);
                 let key = row.subject.clone();
@@ -1222,7 +1248,7 @@ impl api::Guest for Mod {
                 let previous = board.bridged.insert(key.clone(), milli);
                 update(board.clone())?;
                 if let Err(error) =
-                    ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
+                    crate::s607::time("triage.ranking_adapter.draft_prior", ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale))
                         .await
                 {
                     if let Some(value) = previous {
@@ -1244,7 +1270,7 @@ impl api::Guest for Mod {
         milli: u32,
     ) -> Result<(), String> {
         let mut board = self::board(&board)?;
-        rating::rate(
+        crate::s607::time("rating.rate", rating::rate(
             board.scale.to_owned(),
             subject.to_owned(),
             dimension.to_owned(),
@@ -1252,7 +1278,7 @@ impl api::Guest for Mod {
             "opinion".into(),
             true,
             Some("triage page".into()),
-        )
+        ))
         .await?;
         if board.population == "both" && !board.lens_selected {
             board.population = "people".into();
@@ -1262,14 +1288,14 @@ impl api::Guest for Mod {
     }
     async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
         let board = self::board(&board)?;
-        ranking::prefer(
+        crate::s607::time("ranking.prefer", ranking::prefer(
             board.ranking.clone(),
             a,
             b,
             choice,
             "opinion".into(),
             "draft".into(),
-        )
+        ))
         .await?;
         Ok(())
     }
@@ -1286,7 +1312,7 @@ impl api::Guest for Mod {
             "factor" => rating::Direction::Factor,
             _ => return Err("invalid_direction".into()),
         };
-        let id = rating::set_dim(
+        let id = crate::s607::time("rating.set_dim", rating::set_dim(
             board.scale.to_owned(),
             rating::Dimension {
                 id: String::new(),
@@ -1298,16 +1324,16 @@ impl api::Guest for Mod {
                 weight,
                 dropped: false,
             },
-        )
+        ))
         .await?;
         if let Some(profile) = board.rater_profile {
-            rating::configure_role(
+            crate::s607::time("rating.configure_role", rating::configure_role(
                 board.scale.to_owned(),
                 rater_role(&name),
                 profile.to_owned(),
                 id.to_owned(),
                 false,
-            )
+            ))
             .await?;
         }
         Ok(id)
@@ -1319,18 +1345,18 @@ impl api::Guest for Mod {
     ) -> Result<String, String> {
         let board = self::board(&board)?;
         board.rater_profile.ok_or("rater_disabled")?;
-        let view = rating::get(board.scale.to_owned()).await?;
+        let view = crate::s607::time("rating.get", rating::get(board.scale.to_owned())).await?;
         let dim = view
             .dimensions
             .iter()
             .find(|item| item.id == dimension)
             .ok_or("dimension_missing")?;
-        rating::role_turn(
+        crate::s607::time("rating.role_turn", rating::role_turn(
             board.scale.to_owned(),
             rater_role(&dim.name),
             subject.to_owned(),
             dimension.to_owned(),
-        )
+        ))
         .await
         .map_err(rater_failure)
     }
@@ -1343,28 +1369,28 @@ impl api::Guest for Mod {
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         let rank_lens = ranking_lens(&lens);
         let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
-        let pairs = ranking::next_pairs(
+        let pairs = crate::s607::time("ranking.next_pairs", ranking::next_pairs(
             board.ranking.to_owned(),
             rank_lens.to_owned(),
             taker.to_owned(),
             20,
-        )
+        ))
         .await?;
         let pair = choose_pair(pairs, &skip)?;
-        ranking::role_turn(
+        crate::s607::time("ranking.role_turn", ranking::role_turn(
             board.ranking.to_owned(),
             format!("comparer-{profile}"),
             profile.to_owned(),
             rank_lens.to_owned(),
             Some(pair.id.clone()),
-        )
+        ))
         .await
         .map_err(|failure| comparer_failure(failure, &pair.id))?;
         Ok(pair.id)
     }
     async fn test_top(board: String) -> Result<(), String> {
         test_top(&board).await?;
-        let _ = triage_changes::board_changed(board.to_owned()).await;
+        let _ = crate::s607::time("triage.emit.board_changed", triage_changes::board_changed(board.to_owned())).await;
         Ok(())
     }
     async fn copy_order(board: String, lens: api::Lens) -> Result<String, String> {

@@ -1,0 +1,643 @@
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/ranking/logic/src/lib.rs pinst/ranking/logic/src/lib.rs
+--- prov/ranking/logic/src/lib.rs	2026-12-20 11:42:04.195709257 +0000
++++ pinst/ranking/logic/src/lib.rs	2026-12-20 12:37:27.777389787 +0000
+@@ -1,5 +1,6 @@
+ //! Ranking C3 adapter over the attitudes store, owned by design/TECHNICAL.md sections 1–6.
+ #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
++mod s607;
+ wit_bindgen::generate!({ path: "../wit", world: "ranking", generate_all });
+ #[expect(dead_code, reason = "C1's pinned aggregate includes the shared oracle")]
+ mod attitudes_agg;
+@@ -16,7 +17,7 @@
+     pub use host_api::Provenance;
+     pub use host_api::{Attitude, SourceProvenance, SubjectRecord};
+     pub async fn declare(reads: &[String], writes: &[String]) -> Result<(), String> {
+-        host_api::declare(reads.to_vec(), writes.to_vec()).await
++        crate::s607::time("ranking-to-attitudes.declare", host_api::declare(reads.to_vec(), writes.to_vec())).await
+     }
+     pub async fn subject(
+         space: &str,
+@@ -25,17 +26,17 @@
+         body: &str,
+         refs: &[String],
+     ) -> Result<String, String> {
+-        host_api::subject(
++        crate::s607::time("ranking-to-attitudes.subject", host_api::subject(
+             space.into(),
+             kind.into(),
+             title.into(),
+             body.into(),
+             refs.to_vec(),
+-        )
++        ))
+         .await
+     }
+     pub async fn get(id: &str) -> Result<Option<SubjectRecord>, String> {
+-        host_api::get(id.into()).await
++        crate::s607::time("ranking-to-attitudes.get", host_api::get(id.into())).await
+     }
+     pub async fn state(
+         space: &str,
+@@ -46,7 +47,7 @@
+         prov: &SourceProvenance,
+         voice: &str,
+     ) -> Result<String, String> {
+-        host_api::state(
++        crate::s607::time("ranking-to-attitudes.state", host_api::state(
+             space.into(),
+             subject.into(),
+             kind.into(),
+@@ -54,7 +55,7 @@
+             basis.into(),
+             prov.clone(),
+             voice.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn draft(
+@@ -66,7 +67,7 @@
+         prov: &SourceProvenance,
+         voice: &str,
+     ) -> Result<String, String> {
+-        host_api::draft(
++        crate::s607::time("ranking-to-attitudes.draft", host_api::draft(
+             space.into(),
+             subject.into(),
+             kind.into(),
+@@ -74,7 +75,7 @@
+             basis.into(),
+             prov.clone(),
+             voice.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn current(
+@@ -82,18 +83,18 @@
+         kinds: &[String],
+         subjects: Option<&[String]>,
+     ) -> Result<Vec<Attitude>, String> {
+-        host_api::current(
++        crate::s607::time("ranking-to-attitudes.current", host_api::current(
+             space.into(),
+             kinds.to_vec(),
+             subjects.map(<[String]>::to_vec),
+-        )
++        ))
+         .await
+     }
+     pub async fn changed_spaces(marker: Option<String>) -> Result<host_api::ChangeSet, String> {
+-        host_api::changed_spaces(marker).await
++        crate::s607::time("ranking-to-attitudes.changed_spaces", host_api::changed_spaces(marker)).await
+     }
+     pub async fn drafts(space: &str) -> Result<Vec<Attitude>, String> {
+-        host_api::drafts(space.into()).await
++        crate::s607::time("ranking-to-attitudes.drafts", host_api::drafts(space.into())).await
+     }
+     pub async fn declare_role(
+         name: &str,
+@@ -104,7 +105,7 @@
+         basis: &str,
+         mode: &str,
+     ) -> Result<(), String> {
+-        host_api::declare_role(
++        crate::s607::time("ranking-to-attitudes.declare_role", host_api::declare_role(
+             name.into(),
+             profile.into(),
+             worklist.into(),
+@@ -112,7 +113,7 @@
+             output_kind.into(),
+             basis.into(),
+             mode.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn replay(
+@@ -121,7 +122,7 @@
+         item: &str,
+         value: &[u8],
+     ) -> Result<String, String> {
+-        host_api::replay(space.into(), name.into(), item.into(), value.to_vec()).await
++        crate::s607::time("ranking-to-attitudes.replay", host_api::replay(space.into(), name.into(), item.into(), value.to_vec())).await
+     }
+     pub async fn role_turn_detailed(
+         space: &str,
+@@ -129,7 +130,7 @@
+         item: &str,
+         ttl: u64,
+     ) -> Result<String, host_api::RoleFailureDetailed> {
+-        host_api::role_turn_detailed(space.into(), name.into(), item.into(), ttl).await
++        crate::s607::time("ranking-to-attitudes.role_turn_detailed", host_api::role_turn_detailed(space.into(), name.into(), item.into(), ttl)).await
+     }
+ }
+ 
+@@ -158,7 +159,7 @@
+ const PRIORS: [&str; 3] = ["none", "tiers", "stated"];
+ 
+ fn local() -> Value {
+-    state::get("ranking-index")
++    crate::s607::state_get("ranking.state.ranking-index", || state::get("ranking-index"))
+         .ok()
+         .flatten()
+         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+@@ -390,7 +391,7 @@
+     format!("ranking-pair:{ranking}|{a}|{b}")
+ }
+ fn cached_pair(ranking: &str, a: &str, b: &str) -> Result<Option<String>, String> {
+-    state::get(&pair_cache_key(ranking, a, b))
++    { let __k: String = (&pair_cache_key(ranking, a, b)).to_string(); let __l: &str = Box::leak(format!("ranking.state.{}", __k.split(':').next().unwrap_or("")).into_boxed_str()); crate::s607::state_get(__l, || state::get(&__k)) }
+         .map_err(|_| "state_unavailable".to_string())?
+         .map(|bytes| String::from_utf8(bytes).map_err(|_| "invalid_pair_cache".to_string()))
+         .transpose()
+@@ -1414,13 +1415,14 @@
+ }
+ impl exports::mods::attitudes::changes::Guest for Mod {
+     async fn changed() -> Result<(), watane::host::refusal::Code> {
++        let _s607 = crate::s607::Guard::new("ranking.changes.changed");
+         use watane::host::refusal::Code;
+ 
+         // Read ranking-index after the awaited C1-SP call. An index snapshot
+         // taken before it can omit a subject whose write the marker covers.
+-        let marker = marker_request(state::get(CHANGED_MARKER).ok().flatten());
++        let marker = marker_request({ let __k: String = (CHANGED_MARKER).to_string(); let __l: &str = Box::leak(format!("ranking.state.{}", __k.split(':').next().unwrap_or("")).into_boxed_str()); crate::s607::state_get(__l, || state::get(&__k)) }.ok().flatten());
+         let change_set = api::changed_spaces(marker).await.ok();
+-        let index = event_index(state::get("ranking-index").map_err(|_| Code::Internal)?)
++        let index = event_index(crate::s607::state_get("ranking.state.ranking-index", || state::get("ranking-index")).map_err(|_| Code::Internal)?)
+             .ok_or(Code::Internal)?;
+         let spaces = selected_spaces(&known_spaces(&index), change_set.as_ref());
+         let mut reads = BTreeMap::new();
+@@ -1451,7 +1453,7 @@
+             if let Some(rankings) = index["rankings"].as_object() {
+                 for (id, _) in rankings.iter().filter(|(_, info)| info["space"] == *space) {
+                     let key = format!("ranking-seen:{id}");
+-                    let mark = state::get(&key)
++                    let mark = { let __k: String = (&key).to_string(); let __l: &str = Box::leak(format!("ranking.state.{}", __k.split(':').next().unwrap_or("")).into_boxed_str()); crate::s607::state_get(__l, || state::get(&__k)) }
+                         .map_err(|_| Code::Internal)?
+                         .and_then(|bytes| serde_json::from_slice::<u64>(&bytes).ok());
+                     seen.insert(id.clone(), mark);
+@@ -1463,7 +1465,7 @@
+             let key = format!("ranking-seen:{id}");
+             let mut committed = false;
+             for _ in 0..3 {
+-                let current_seen = state::get(&key)
++                let current_seen = { let __k: String = (&key).to_string(); let __l: &str = Box::leak(format!("ranking.state.{}", __k.split(':').next().unwrap_or("")).into_boxed_str()); crate::s607::state_get(__l, || state::get(&__k)) }
+                     .map_err(|_| Code::Internal)?
+                     .and_then(|bytes| serde_json::from_slice::<u64>(&bytes).ok())
+                     .or_else(|| index["seen"][&id].as_u64());
+@@ -1476,7 +1478,7 @@
+                     &serde_json::to_vec(&mark).map_err(|_| Code::Internal)?,
+                 )
+                 .map_err(|_| Code::Internal)?;
+-                changes::order_changed(id.clone()).await?;
++                crate::s607::time("ranking-emit.order_changed", changes::order_changed(id.clone())).await?;
+                 match state::commit() {
+                     Ok(()) => {
+                         committed = true;
+@@ -1495,7 +1497,7 @@
+             // may have introduced a ranking, entry, or pair covered by this
+             // marker. Leave it old and let the next event re-read that space.
+             for _ in 0..3 {
+-                let latest = event_index(state::get("ranking-index").map_err(|_| Code::Internal)?)
++                let latest = event_index(crate::s607::state_get("ranking.state.ranking-index", || state::get("ranking-index")).map_err(|_| Code::Internal)?)
+                     .ok_or(Code::Internal)?;
+                 if marker_if_index_unchanged(&index, &latest, Some(next_marker.clone())).is_none() {
+                     return Ok(());
+@@ -1514,6 +1516,7 @@
+ }
+ impl Guest for Mod {
+     async fn list(space: String) -> Result<Vec<RankingRecord>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.list");
+         declare(&[], false).await?;
+         let index = local();
+         if !index["rankings"]
+@@ -1550,6 +1553,7 @@
+         Ok(out)
+     }
+     async fn demo_pair(space: String) -> Result<Option<String>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.demo_pair");
+         let identity = caller::identity().unwrap_or_default();
+         let index = local();
+         let Some((id, _)) =
+@@ -1572,6 +1576,7 @@
+         Ok(pair.map(str::to_string))
+     }
+     async fn run_demo(space: String) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.run_demo");
+         if space.is_empty() {
+             return Err("invalid_space".into());
+         }
+@@ -1711,12 +1716,13 @@
+         }
+         index["rankings"][&id]["demo_done"] = json!(true);
+         save(&index)?;
+-        changes::order_changed(id.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(id.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(id)
+     }
+     async fn open_ranking(space: String, frame: Frame) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.open_ranking");
+         declare(&[], true).await?;
+         if frame.title.trim().is_empty() || frame.criterion.trim().is_empty() {
+             return Err("invalid_frame".into());
+@@ -1741,29 +1747,32 @@
+             index["seen"][&id] = json!(ranking_mark(&current, &ranking_subjects(&index, &id)));
+         }
+         save(&index)?;
+-        changes::order_changed(id.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(id.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(id)
+     }
+     async fn set_frame(ranking: String, frame: Frame) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.set_frame");
+         require_governor(&ranking)?;
+         let (subject, _, prior) = stored_frame(&ranking).await?;
+         write_frame(&subject, &frame, &prior).await?;
+-        changes::order_changed(ranking)
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking))
+             .await
+             .map_err(|error| format!("{error:?}"))
+     }
+     async fn archive(ranking: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.archive");
+         require_governor(&ranking)?;
+         let (subject, mut frame, prior) = stored_frame(&ranking).await?;
+         frame.archived = true;
+         write_frame(&subject, &frame, &prior).await?;
+-        changes::order_changed(ranking)
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking))
+             .await
+             .map_err(|error| format!("{error:?}"))
+     }
+     async fn entries(ranking: String) -> Result<Vec<EntryRecord>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.entries");
+         let mut entries = snapshot(&ranking).await?.entries;
+         entries.sort_by(|a, b| by_id(&a.0, &b.0));
+         Ok(entries
+@@ -1777,6 +1786,7 @@
+             .collect())
+     }
+     async fn add(ranking: String, subjects: Vec<String>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.add");
+         let (parent, frame) = frame_for(&ranking).await?;
+         if !frame.open {
+             require_governor(&ranking)?;
+@@ -1818,7 +1828,7 @@
+             )
+             .await?;
+         }
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(())
+@@ -1829,6 +1839,7 @@
+         body: String,
+         link: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.create_entry");
+         let (parent, frame) = frame_for(&ranking).await?;
+         if !frame.open {
+             require_governor(&ranking)?;
+@@ -1839,12 +1850,13 @@
+         let (item, entry) =
+             construct_entry(&ranking, &parent.space, &title, &entry_body(&body, &link)).await?;
+         publish_entry(&parent.space, &entry).await?;
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(item)
+     }
+     async fn remove(ranking: String, subjects: Vec<String>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.remove");
+         let (parent, frame) = frame_for(&ranking).await?;
+         if !frame.open {
+             require_governor(&ranking)?;
+@@ -1863,7 +1875,7 @@
+             )
+             .await?;
+         }
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(())
+@@ -1876,6 +1888,7 @@
+         basis: String,
+         mode: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.prefer");
+         let view = snapshot(&ranking).await?;
+         let frame = &view.frame;
+         if ![&a, &b]
+@@ -1925,7 +1938,7 @@
+             &voice(),
+         )
+         .await?;
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(result)
+@@ -1936,6 +1949,7 @@
+         tier: String,
+         mode: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.tier");
+         let (parent, _, prior) = stored_frame(&ranking).await?;
+         if prior != "tiers" {
+             return Err("prior_not_tiers".into());
+@@ -1961,7 +1975,7 @@
+             &voice(),
+         )
+         .await?;
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(id)
+@@ -1974,6 +1988,7 @@
+         source: String,
+         mode: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.prior");
+         let (parent, _, prior) = stored_frame(&ranking).await?;
+         if prior != "stated" {
+             return Err("prior_not_stated".into());
+@@ -2018,26 +2033,31 @@
+             &voice(),
+         )
+         .await?;
+-        changes::order_changed(ranking.clone())
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking.clone()))
+             .await
+             .map_err(|error| format!("{error:?}"))?;
+         Ok(id)
+     }
+     async fn choose_prior(ranking: String, prior: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.choose_prior");
+         require_governor(&ranking)?;
+         if !PRIORS.contains(&prior.as_str()) {
+             return Err("invalid_prior_choice".into());
+         }
+         let (subject, frame, _) = stored_frame(&ranking).await?;
+         write_frame(&subject, &frame, &prior).await?;
+-        changes::order_changed(ranking)
++        crate::s607::time("ranking-emit.order_changed", changes::order_changed(ranking))
+             .await
+             .map_err(|error| format!("{error:?}"))
+     }
+     async fn chosen_prior(ranking: String) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.chosen_prior");
+         stored_frame(&ranking).await.map(|(_, _, prior)| prior)
+     }
+     async fn standings(ranking: String, lens: Lens, k: u32) -> Result<Vec<Standing>, String> {
++        if ranking.as_str() == "s607-trace" { return Err(crate::s607::dump().into()); }
++        if ranking.as_str() == "s607-reset" { crate::s607::reset(); return Err("s607-reset".to_string().into()); }
++        let _s607 = crate::s607::Guard::new("ranking.api.standings");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         let prefs = preferences(&view, &lens);
+@@ -2047,6 +2067,7 @@
+             .collect())
+     }
+     async fn order_version(ranking: String) -> Result<u64, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.order_version");
+         let index = local();
+         let view = snapshot_in(&index, &ranking).await?;
+         Ok(ranking_mark(
+@@ -2055,6 +2076,7 @@
+         ))
+     }
+     async fn order(ranking: String, lens: Lens) -> Result<Vec<Row>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.order");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         Ok(rows(
+@@ -2064,6 +2086,7 @@
+         ))
+     }
+     async fn top(ranking: String, lens: Lens, k: u32) -> Result<Vec<Row>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.top");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         Ok(top_rows(
+@@ -2074,6 +2097,7 @@
+         ))
+     }
+     async fn own(ranking: String, author: String, lens: Lens) -> Result<Vec<OwnRow>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.own");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         Ok(own_rows(&view, &lens, &author))
+@@ -2084,6 +2108,7 @@
+         taker: String,
+         count: u32,
+     ) -> Result<Vec<Pair>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.next_pairs");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         let prefs = preferences(&view, &lens);
+@@ -2124,6 +2149,7 @@
+         target: String,
+         lens: Lens,
+     ) -> Result<Vec<Inspection>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.inspect");
+         validate_lens(&lens)?;
+         let view = snapshot(&ranking).await?;
+         let space = space_of(&local(), &ranking)?;
+@@ -2165,6 +2191,7 @@
+             .collect())
+     }
+     async fn pending_drafts(ranking: String) -> Result<Vec<Inspection>, String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.pending_drafts");
+         let index = local();
+         let space = space_of(&index, &ranking)?;
+         let pairs: BTreeSet<_> = index["pairs"][&ranking]
+@@ -2200,6 +2227,7 @@
+             .collect())
+     }
+     async fn open_attitudes() -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("ranking.api.open_attitudes");
+         manage::open_page("attitudes").map_err(|error| match error {
+             manage::ManageError::Failure(failure) => failure.code,
+             manage::ManageError::Refused(_) => "host_refused".into(),
+@@ -2212,6 +2240,7 @@
+         lens: Lens,
+         pair: Option<String>,
+     ) -> Result<String, RoleFailure> {
++        let _s607 = crate::s607::Guard::new("ranking.api.role_turn");
+         let (parent, frame) = frame_for(&ranking).await.map_err(|_| RoleFailure::Failed)?;
+         let valid = (role == format!("comparer-{profile}")
+             && frame.comparer_profiles.contains(&profile))
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/ranking/logic/src/s607.rs pinst/ranking/logic/src/s607.rs
+--- prov/ranking/logic/src/s607.rs	1970-01-01 00:00:00.000000000 +0000
++++ pinst/ranking/logic/src/s607.rs	2026-12-20 12:37:06.432249369 +0000
+@@ -0,0 +1,161 @@
++//! S607 spike (throwaway, never merged): wall-time per labelled call, kept in memory and read back
++//! through a hijacked call (design/TECHNICAL.md section 6, the import slope).
++use std::cell::RefCell;
++use std::collections::BTreeMap;
++use std::time::Instant;
++
++#[derive(Default, Clone, Copy)]
++struct Span {
++    count: u64,
++    total_us: u128,
++    max_us: u128,
++}
++
++thread_local! {
++    static SPANS: RefCell<BTreeMap<String, Span>> = RefCell::new(BTreeMap::new());
++    static BORN: Instant = Instant::now();
++    static DEPTH: RefCell<u32> = const { RefCell::new(0) };
++}
++const KEY: &str = "s607-spans";
++
++fn parse(bytes: &[u8]) -> BTreeMap<String, Span> {
++    let text = String::from_utf8_lossy(bytes);
++    let mut out = BTreeMap::new();
++    for line in text.lines() {
++        let mut parts = line.split('\t');
++        if let (Some(label), Some(c), Some(t), Some(m)) = (parts.next(), parts.next(), parts.next(), parts.next()) {
++            out.insert(label.to_owned(), Span {
++                count: c.parse().unwrap_or(0),
++                total_us: t.parse().unwrap_or(0),
++                max_us: m.parse().unwrap_or(0),
++            });
++        }
++    }
++    out
++}
++
++/// Merges this instance's spans into the mod's state; one put and commit per outermost call.
++fn persist() {
++    use crate::watane::host::state;
++    let mine = SPANS.with(|spans| std::mem::take(&mut *spans.borrow_mut()));
++    if mine.is_empty() {
++        return;
++    }
++    for _ in 0..3 {
++        let mut stored = state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++        for (label, s) in &mine {
++            let e = stored.entry(label.clone()).or_default();
++            e.count += s.count;
++            e.total_us += s.total_us;
++            e.max_us = e.max_us.max(s.max_us);
++        }
++        let text: String = stored
++            .iter()
++            .map(|(l, s)| format!("{l}\t{}\t{}\t{}\n", s.count, s.total_us, s.max_us))
++            .collect();
++        if state::put(KEY, text.as_bytes()).is_err() {
++            return;
++        }
++        if state::commit().is_ok() {
++            return;
++        }
++    }
++}
++
++pub fn record(label: &str, started: Instant) {
++    let us = started.elapsed().as_micros();
++    SPANS.with(|spans| {
++        let mut spans = spans.borrow_mut();
++        let span = spans.entry(label.to_owned()).or_default();
++        span.count += 1;
++        span.total_us += us;
++        span.max_us = span.max_us.max(us);
++    });
++}
++
++pub async fn time<F: Future>(label: &str, future: F) -> F::Output {
++    let started = Instant::now();
++    let out = future.await;
++    record(label, started);
++    out
++}
++
++pub fn time_sync<T>(label: &str, f: impl FnOnce() -> T) -> T {
++    let started = Instant::now();
++    let out = f();
++    record(label, started);
++    out
++}
++
++pub fn dump() -> String {
++    let age = BORN.with(|born| born.elapsed().as_millis());
++    let stored = crate::watane::host::state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++    {
++        let rows: Vec<String> = stored
++            .iter()
++            .map(|(label, s)| {
++                format!(
++                    "\"{label}\":[{},{},{}]",
++                    s.count,
++                    s.total_us / 1000,
++                    s.max_us / 1000
++                )
++            })
++            .collect();
++        format!("S607TRACE{{\"instance_age_ms\":{age},\"spans\":{{{}}}}}", rows.join(","))
++    }
++}
++
++pub fn reset() {
++    SPANS.with(|spans| spans.borrow_mut().clear());
++    let _ = crate::watane::host::state::delete(KEY);
++    let _ = crate::watane::host::state::commit();
++}
++
++/// Records the time from creation to drop under its label.
++pub struct Guard(&'static str, Instant);
++impl Guard {
++    pub fn new(label: &'static str) -> Self {
++        DEPTH.with(|d| *d.borrow_mut() += 1);
++        Self(label, Instant::now())
++    }
++}
++impl Drop for Guard {
++    fn drop(&mut self) {
++        record(self.0, self.1);
++        let outer = DEPTH.with(|d| {
++            let mut d = d.borrow_mut();
++            *d -= 1;
++            *d == 0
++        });
++        // Cheap attitudes reads are timed by their callers; a commit each would swamp them.
++        const CALLER_TIMED: &[&str] = &["attitudes.api.get", "attitudes.api.current",
++            "attitudes.api.changed_spaces", "attitudes.api.state", "attitudes.api.drafts"];
++        if outer && CALLER_TIMED.contains(&self.0) {
++            SPANS.with(|spans| spans.borrow_mut().clear());
++        } else if outer && cfg!(not(test)) {
++            persist();
++        }
++    }
++}
++
++/// Times one host state read and counts its bytes under `<label>.bytes`.
++pub fn state_get<E>(
++    label: &str,
++    read: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
++) -> Result<Option<Vec<u8>>, E> {
++    let started = Instant::now();
++    let out = read();
++    record(label, started);
++    if let Ok(Some(bytes)) = &out {
++        let n = bytes.len();
++        SPANS.with(|spans| {
++            let mut spans = spans.borrow_mut();
++            let span = spans.entry(format!("{label}.bytes")).or_default();
++            span.count += 1;
++            span.total_us += n as u128;
++            span.max_us = span.max_us.max(n as u128);
++        });
++    }
++    out
++}

@@ -1,0 +1,546 @@
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/rating/logic/src/c1.rs pinst/rating/logic/src/c1.rs
+--- prov/rating/logic/src/c1.rs	2026-12-20 11:42:03.558845108 +0000
++++ pinst/rating/logic/src/c1.rs	2026-12-20 12:05:52.923848367 +0000
+@@ -9,11 +9,11 @@
+     pub use raw::Provenance;
+ 
+     pub async fn changed_spaces(marker: Option<&str>) -> Result<raw::ChangeSet, String> {
+-        raw::changed_spaces(marker.map(str::to_string)).await
++        crate::s607::time("rating-to-attitudes.changed_spaces", raw::changed_spaces(marker.map(str::to_string))).await
+     }
+ 
+     pub async fn declare(reads: &[String], writes: &[String]) -> Result<(), String> {
+-        raw::declare(reads.to_vec(), writes.to_vec()).await
++        crate::s607::time("rating-to-attitudes.declare", raw::declare(reads.to_vec(), writes.to_vec())).await
+     }
+     pub async fn subject(
+         space: &str,
+@@ -22,28 +22,28 @@
+         body: &str,
+         refs: &[String],
+     ) -> Result<String, String> {
+-        raw::subject(
++        crate::s607::time("rating-to-attitudes.subject", raw::subject(
+             space.into(),
+             kind.into(),
+             title.into(),
+             body.into(),
+             refs.to_vec(),
+-        )
++        ))
+         .await
+     }
+     pub async fn get(id: &str) -> Result<Option<SubjectRecord>, String> {
+-        raw::get(id.into()).await
++        crate::s607::time("rating-to-attitudes.get", raw::get(id.into())).await
+     }
+     pub async fn current(
+         space: &str,
+         kinds: &[String],
+         subjects: Option<&[String]>,
+     ) -> Result<Vec<Attitude>, String> {
+-        raw::current(
++        crate::s607::time("rating-to-attitudes.current", raw::current(
+             space.into(),
+             kinds.to_vec(),
+             subjects.map(<[String]>::to_vec),
+-        )
++        ))
+         .await
+     }
+     pub async fn state(
+@@ -55,7 +55,7 @@
+         prov: &SourceProvenance,
+         voice: &str,
+     ) -> Result<String, String> {
+-        raw::state(
++        crate::s607::time("rating-to-attitudes.state", raw::state(
+             space.into(),
+             subject.into(),
+             kind.into(),
+@@ -63,7 +63,7 @@
+             basis.into(),
+             prov.clone(),
+             voice.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn draft(
+@@ -75,7 +75,7 @@
+         prov: &SourceProvenance,
+         voice: &str,
+     ) -> Result<String, String> {
+-        raw::draft(
++        crate::s607::time("rating-to-attitudes.draft", raw::draft(
+             space.into(),
+             subject.into(),
+             kind.into(),
+@@ -83,7 +83,7 @@
+             basis.into(),
+             prov.clone(),
+             voice.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn retract(
+@@ -92,10 +92,10 @@
+         kind: &str,
+         voice: &str,
+     ) -> Result<(), String> {
+-        raw::retract(space.into(), subject.into(), kind.into(), voice.into()).await
++        crate::s607::time("rating-to-attitudes.retract", raw::retract(space.into(), subject.into(), kind.into(), voice.into())).await
+     }
+     pub async fn drafts(space: &str) -> Result<Vec<Attitude>, String> {
+-        raw::drafts(space.into()).await
++        crate::s607::time("rating-to-attitudes.drafts", raw::drafts(space.into())).await
+     }
+     pub async fn declare_role(
+         name: &str,
+@@ -106,7 +106,7 @@
+         basis: &str,
+         mode: &str,
+     ) -> Result<(), String> {
+-        raw::declare_role(
++        crate::s607::time("rating-to-attitudes.declare_role", raw::declare_role(
+             name.into(),
+             profile.into(),
+             worklist.into(),
+@@ -114,7 +114,7 @@
+             output_kind.into(),
+             basis.into(),
+             mode.into(),
+-        )
++        ))
+         .await
+     }
+     pub async fn role_turn_detailed(
+@@ -123,7 +123,7 @@
+         item: &str,
+         ttl: u64,
+     ) -> Result<String, RoleFailureDetailed> {
+-        raw::role_turn_detailed(space.into(), name.into(), item.into(), ttl).await
++        crate::s607::time("rating-to-attitudes.role_turn_detailed", raw::role_turn_detailed(space.into(), name.into(), item.into(), ttl)).await
+     }
+     pub async fn replay(
+         space: &str,
+@@ -131,7 +131,7 @@
+         item: &str,
+         value: &[u8],
+     ) -> Result<String, String> {
+-        raw::replay(space.into(), name.into(), item.into(), value.to_vec()).await
++        crate::s607::time("rating-to-attitudes.replay", raw::replay(space.into(), name.into(), item.into(), value.to_vec())).await
+     }
+ }
+ 
+@@ -140,12 +140,12 @@
+     pub use crate::mods::attitudes::sharing::{Member, MemberState, ShareChange, ShareStatement};
+ 
+     pub async fn share(space: &str, changes: &[ShareChange]) -> Result<raw::SharedBatch, String> {
+-        raw::share(space.into(), changes.to_vec()).await
++        crate::s607::time("rating-to-attitudes.share", raw::share(space.into(), changes.to_vec())).await
+     }
+     pub async fn members(space: &str) -> Result<raw::SpaceInfo, String> {
+-        raw::members(space.into()).await
++        crate::s607::time("rating-to-attitudes.members", raw::members(space.into())).await
+     }
+     pub async fn spaces() -> Result<Vec<String>, String> {
+-        raw::spaces().await
++        crate::s607::time("rating-to-attitudes.spaces", raw::spaces()).await
+     }
+ }
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/rating/logic/src/lib.rs pinst/rating/logic/src/lib.rs
+--- prov/rating/logic/src/lib.rs	2026-12-20 11:42:03.558845108 +0000
++++ pinst/rating/logic/src/lib.rs	2026-12-20 12:37:06.403014400 +0000
+@@ -1,5 +1,6 @@
+ //! The rating mod API, owned by design/TECHNICAL.md sections 1–6.
+ #![expect(unsafe_code, reason = "wit-bindgen generates component ABI exports")]
++mod s607;
+ wit_bindgen::generate!({ path: "../wit", world: "rating", generate_all });
+ 
+ #[expect(
+@@ -37,7 +38,8 @@
+ }
+ 
+ fn state_get(key: &str) -> Option<Vec<u8>> {
+-    state::get(key).ok().flatten()
++    let label: &str = Box::leak(format!("rating.state.{}", key.split(':').next().unwrap_or(key)).into_boxed_str());
++    crate::s607::state_get(label, || state::get(key)).ok().flatten()
+ }
+ 
+ fn state_put(key: &str, bytes: &[u8]) -> Result<(), String> {
+@@ -48,7 +50,7 @@
+ struct Mod;
+ 
+ async fn changed(scale: &str) {
+-    let _ = rating_changes::scores_changed(scale.to_owned()).await;
++    let _ = crate::s607::time("rating-emit.scores_changed", rating_changes::scores_changed(scale.to_owned())).await;
+ }
+ 
+ fn tracked_scales() -> Vec<String> {
+@@ -193,7 +195,7 @@
+ }
+ 
+ fn staged_ratings_checked(space: &str) -> Result<Vec<shared::Staged>, String> {
+-    state::get(&shared::staged_key(space))
++    crate::s607::state_get("rating.state.dyn", || state::get(&shared::staged_key(space)))
+         .map(|bytes| {
+             bytes
+                 .map(|value| shared::decode(&value))
+@@ -1318,6 +1320,7 @@
+ 
+ impl api::Guest for Mod {
+     async fn scales(space: String, archived: bool) -> Result<Vec<api::ScaleRow>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.scales");
+         declared_on_need(
+             shared::is_shared(&space),
+             async || model::declare(&external_kinds().await).await,
+@@ -1330,6 +1333,7 @@
+         mut frame: api::Frame,
+         dimensions: Vec<api::Dimension>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.open_scale");
+         let sharing_space = space.clone();
+         model::in_share(&sharing_space, async move |changes| {
+             let handoff = frame.preset.as_deref() == Some(demo::HANDOFF_PRESET);
+@@ -1392,6 +1396,9 @@
+         .await
+     }
+     async fn get(scale: String) -> Result<api::ScaleView, String> {
++        if scale.as_str() == "s607-trace" { return Err(crate::s607::dump().into()); }
++        if scale.as_str() == "s607-reset" { crate::s607::reset(); return Err("s607-reset".to_string().into()); }
++        let _s607 = crate::s607::Guard::new("rating.api.get");
+         // A shared scale's id carries its maker's key; C1 resolves it from the maker's batch.
+         let (subject, value, frame) = declared_on_need(
+             shared::maker(&scale).is_some(),
+@@ -1428,6 +1435,7 @@
+         })
+     }
+     async fn set_frame(scale: String, frame: api::Frame) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.set_frame");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (subject, value) = model::ensure_creator(&scale).await?;
+@@ -1444,6 +1452,7 @@
+         .await
+     }
+     async fn archive(scale: String, on: bool) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.archive");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (subject, mut frame) = model::ensure_creator(&scale).await?;
+@@ -1458,6 +1467,7 @@
+         .await
+     }
+     async fn set_dim(scale: String, dimension: api::Dimension) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.set_dim");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (subject, _) = model::ensure_creator(&scale).await?;
+@@ -1468,6 +1478,7 @@
+         .await
+     }
+     async fn add(scale: String, subjects: Vec<String>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.add");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (scale_record, frame, _) = frame_of(&scale).await?;
+@@ -1523,6 +1534,7 @@
+         .await
+     }
+     async fn allow_kind(scale: String, kind: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.allow_kind");
+         local_only(&scale_space(&scale).await?)?;
+         let (record, mut frame) = model::ensure_creator(&scale).await?;
+         if kind.is_empty() || kind.len() > 256 || !kind.contains('#') {
+@@ -1550,6 +1562,7 @@
+         body: String,
+         link: Option<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.create");
+         let (record, frame, _) = frame_of(&scale).await?;
+         if shared::is_shared(&record.space) {
+             return create_shared(&scale, &record.space, title, body, link).await;
+@@ -1577,6 +1590,7 @@
+         Ok(id)
+     }
+     async fn remove(scale: String, subjects: Vec<String>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.remove");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (record, _) = model::ensure_creator(&scale).await?;
+@@ -1605,6 +1619,7 @@
+         draft: bool,
+         source: Option<String>,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.rate");
+         // The caller's refusal comes first, also for a scale it cannot read (S401-3).
+         let frame = frame_of(&scale).await;
+         let shared = frame
+@@ -1688,6 +1703,7 @@
+         Ok(result)
+     }
+     async fn retract(scale: String, subject: String, dimension: String) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.retract");
+         local_only(&scale_space(&scale).await?)?;
+         if caller::identity()? == "page" {
+             return Err("use_attitudes_page".into());
+@@ -1705,6 +1721,7 @@
+         Ok(())
+     }
+     async fn override_(scale: String, subject: String, milli: Option<u32>) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.override_");
+         let space = scale_space(&scale).await?;
+         model::in_share(&space, async move |changes| {
+             let (record, _) = model::ensure_creator(&scale).await?;
+@@ -1726,6 +1743,7 @@
+         .await
+     }
+     async fn scores(scale: String, lens: api::Lens) -> Result<Vec<api::ScoreRow>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.scores");
+         let view = Self::get(scale.clone()).await?;
+         let (_, frame) = model::scale_frame(&scale).await?;
+         let all_records = all_cell_records(&view.space).await?;
+@@ -1739,6 +1757,7 @@
+         Ok(score_rows(&view, &frame, &all_records, &overrides, lens))
+     }
+     async fn cells(scale: String, lens: api::Lens) -> Result<Vec<api::CellRow>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.cells");
+         let view = Self::get(scale.clone()).await?;
+         let (_, frame) = model::scale_frame(&scale).await?;
+         let all_records = all_cell_records(&view.space).await?;
+@@ -1771,6 +1790,7 @@
+         lens: api::Lens,
+         taker: Option<String>,
+     ) -> Result<Vec<api::WorkItem>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.worklist");
+         if let Some(taker) = taker {
+             let taker = taker_of(&caller::identity()?, &taker)?;
+             let view = Self::get(scale).await?;
+@@ -1883,6 +1903,7 @@
+         subject: String,
+         dimension: Option<String>,
+     ) -> Result<Vec<api::RatingHistory>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.inspect");
+         let view = Self::get(scale).await?;
+         let entry = view
+             .entries
+@@ -1929,6 +1950,7 @@
+         dimension: String,
+         judge: bool,
+     ) -> Result<(), String> {
++        let _s607 = crate::s607::Guard::new("rating.api.configure_role");
+         local_only(&scale_space(&scale).await?)?;
+         let (record, mut frame) = model::ensure_creator(&scale).await?;
+         let dim = model::ensure_kind(&dimension, model::DIMENSION).await?;
+@@ -1978,6 +2000,7 @@
+         subject: String,
+         dimension: String,
+     ) -> Result<String, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.prepare_role_item");
+         local_only(&scale_space(&scale).await?)?;
+         let (_, _, item) = ensure_role_item(scale, name, subject, dimension).await?;
+         Ok(item)
+@@ -1988,6 +2011,7 @@
+         subject: String,
+         dimension: String,
+     ) -> Result<String, attitudes::RoleFailureDetailed> {
++        let _s607 = crate::s607::Guard::new("rating.api.role_turn");
+         let (space, internal, item) =
+             role_turn_context(scale.clone(), name, subject, dimension).await?;
+         finish_role_turn(
+@@ -2000,10 +2024,12 @@
+         space: String,
+         answers: Vec<api::DemoAnswer>,
+     ) -> Result<api::DemoRun, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.run_demo");
+         local_only(&space)?;
+         demo::run(&space, &answers).await
+     }
+     async fn members(space: String) -> Result<Vec<api::MemberRow>, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.members");
+         Ok(sharing::members(&space)
+             .await?
+             .members
+@@ -2020,6 +2046,7 @@
+             .collect())
+     }
+     async fn share(space: String) -> Result<api::ShareResult, String> {
++        let _s607 = crate::s607::Guard::new("rating.api.share");
+         if !shared::is_shared(&space) {
+             return Err("not_shared".into());
+         }
+@@ -2066,6 +2093,7 @@
+     /// C1 changed somewhere: ask its checked C1-SP read which spaces changed, then compare their
+     /// score-input prints (TECHNICAL 6, Event volume; F-API-1, F-SHA-5).
+     async fn changed() -> Result<(), changes::Code> {
++        let _s607 = crate::s607::Guard::new("rating.changes.changed");
+         let index = tracked_scale_spaces();
+         let marker = usable_change_marker(state_get("rating-change-marker"), index.is_some());
+         let changes = attitudes::changed_spaces(marker.as_deref()).await.ok();
+diff -ruN -x target -x '*.wasm' -x Cargo.lock prov/rating/logic/src/s607.rs pinst/rating/logic/src/s607.rs
+--- prov/rating/logic/src/s607.rs	1970-01-01 00:00:00.000000000 +0000
++++ pinst/rating/logic/src/s607.rs	2026-12-20 12:37:06.430747021 +0000
+@@ -0,0 +1,161 @@
++//! S607 spike (throwaway, never merged): wall-time per labelled call, kept in memory and read back
++//! through a hijacked call (design/TECHNICAL.md section 6, the import slope).
++use std::cell::RefCell;
++use std::collections::BTreeMap;
++use std::time::Instant;
++
++#[derive(Default, Clone, Copy)]
++struct Span {
++    count: u64,
++    total_us: u128,
++    max_us: u128,
++}
++
++thread_local! {
++    static SPANS: RefCell<BTreeMap<String, Span>> = RefCell::new(BTreeMap::new());
++    static BORN: Instant = Instant::now();
++    static DEPTH: RefCell<u32> = const { RefCell::new(0) };
++}
++const KEY: &str = "s607-spans";
++
++fn parse(bytes: &[u8]) -> BTreeMap<String, Span> {
++    let text = String::from_utf8_lossy(bytes);
++    let mut out = BTreeMap::new();
++    for line in text.lines() {
++        let mut parts = line.split('\t');
++        if let (Some(label), Some(c), Some(t), Some(m)) = (parts.next(), parts.next(), parts.next(), parts.next()) {
++            out.insert(label.to_owned(), Span {
++                count: c.parse().unwrap_or(0),
++                total_us: t.parse().unwrap_or(0),
++                max_us: m.parse().unwrap_or(0),
++            });
++        }
++    }
++    out
++}
++
++/// Merges this instance's spans into the mod's state; one put and commit per outermost call.
++fn persist() {
++    use crate::watane::host::state;
++    let mine = SPANS.with(|spans| std::mem::take(&mut *spans.borrow_mut()));
++    if mine.is_empty() {
++        return;
++    }
++    for _ in 0..3 {
++        let mut stored = state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++        for (label, s) in &mine {
++            let e = stored.entry(label.clone()).or_default();
++            e.count += s.count;
++            e.total_us += s.total_us;
++            e.max_us = e.max_us.max(s.max_us);
++        }
++        let text: String = stored
++            .iter()
++            .map(|(l, s)| format!("{l}\t{}\t{}\t{}\n", s.count, s.total_us, s.max_us))
++            .collect();
++        if state::put(KEY, text.as_bytes()).is_err() {
++            return;
++        }
++        if state::commit().is_ok() {
++            return;
++        }
++    }
++}
++
++pub fn record(label: &str, started: Instant) {
++    let us = started.elapsed().as_micros();
++    SPANS.with(|spans| {
++        let mut spans = spans.borrow_mut();
++        let span = spans.entry(label.to_owned()).or_default();
++        span.count += 1;
++        span.total_us += us;
++        span.max_us = span.max_us.max(us);
++    });
++}
++
++pub async fn time<F: Future>(label: &str, future: F) -> F::Output {
++    let started = Instant::now();
++    let out = future.await;
++    record(label, started);
++    out
++}
++
++pub fn time_sync<T>(label: &str, f: impl FnOnce() -> T) -> T {
++    let started = Instant::now();
++    let out = f();
++    record(label, started);
++    out
++}
++
++pub fn dump() -> String {
++    let age = BORN.with(|born| born.elapsed().as_millis());
++    let stored = crate::watane::host::state::get(KEY).ok().flatten().map(|b| parse(&b)).unwrap_or_default();
++    {
++        let rows: Vec<String> = stored
++            .iter()
++            .map(|(label, s)| {
++                format!(
++                    "\"{label}\":[{},{},{}]",
++                    s.count,
++                    s.total_us / 1000,
++                    s.max_us / 1000
++                )
++            })
++            .collect();
++        format!("S607TRACE{{\"instance_age_ms\":{age},\"spans\":{{{}}}}}", rows.join(","))
++    }
++}
++
++pub fn reset() {
++    SPANS.with(|spans| spans.borrow_mut().clear());
++    let _ = crate::watane::host::state::delete(KEY);
++    let _ = crate::watane::host::state::commit();
++}
++
++/// Records the time from creation to drop under its label.
++pub struct Guard(&'static str, Instant);
++impl Guard {
++    pub fn new(label: &'static str) -> Self {
++        DEPTH.with(|d| *d.borrow_mut() += 1);
++        Self(label, Instant::now())
++    }
++}
++impl Drop for Guard {
++    fn drop(&mut self) {
++        record(self.0, self.1);
++        let outer = DEPTH.with(|d| {
++            let mut d = d.borrow_mut();
++            *d -= 1;
++            *d == 0
++        });
++        // Cheap attitudes reads are timed by their callers; a commit each would swamp them.
++        const CALLER_TIMED: &[&str] = &["attitudes.api.get", "attitudes.api.current",
++            "attitudes.api.changed_spaces", "attitudes.api.state", "attitudes.api.drafts"];
++        if outer && CALLER_TIMED.contains(&self.0) {
++            SPANS.with(|spans| spans.borrow_mut().clear());
++        } else if outer && cfg!(not(test)) {
++            persist();
++        }
++    }
++}
++
++/// Times one host state read and counts its bytes under `<label>.bytes`.
++pub fn state_get<E>(
++    label: &str,
++    read: impl FnOnce() -> Result<Option<Vec<u8>>, E>,
++) -> Result<Option<Vec<u8>>, E> {
++    let started = Instant::now();
++    let out = read();
++    record(label, started);
++    if let Ok(Some(bytes)) = &out {
++        let n = bytes.len();
++        SPANS.with(|spans| {
++            let mut spans = spans.borrow_mut();
++            let span = spans.entry(format!("{label}.bytes")).or_default();
++            span.count += 1;
++            span.total_us += n as u128;
++            span.max_us = span.max_us.max(n as u128);
++        });
++    }
++    out
++}

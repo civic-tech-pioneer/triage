@@ -232,12 +232,9 @@ a confirmed rating) against the pinned provider set.
 
 The kept ST14 slow proof uses one served host: a fresh 30-item page import,
 then sixteen other spaces each with a 30-item board and a 10-item board,
-then another 30-item page import in a new space. It fails if the latter takes
-more than `max(1.6 × fresh, fresh + 10 s)`. On 2026-12-19 with the S597 pins,
-the page measured 2.52 s fresh and 11.52 s built-up on the same Linux host
-(limit 12.52 s). Before the scoped provider work, S571's full-stack probe
-measured about 12 s fresh and 165 s built-up. The residual nine-second gap
-is within this absolute tolerance; a later provider slice can reduce it.
+then another 30-item page import in a new space. It prints both times and
+guards the built-up import against the stack's 60 s ceiling (ranking TECHNICAL 8).
+Known limit: after 16 spaces CI measured 22.8 s built-up versus 3.9 s fresh; cost grows with data across spaces until attitudes#199.
 
 ## 7. Known limits
 

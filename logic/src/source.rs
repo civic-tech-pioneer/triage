@@ -195,7 +195,10 @@ mod tests {
         let entries = parse("target-work.json", exported).expect("exported file");
         assert_eq!(entries.len(), 3);
         assert_eq!(entries[0].title, "S1: first main-line work");
-        assert_eq!(entries[1].link, "https://github.com/owner/repo/blob/main/factory/PLAN.md#L11");
+        assert_eq!(
+            entries[1].link,
+            "https://github.com/owner/repo/blob/main/factory/PLAN.md#L11"
+        );
         assert_eq!(entries[2].body, "Labels: feature\n\nDetails");
         assert_eq!(entries[2].link, "https://github.com/owner/repo/issues/7");
     }

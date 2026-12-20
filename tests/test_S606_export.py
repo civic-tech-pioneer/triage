@@ -10,6 +10,7 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/export_target_work.py"
+CONTRACT_FIXTURE = Path(__file__).resolve().parent / "fixtures/S606_target_work.json"
 
 
 class ExportTargetWorkTests(unittest.TestCase):
@@ -94,6 +95,9 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertEqual(self.plan.read_bytes(), before)
         self.assertEqual((self.root / "gh-args").read_text(), "issue list --repo owner/repo --state open --limit 1000 --json number,title,body,labels,url")
         self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["PLAN.md", "bin", "gh-args", "issues.json", "out.json"])
+
+    def test_s606_4_ac1_f_itm_4_export_matches_logic_import_fixture(self):
+        self.assertEqual(self.run_export(), json.loads(CONTRACT_FIXTURE.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

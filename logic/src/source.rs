@@ -188,6 +188,17 @@ fn parse_markdown(source: &str, markdown: &str) -> Result<Vec<Entry>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn s606_4_ac2_f_itm_1_f_itm_5_export_fixture_imports_as_three_items() {
+        let exported = include_str!("../../tests/fixtures/S606_target_work.json");
+        let entries = parse("target-work.json", exported).expect("exported file");
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].title, "S1: first main-line work");
+        assert_eq!(entries[1].link, "https://github.com/owner/repo/blob/main/factory/PLAN.md#L11");
+        assert_eq!(entries[2].body, "Labels: feature\n\nDetails");
+        assert_eq!(entries[2].link, "https://github.com/owner/repo/issues/7");
+    }
     #[test]
     fn ac1_entries_and_stable_keys() {
         let first = parse("plan.md", "## Alpha\nbody\n- Beta\nmore").expect("source");

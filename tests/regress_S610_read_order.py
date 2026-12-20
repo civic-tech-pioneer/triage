@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
@@ -82,14 +83,40 @@ def main():
             assert 'ok' in opened, opened
             board = opened['ok']
             approve(preview, 's610')
-            before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+            initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+            subjects = [item['subject'] for item in initial['items']]
+            compared = page(preview, 'triage', 'api.prefer', {
+                'board': board, 'a': subjects[0], 'b': subjects[1], 'choice': 'a',
+            })
+            assert 'ok' in compared, compared
+            drafts = page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
+            assert drafts, 'the comparison should create a draft'
+            confirmed = page(preview, 'attitudes', 'owner.confirm', {
+                'space': 's610', 'decisions': [
+                    {'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts
+                ],
+            })
+            assert 'ok' in confirmed, confirmed
+            for _ in range(30):
+                before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+                if before['order']:
+                    break
+                time.sleep(0.2)
+            assert before['order'], 'confirmed comparison should place items'
             rows = tool(preview, 'read-order', {'board': board})
             assert len(rows) == 3, rows  # F-OUT-3: every active item
             assert 'private body' not in json.dumps(rows), rows
-            assert [row['title'] for row in rows] == [item['title'] for item in before['items']]
-            assert [row['link'] for row in rows] == [item['link'] for item in before['items']]
-            assert all(row['place'] is None and row['sureness'] == 'not placed yet' for row in rows)
-            assert page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'both'}})['ok'] == ''  # F-OUT-1
+            items = {item['subject']: item for item in before['items']}
+            placed = {row['subject'] for row in before['order']}
+            expected = [items[row['subject']] for row in before['order']]
+            expected += [item for item in before['items'] if item['subject'] not in placed]
+            assert [row['title'] for row in rows] == [item['title'] for item in expected]
+            assert [row['link'] for row in rows] == [item['link'] for item in expected]
+            for index, ordered in enumerate(before['order']):
+                assert rows[index]['place'] == index + 1 and rows[index]['sureness'] == ordered['certainty']
+            assert all(row['place'] is None and row['sureness'] == 'not placed yet' for row in rows[len(placed):])
+            copied = page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'both'}})['ok']
+            assert copied == '\n'.join(f"{row['place']}. [{row['title']}]({row['link']})" for row in rows[:len(placed)])  # F-OUT-1, F-OUT-3
             assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
             withdrawn = page(preview, 'attitudes', 'owner.withdraw', {'space': 's610', 'identity': 'local/ranking'})
             assert 'ok' in withdrawn, withdrawn

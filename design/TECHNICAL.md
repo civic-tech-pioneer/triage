@@ -253,7 +253,7 @@ explicitly, so a provider's `main` moving does not break every triage PR.
 job (`tests/regress_S345_triage_item_read.py`); `scripts/provider_wit.py --write` refreshes the
 copies, and without `--write` checks them, failing with the name of each provider whose copy
 drifted. CI runs the 300-item board (import, load under both lenses, refresh after
-a confirmed rating) against the pinned provider set.
+a confirmed rating) against the pinned provider set. The S613 proof runs Deliberation with the pinned System One scripted fake, checks space-scoped judge grants and the confirmed answer-to-rating bridge, and never needs a Jev key.
 
 The kept ST14 slow proof uses one served host: a fresh 30-item page import,
 then sixteen other spaces each with a 30-item board and a 10-item board,

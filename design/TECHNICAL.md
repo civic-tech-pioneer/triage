@@ -79,7 +79,8 @@ board's lens and opens a deliberation on each that has none: C4's
 `open(space, item, none, ["This is among the most important work now."])`,
 the item as subject (so deliberation needs the participant's read grant on
 triage's item kind) and that one position as the root whose credence is
-`p`. Right after, it `govern`s the question with the roles the board names
+`p`. The board setup names Deliberation’s `judge-claim` and `judge-edge` Attitudes roles and links to the entered space: the owner enables both there for Jev to relay its impressions. The board’s Judge choice governs only its own questions, so a board without Jev configured has no Jev judge even if the space has those roles enabled.
+Right after, it `govern`s the question with the roles the board names
 (`proposer`, and `judge` as `jev`; F-AGT-1). The question is kept per item
 and never removed, so an item that leaves the top keeps its deliberation
 (F-TOP-3) and one that comes back re-enters its own, never a second one;

@@ -6,24 +6,10 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S610: an agent reads a board's order through one call
-Main line. Sketched 2026-12-20 by Deputy Rock, without a separate spec-check: the human agreed this part in the ledger (2026-12-18); the slice writes its requirement into design/FUNCTIONAL.md as worded below. Smaller than a whole capability on purpose: DT5 (the deputy reads the board) and DT7 (needs T1 to T5) wait on it for Wed 23. Builder Codex, reviewer Claude.
-Initiative part: dogfood-triage / T5 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT5). Ledger verbatim: "T5: one read call that returns a board's current order (items, links, places, sureness) under its default lens, callable by a toolset agent". Story DT5: the deputy reads the board through the toolset and sketches from its top. Builds on: T1 (S606, merged). Contracts: none new; it is triage's own export, listed in its WIT world and design/TECHNICAL.md 1.
-
-Requirement the slice writes into design/FUNCTIONAL.md, beside F-OUT-1 (F-OUT-2 is taken by the ledger's T7b):
-- F-OUT-3: "A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing."
-
-Outcomes:
-1. On the served stack, a toolset agent with a token the person granted calls the read on a board made from watane's target work and gets every active item, in the order the page shows under the board's lens, with title, link, place and sureness (F-OUT-3).
-2. A caller without the person's grant for that board's space gets a refusal and no item; the read changes nothing in the board, ranking or rating (F-OUT-3).
-3. A kept regression checks outcomes 1 and 2 on the served stack, and the order it returns matches "Copy linked order" for the same board (F-OUT-1, F-OUT-3).
-
-Touches: triage `logic/` (the export), its `wit/`, `tests/`, `design/FUNCTIONAL.md`, `design/TECHNICAL.md` (sections 1 and 9). No page change.
-Constraints: read only. It reads through the same ranking and rating calls the page uses, adds no state, and returns no body text beyond what the page shows. A security boundary (TECHNICAL 9, caller grants): the adversary runs. Edit no provider file; a provider bug goes to that project as an issue.
-
 ## Done
 
 ## Deputy decisions
+- 2026-12-20 (Deputy Paper) S610 r1: R1.1 to R1.3 accepted (a holder of the host's MCP token reads every board triage holds; the grant is the providers', per space; recorded TECHNICAL 9.1 Not protected). P1.5 deferred to #171.
 - 2026-12-20 (Deputy Rock, rung 1, S606 r1): the "Run until placed" button is accepted as the one trigger outcome 3 needs, beyond the sketch's "no new page element"; it sits beside the existing batch buttons in their style. Accepted R1.2 (export bounds each body, not the whole file; recorded in TECHNICAL 4) and R1.3 (comparer loop runs until no pair, as TECHNICAL 5 says). Undo: fold the run into "Run raters for all items".
 - 2026-12-20 (Deputy Scissors, rung 1, S606 sketch): T1's FUNCTIONAL requirements (F-ITM-1 change, F-ITM-4, F-ITM-5, F-AGT-5) are written by the slice from the sketch's wording, which restates the ledger line the human agreed on 2026-12-18; no separate spec-change PR, so T1 starts today (DT7 needs T1 and T5 merged by Sun 20). Undo: amend the requirement text in a spec-change.
 - 2026-12-20 (Deputy Paper, rung 1) S597 F0.ci.1: accepted the 16-space page import growth (CI 22.8 s vs 3.9 s fresh) as the stack-level limit of attitudes#199, same kind as ranking S571 R1.1; the proof guards the stack ceiling, triage TECHNICAL records it. Undo: attitudes#199.

@@ -388,3 +388,19 @@ Answer that settles it: on the S597 slow proof (`tests/regress_S597_import_slope
 Outcome: a write-up in the PR body; throwaway instrumentation on `slice/S607` only, never merged. Touches: nothing on main.
 Constraints: change no provider repository; edit nothing outside the spike branch; the CI `proof` job may be run on the branch for the numbers.
 Spike closed (triage#161, branch kept): its answer became collective-stack P35 (attitudes) and P36 (rating, S609).
+
+### S610: an agent reads a board's order through one call
+Main line. Sketched 2026-12-20 by Deputy Rock, without a separate spec-check: the human agreed this part in the ledger (2026-12-18); the slice writes its requirement into design/FUNCTIONAL.md as worded below. Smaller than a whole capability on purpose: DT5 (the deputy reads the board) and DT7 (needs T1 to T5) wait on it for Wed 23. Builder Codex, reviewer Claude.
+Initiative part: dogfood-triage / T5 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT5). Ledger verbatim: "T5: one read call that returns a board's current order (items, links, places, sureness) under its default lens, callable by a toolset agent". Story DT5: the deputy reads the board through the toolset and sketches from its top. Builds on: T1 (S606, merged). Contracts: none new; it is triage's own export, listed in its WIT world and design/TECHNICAL.md 1.
+
+Requirement the slice writes into design/FUNCTIONAL.md, beside F-OUT-1 (F-OUT-2 is taken by the ledger's T7b):
+- F-OUT-3: "A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing."
+
+Outcomes:
+1. On the served stack, a toolset agent with a token the person granted calls the read on a board made from watane's target work and gets every active item, in the order the page shows under the board's lens, with title, link, place and sureness (F-OUT-3).
+2. A caller without the person's grant for that board's space gets a refusal and no item; the read changes nothing in the board, ranking or rating (F-OUT-3).
+3. A kept regression checks outcomes 1 and 2 on the served stack, and the order it returns matches "Copy linked order" for the same board (F-OUT-1, F-OUT-3).
+
+Touches: triage `logic/` (the export), its `wit/`, `tests/`, `design/FUNCTIONAL.md`, `design/TECHNICAL.md` (sections 1 and 9). No page change.
+Constraints: read only. It reads through the same ranking and rating calls the page uses, adds no state, and returns no body text beyond what the page shows. A security boundary (TECHNICAL 9, caller grants): the adversary runs. Edit no provider file; a provider bug goes to that project as an issue.
+- Done 2026-12-20 (triage#170, 99de87fc): an agent with the toolset reads a board's order, titles, links and sureness through one `read-order` call, refused when rating or ranking lack the grant (F-OUT-3). Builder Codex, reviewer Claude, 2 rounds (r1 1/8, r2 0/2). Accepted R1.1-R1.3. Polish #171, #172.

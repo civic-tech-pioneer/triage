@@ -114,6 +114,7 @@
             {
               "body": "body",
               "gone": false,
+              "proposed": false,
               "link": "plan.md#L2",
               "subject": "item:1",
               "title": "Alpha"

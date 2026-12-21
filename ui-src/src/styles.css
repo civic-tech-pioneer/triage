@@ -18,6 +18,7 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink); background: var(--kit-surface); border: 1px solid var(--kit-control-border); border-radius: var(--kit-r-xs); padding: .5rem; }
 .proposals { padding-left: 1.5rem; }
 .proposals li { margin-top: 1rem; overflow-wrap: anywhere; }
+.proposals small { display: block; margin-bottom: .3rem; }
 .toolbar { display: flex; justify-content: space-between; align-items: end; margin: 1.5rem 0; gap: 1rem; }
 .toolbar label { display: flex; flex-direction: column; gap: .3rem; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }

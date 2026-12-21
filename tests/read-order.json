@@ -29,7 +29,11 @@
             "missing": [],
             "splits": [],
             "divergences": [],
-            "quadrant": "do"
+            "quadrant": "do",
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            }
           }
         ]
       },
@@ -72,7 +76,12 @@
             "dimension": "dim:1",
             "need": "split",
             "reason": "disagreement",
-            "priority": 700
+            "priority": 700,
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            },
+            "decided-by": null
           }
         ]
       },
@@ -260,8 +269,8 @@
           {
             "title": "Alpha",
             "link": "plan.md#L1",
-            "place": null,
-            "sureness": "not placed yet"
+            "place": 1,
+            "sureness": "sure"
           }
         ]
       }

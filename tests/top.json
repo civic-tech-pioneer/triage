@@ -165,8 +165,8 @@
       }
     },
     "mods:deliberation/api": {
-      "pause": {"ok": null},
-      "resume": {"ok": null},
+      "list": {"ok": [{"id": "deliberation.question:1", "subject": "item:1", "title": "Alpha", "roots": ["deliberation.claim:root"], "creator": "local/triage", "state": "exploring", "budget": {"claims": 20, "rounds": 5}}]},
+      "inspect-question": {"ok": {"id": "deliberation.claim:root", "base": 500, "credence": 500, "settled": false, "semantics": "dfquad-1", "entries": [], "arguments": []}},
       "open": {
         "ok": "deliberation.question:1"
       },
@@ -314,6 +314,7 @@
             {
               "answer": 400,
               "holds-up": 4200,
+              "judge-waiting": true,
               "question": "deliberation.question:1",
               "subject": "item:1"
             }

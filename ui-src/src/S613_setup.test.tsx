@@ -8,7 +8,7 @@ const board: Board = {
   items: [{ subject: 'a', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false }],
   dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null,
   'comparer-profile': null, population: 'people', 'import-pending': 0,
-  tested: [{ subject: 'a', question: 'question:abc', answer: 400, 'holds-up': 4200 }],
+  tested: [{ subject: 'a', question: 'question:abc', answer: 400, 'holds-up': 4200, 'judge-waiting': true }],
   'test-issue': null, 'deliberation-roles': ['judge'],
 };
 
@@ -33,6 +33,8 @@ it('ac2_f_top_1_tested_item_links_to_its_question', async () => {
   const host = document.createElement('div'); document.body.append(host);
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.tested li a')).not.toBeNull());
-  expect(host.querySelector<HTMLAnchorElement>('.tested li a')?.href).toContain('question=question%3Aabc');
+  expect(host.querySelector<HTMLAnchorElement>('.tested li a[href*="question="]')?.href).toContain('question=question%3Aabc');
+  expect(host.querySelector('.tested li')?.textContent).toContain('Waiting for Jev');
+  expect(host.querySelector('.tested li')?.textContent).toContain('no further click is needed');
   dispose();
 });

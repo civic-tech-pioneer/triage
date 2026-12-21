@@ -41,6 +41,8 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .items { display: grid; gap: 1rem; }
 .items article { border-top: 1px solid var(--kit-border); padding-top: 1rem; }
 .items article p { white-space: pre-wrap; }
+.items article .rating-badges { display: flex; flex-wrap: wrap; gap: .35rem; }
+.items article .rating-badges .tag { margin-left: 0; }
 .items article label { display: inline-flex; }
 .compare button { margin: .2rem; }
 .hint { color: var(--kit-muted); }

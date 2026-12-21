@@ -93,11 +93,12 @@ def main():
             initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             assert not initial['order'], initial  # F-OUT-3: unscored items are not placed
             subjects = [item['subject'] for item in initial['items']]
-            dimension = initial['dimensions'][0]['id']
-            rated = page(preview, 'triage', 'api.rate', {
-                'board': board, 'subject': subjects[0], 'dimension': dimension, 'milli': 7000,
-            })
-            assert 'ok' in rated, rated
+            for name, milli in [('importance', 7000), ('urgency', 7000), ('effort', 2000)]:
+                dimension = next(row['id'] for row in initial['dimensions'] if row['name'] == name)
+                rated = page(preview, 'triage', 'api.rate', {
+                    'board': board, 'subject': subjects[0], 'dimension': dimension, 'milli': milli,
+                })
+                assert 'ok' in rated, rated
             compared = page(preview, 'triage', 'api.prefer', {
                 'board': board, 'a': subjects[0], 'b': subjects[1], 'choice': 'a',
             })

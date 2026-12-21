@@ -77,10 +77,12 @@ describe('S618 board corrections', () => {
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label^="Move Repair bridge;"]')).not.toBeNull());
     const handle = host.querySelector<HTMLInputElement>('[aria-label^="Move Repair bridge;"]')!;
+    handle.focus();
     handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
       { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
     await vi.waitFor(() => expect(handle.disabled).toBe(false));
+    await vi.waitFor(() => expect(document.activeElement).toBe(handle)); // P2.4: keyboard focus stays on the moved handle.
     const transfer = { kind: '', value: '', types: [] as string[], setData(kind: string, value: string) { this.kind = kind; this.value = value; this.types = [kind]; }, getData(kind: string) { return kind === this.kind ? this.value : ''; } };
     const start = new Event('dragstart', { bubbles: true });
     Object.defineProperty(start, 'dataTransfer', { value: transfer });

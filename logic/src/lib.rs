@@ -103,10 +103,19 @@ fn population_name(value: &api::Population) -> &'static str {
         api::Population::Both => "both",
     }
 }
-/// A standing is placed when it has a score, or a confirmed people-first pin or fixed relation.
-fn placed(fused_milli: Option<u32>, certainty: &str, lens: &api::Lens) -> bool {
+/// A standing is placed by a score, or under people first by a sure place or the person's place.
+fn placed(
+    fused_milli: Option<u32>,
+    certainty: &str,
+    places: &[ranking::AuthorPlace],
+    lens: &api::Lens,
+) -> bool {
     fused_milli.is_some()
-        || (lens.population == api::Population::PeopleFirst && certainty == "sure")
+        || (lens.population == api::Population::PeopleFirst
+            && (certainty == "sure"
+                || places
+                    .iter()
+                    .any(|place| place.voice == "self" && place.place > 0)))
 }
 
 fn require_page() -> Result<(), String> {
@@ -504,15 +513,36 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
 /// kept as the board's `test-issue`, and `test-top` retries it.
 async fn after_import(id: &str) -> Result<(), String> {
     let board = board(id)?;
-    <Mod as api::Guest>::bridge(
-        board.id.clone(),
-        api::Lens {
-            population: population(&board.population),
-            basis: Some(board.basis.clone()),
-        },
-    )
-    .await?;
+    bridge_scores(&board.id, &board_lens(&board)).await?;
     let _ = test_top(id).await;
+    Ok(())
+}
+/// Internal score-to-prior path used by imports and rating events as well as the page export.
+async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
+    let mut board = self::board(id)?;
+    for row in rating::scores(board.scale.to_owned(), rating_lens(lens)).await? {
+        if let Some(score) = row.score {
+            let milli = prior_milli(score, row.override_value);
+            let key = row.subject.clone();
+            if board.bridged.get(&key) == Some(&milli) {
+                continue;
+            }
+            let previous = board.bridged.insert(key.clone(), milli);
+            update(board.clone())?;
+            if let Err(error) =
+                ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
+                    .await
+            {
+                if let Some(value) = previous {
+                    board.bridged.insert(key, value);
+                } else {
+                    board.bridged.remove(&key);
+                }
+                update(board)?;
+                return Err(error);
+            }
+        }
+    }
     Ok(())
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
@@ -689,6 +719,15 @@ mod s610_tests {
             Err("invalid_move".into())
         );
         assert_eq!(
+            move_relations(
+                &["a".into(), "c".into(), "b".into(), "d".into()],
+                "a",
+                "b",
+                "c"
+            ),
+            Ok(vec![("b".into(), "a".into()), ("a".into(), "c".into())])
+        );
+        assert_eq!(
             move_relations(&order, "x", "", "a"),
             Err("invalid_move".into())
         );
@@ -703,7 +742,7 @@ mod s610_tests {
     }
 
     #[test]
-    fn s618_r1_f1_1_only_scored_or_sure_people_first_rows_are_placed() {
+    fn s618_r2_f2_1_scored_sure_or_personal_places_are_placed() {
         let people_first = api::Lens {
             population: api::Population::PeopleFirst,
             basis: None,
@@ -712,10 +751,23 @@ mod s610_tests {
             population: api::Population::Both,
             basis: None,
         };
-        assert!(!placed(None, "", &people_first));
-        assert!(placed(None, "sure", &people_first));
-        assert!(!placed(None, "sure", &both));
-        assert!(placed(Some(0), "", &both));
+        let own = ranking::AuthorPlace {
+            voice: "self".into(),
+            place: 2,
+            tier: String::new(),
+        };
+        let agent = ranking::AuthorPlace {
+            voice: "agent:other".into(),
+            place: 1,
+            tier: String::new(),
+        };
+        assert!(!placed(None, "", &[], &people_first));
+        assert!(placed(None, "sure", &[], &people_first));
+        assert!(placed(None, "", std::slice::from_ref(&own), &people_first));
+        assert!(!placed(None, "", &[agent], &people_first));
+        assert!(!placed(None, "", std::slice::from_ref(&own), &both));
+        assert!(!placed(None, "sure", &[], &both));
+        assert!(placed(Some(0), "", &[], &both));
         assert_eq!(
             population_name(&api::Population::PeopleFirst),
             "people-first"
@@ -809,11 +861,20 @@ fn move_relations(
             .ok_or("invalid_move")?
             + 1
     };
-    if remaining
-        .get(position)
-        .map(|item| item.as_str())
-        .unwrap_or("")
-        != after
+    // A prior confirmed relation can put the two requested neighbours in the
+    // opposite order. The drag still states the person's new local order.
+    let reversed = !after.is_empty()
+        && remaining
+            .iter()
+            .position(|item| item.as_str() == after)
+            .is_some_and(|after_at| after_at < position.saturating_sub(1));
+    if before == after
+        || (!reversed
+            && remaining
+                .get(position)
+                .map(|item| item.as_str())
+                .unwrap_or("")
+                != after)
     {
         return Err("invalid_move".into());
     }
@@ -833,7 +894,7 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
         ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
             .await?
             .into_iter()
-            .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
+            .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
             .filter(|row| {
                 board
                     .items
@@ -1466,14 +1527,7 @@ impl changes::Guest for Mod {
                 let Ok(current) = self::board(&board.id) else {
                     continue;
                 };
-                let _ = <Mod as api::Guest>::bridge(
-                    board.id.clone(),
-                    api::Lens {
-                        population: population(&current.population),
-                        basis: Some(current.basis.clone()),
-                    },
-                )
-                .await;
+                let _ = bridge_scores(&board.id, &board_lens(&current)).await;
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
@@ -1756,7 +1810,7 @@ impl api::Guest for Mod {
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
                 .into_iter()
-                .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
+                .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
                 .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
@@ -1846,38 +1900,22 @@ impl api::Guest for Mod {
         })
     }
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
+        require_page()?;
+        if !matches!(
+            lens.basis.as_deref().unwrap_or("both"),
+            "opinion" | "assessment" | "both"
+        ) {
+            return Err("invalid_lens_basis".into());
+        }
         let mut board = self::board(&board)?;
         board.population = population_name(&lens.population).into();
         board.basis = lens.basis.clone().unwrap_or_else(default_basis);
         update(board.clone())?;
-        Self::bridge(board.id, lens).await
+        bridge_scores(&board.id, &lens).await
     }
     async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
-        let mut board = self::board(&board)?;
-        for row in rating::scores(board.scale.to_owned(), rating_lens(&lens)).await? {
-            if let Some(score) = row.score {
-                let milli = prior_milli(score, row.override_value);
-                let key = row.subject.clone();
-                if board.bridged.get(&key) == Some(&milli) {
-                    continue;
-                }
-                let previous = board.bridged.insert(key.clone(), milli);
-                update(board.clone())?;
-                if let Err(error) =
-                    ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
-                        .await
-                {
-                    if let Some(value) = previous {
-                        board.bridged.insert(key, value);
-                    } else {
-                        board.bridged.remove(&key);
-                    }
-                    update(board)?;
-                    return Err(error);
-                }
-            }
-        }
-        Ok(())
+        require_page()?;
+        bridge_scores(&board, &lens).await
     }
     async fn rate(
         board: String,
@@ -2044,6 +2082,7 @@ impl api::Guest for Mod {
         Ok(pair.id)
     }
     async fn test_top(board: String) -> Result<(), String> {
+        require_page()?;
         test_top(&board).await?;
         let _ = triage_changes::board_changed(board.to_owned()).await;
         Ok(())
@@ -2080,7 +2119,7 @@ impl api::Guest for Mod {
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         let placed: Vec<_> = standings
             .into_iter()
-            .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
+            .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
             .map(|row| (row.subject, row.certainty))
             .collect();
         Ok(order_entries(&board, &placed))

@@ -274,6 +274,19 @@
       }
     },
     {
+      "call": "api.set-lens",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "people-first",
+          "basis": "x"
+        }
+      },
+      "returns": {
+        "err": "invalid_lens_basis"
+      }
+    },
+    {
       "call": "api.rate",
       "caller": "consumer",
       "args": {

@@ -108,3 +108,53 @@ it('s616_r2_new_ask_after_invalid_answer_uses_a_fresh_turn_key', async () => {
   expect(keys[1]).not.toBe(keys[0]);
   dispose();
 });
+
+it.each(['invalid_proposal_answer', 'invalid_proposal_count', 'invalid_proposal_entry', 'proposal_answer_too_large', 'role_turn:unreadable:bad text'])('s616_r2_%s_clears_the_turn_key', async (failure) => {
+  localStorage.setItem('triage-board', board.id);
+  const keys: string[] = [];
+  window.watane = { call: vi.fn(async (name: string, args?: unknown) => {
+    if (name === 'api.propose') { keys.push((args as { key: string }).key); return { err: failure }; }
+    return { ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : board };
+  }), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Proposals"]')).not.toBeNull());
+  const section = host.querySelector('section[aria-label="Proposals"]')!;
+  const [profile, prompt] = Array.from(section.querySelectorAll('input, textarea')) as HTMLInputElement[];
+  for (const [input, text] of [[profile, 'mock-proposer'], [prompt, 'Suggest a small task']] as const) {
+    input.value = text; input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(1));
+  await vi.waitFor(() => expect(section.querySelector('button')!.disabled).toBe(false));
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(2));
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(host.textContent).not.toContain('request key');
+  dispose();
+});
+
+it('s616_r2_editing_a_profile_after_grant_refusal_uses_a_new_turn', async () => {
+  localStorage.setItem('triage-board', board.id);
+  const keys: string[] = [];
+  window.watane = { call: vi.fn(async (name: string, args?: unknown) => {
+    if (name === 'api.propose') { keys.push((args as { key: string }).key); return { err: 'not_granted' }; }
+    return { ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : board };
+  }), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Proposals"]')).not.toBeNull());
+  const section = host.querySelector('section[aria-label="Proposals"]')!;
+  const [profile, prompt] = Array.from(section.querySelectorAll('input, textarea')) as HTMLInputElement[];
+  const type = (input: HTMLInputElement, text: string) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+  type(profile, 'mock-proposer'); type(prompt, 'Suggest work');
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(1));
+  await vi.waitFor(() => expect(section.querySelector('button')!.disabled).toBe(false));
+  expect(host.textContent).toContain('Approve triage proposals in Attitudes');
+  type(profile, 'another-proposer');
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(2));
+  expect(keys[1]).not.toBe(keys[0]);
+  dispose();
+});

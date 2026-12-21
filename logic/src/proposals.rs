@@ -27,7 +27,7 @@ pub fn parse(answer: &str) -> Result<Vec<ProposalText>, String> {
         .strip_prefix("```json\n")
         .and_then(|fenced| fenced.strip_suffix("\n```"))
         .unwrap_or(text);
-    let rows: Vec<ProposalText> =
+    let mut rows: Vec<ProposalText> =
         serde_json::from_str(text).map_err(|_| "invalid_proposal_answer")?;
     if rows.is_empty() || rows.len() > 5 {
         return Err("invalid_proposal_count".into());
@@ -35,7 +35,6 @@ pub fn parse(answer: &str) -> Result<Vec<ProposalText>, String> {
     if rows.iter().any(|row| {
         row.title.trim().is_empty()
             || row.title.chars().count() > 200
-            || row.title.len() > 1024
             || row.body.chars().count() > 4096
             || row.body.len() > 8192
             || row
@@ -45,6 +44,9 @@ pub fn parse(answer: &str) -> Result<Vec<ProposalText>, String> {
     }) {
         return Err("invalid_proposal_entry".into());
     }
+    for row in &mut rows {
+        row.title = row.title.trim().to_owned();
+    }
     Ok(rows)
 }
 
@@ -53,7 +55,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn adv_s616_body_over_store_bound_passes_parse() {
+    fn adv_s616_body_over_store_bound_is_rejected() {
         let body = "\u{20ac}".repeat(4000);
         let answer = format!(
             "[{{\"title\":\"First ok\",\"body\":\"x\"}},{{\"title\":\"Second\",\"body\":\"{body}\"}}]"
@@ -123,5 +125,11 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn s616_r2_trims_title_before_allocating_a_subject() {
+        let rows = parse("[{\"title\":\" One\\u00a0\",\"body\":\"B\"}]").unwrap();
+        assert_eq!(rows[0].title, "One");
     }
 }

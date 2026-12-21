@@ -149,18 +149,23 @@ parser in one slice.
 The export bounds each body, not the whole file; dozens of hostile open issues can push it past the source size limit, and the person recovers by labelling or closing them.
 
 **Proposals (F-ITM-6).** A board request sends one text input to the pinned
-`mods:agent/sessions.role-turn(key, profile, text)` call. The person supplies a
-per-request key, a permitted tool-less profile and a prompt. Triage prefixes the
-board id to the role-turn key; a retry uses the same key and cannot replay a turn
-onto another board. Role failures cross as `role_turn:<variant>:<cause>`, where
+`mods:agent/sessions.role-turn(key, profile, text)` call. The page supplies a
+per-request key; the person supplies a permitted tool-less profile and a prompt. Triage prefixes the
+board id to the role-turn key, so it cannot replay a turn onto another board.
+A retry after a refused grant or commit conflict reuses that key; an invalid
+answer or changed input starts a fresh key. Role failures cross as `role_turn:<variant>:<cause>`, where
 the variants are `not-allowed`, `refused`, `unavailable`, `failed`, and `unreadable`.
 The answer is a JSON array, optionally in a `json` code fence, of at most five
-objects with only `title` and `body` strings. A title must contain visible text,
-have no format or invisible characters, and is at most 200 characters and 1024
-UTF-8 bytes; a body is at most 4096 characters and 8192 UTF-8 bytes. The answer
-is limited to 32 KiB before parsing. Triage
-rejects the whole malformed answer before making any subjects. Each valid
-entry becomes a C1 `item` subject and a draft of triage's owned
+objects with only `title` and `body` strings. A title must contain non-whitespace text,
+have no format or invisible characters, and is at most 200 characters; a body
+is at most 4096 characters and 8192 UTF-8 bytes. The answer
+is limited to 32 KiB before parsing. Triage rejects the whole malformed answer
+before making any subjects. Each valid
+title is trimmed before the subject is allocated. On an older board, triage
+checks the proposal read grant before spending an agent turn; an ungranted ask
+returns `not_granted` without making a subject or proposal row. The person
+approves the grant in Attitudes and asks again. Each valid entry becomes a C1
+`item` subject and a draft of triage's owned
 `triage.proposal` kind, with value byte `1`, in the person's name. The subject
 is stored on the board before the draft call so a refused draft can be retried
 without allocating another subject. Triage reads its own kind's C1 `history`:
@@ -173,7 +178,8 @@ and neither route writes the source. The UI renders titles and bodies as text;
 the copied order escapes markdown labels as for imported entries. The
 participant must grant triage its proposal kind as well as `item` in C1. The view
 uses `pending` for a draft awaiting a decision and `not-sent` for a refused draft;
-a later get retries a `not-sent` row using its saved subject. A confirmed proposal
+a later get retries a `not-sent` row using its saved subject when a draft fails
+after a granted ask. A confirmed proposal
 is no longer in the proposals list and enters the order; a declined one is hidden.
 Board items expose `proposed` so the page can label accepted agent work when a
 source item has the same title.
@@ -212,13 +218,13 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-ITM-6
 
-- Logic: sources, the board, `triage.worklist`.
+- Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
 - Page: built from the attitudes UI kit (`../attitudes/design/store/TECHNICAL.md`
   section 6): the board (quadrants, order with certainty, top with each answer),
-  the merged worklist, the lens switch.
+  the merged worklist, the lens switch and the proposals list.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`, `mods:agent/sessions`; their
   events; private storage; for GitHub issues (Later), the network grant above.
   Triage subscribes to rating's `scores-changed` and ranking's `order-changed`
@@ -409,6 +415,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: retracting an accepted proposal in Attitudes leaves its registered item in the order.
    Not protected: a concurrent reload or propose can be lost when get saves its proposal snapshot.
    Not protected: whether a proposer profile has no tools is a harness policy decision, not a triage check.
+   Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
+   Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.
+   Not protected: a write grant without a read grant leaves a confirmed proposal appearing pending.
    Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.

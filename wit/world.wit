@@ -4,7 +4,7 @@ package mods:triage@0.2.0;
 interface api {
   enum population { people, agents, both }
   record lens { population: population }
-  record item { subject: string, title: string, body: string, link: string, gone: bool }
+  record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool }
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }

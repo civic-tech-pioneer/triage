@@ -9,7 +9,7 @@ three capabilities through their interfaces, carries values between them
 Realises: –  the split of ownership between triage and the capabilities it calls (V4).
 
 Triage is a `watane:host@0.2.0` mod: its world imports the 0.2.0 host and the 0.2.0 interfaces of
-attitudes, rating, ranking and deliberation, from the provider set pinned in section 6. Its calls
+attitudes, rating, ranking, deliberation and agent sessions, from the provider set pinned in section 6. Its calls
 are async.
 
 | Part | Owner |
@@ -20,6 +20,7 @@ are async.
 | the order from comparisons and the stated prior, the comparison worklist | `../ranking` |
 | the answer and cruxes of the top items | `../deliberation` |
 | the score-to-prior and answer-to-rating attitudes, the merged worklist | triage (section 2, section 3) |
+| agent proposal requests, saved subjects and confirmation gate | triage with `mods:agent/sessions` and Attitudes (section 4) |
 
 `read-order(board)` exports the current order through one call. It uses the board's stored
 population, reads rating scores and ranking standings for that board, and returns active placed
@@ -149,10 +150,15 @@ The export bounds each body, not the whole file; dozens of hostile open issues c
 
 **Proposals (F-ITM-6).** A board request sends one text input to the pinned
 `mods:agent/sessions.role-turn(key, profile, text)` call. The person supplies a
-per-request key, a permitted tool-less profile and a prompt. The answer is a
-JSON array of at most five objects with only `title` and `body` strings. A
-title must contain visible text and is at most 200 characters; a body is at
-most 4096 characters. The answer is limited to 32 KiB before parsing. Triage
+per-request key, a permitted tool-less profile and a prompt. Triage prefixes the
+board id to the role-turn key; a retry uses the same key and cannot replay a turn
+onto another board. Role failures cross as `role_turn:<variant>:<cause>`, where
+the variants are `not-allowed`, `refused`, `unavailable`, `failed`, and `unreadable`.
+The answer is a JSON array, optionally in a `json` code fence, of at most five
+objects with only `title` and `body` strings. A title must contain visible text,
+have no format or invisible characters, and is at most 200 characters and 1024
+UTF-8 bytes; a body is at most 4096 characters and 8192 UTF-8 bytes. The answer
+is limited to 32 KiB before parsing. Triage
 rejects the whole malformed answer before making any subjects. Each valid
 entry becomes a C1 `item` subject and a draft of triage's owned
 `triage.proposal` kind, with value byte `1`, in the person's name. The subject
@@ -165,7 +171,12 @@ board space and `#drafts`. A confirmed proposal has a private key outside the
 source keyspace. Reload reconciles source entries without removing proposals,
 and neither route writes the source. The UI renders titles and bodies as text;
 the copied order escapes markdown labels as for imported entries. The
-participant must grant triage its proposal kind as well as `item` in C1.
+participant must grant triage its proposal kind as well as `item` in C1. The view
+uses `pending` for a draft awaiting a decision and `not-sent` for a refused draft;
+a later get retries a `not-sent` row using its saved subject. A confirmed proposal
+is no longer in the proposals list and enters the order; a declined one is hidden.
+Board items expose `proposed` so the page can label accepted agent work when a
+source item has the same title.
 
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before
@@ -208,7 +219,7 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1
 - Page: built from the attitudes UI kit (`../attitudes/design/store/TECHNICAL.md`
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the lens switch.
-- Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`; their
+- Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`, `mods:agent/sessions`; their
   events; private storage; for GitHub issues (Later), the network grant above.
   Triage subscribes to rating's `scores-changed` and ranking's `order-changed`
   and emits `board-changed` for its page after recomputing the bridge, and to
@@ -265,7 +276,7 @@ priors, a low answer drops an item out of the top and its successor gets a
 deliberation, the merged worklist order.
 
 **Provider interfaces.** `wit/deps/` holds copies of the providers' interfaces (attitudes,
-rating, ranking, deliberation, and through them agent, system-one, gateway and vault),
+rating, ranking, deliberation, agent, and through them system-one, gateway and vault),
 the host's, `watane-workflow`, and the WASI 0.3 packages. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
 with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0). The provider pin moves only
@@ -370,6 +381,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    for their own checked reads (for example `subject.item`, `rating.cell`, `ranking.tier`,
    or `triage.item`) can still leave titles and links readable as unplaced rows.
    Files: `logic/src/lib.rs` (`read_order`, `order_entries`).
+   A proposal declaration reads `triage.item` as well as `triage.proposal` because history resolves both kinds.
 2. **Carried values are drafts.** Everything triage writes into another capability on the person's
    behalf, the score-to-prior and answer-to-rating bridges, is a draft with a source naming its
    origin (`draft`, never stated); only the person's confirmation on Attitudes makes it count
@@ -394,6 +406,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    proposal to rating and ranking only when C1 history reports that draft as
    `confirmed`; a pending or dropped draft remains outside the order. The
    source reload preserves accepted proposal keys and never writes a source.
+   Not protected: retracting an accepted proposal in Attitudes leaves its registered item in the order.
+   Not protected: a concurrent reload or propose can be lost when get saves its proposal snapshot.
+   Not protected: whether a proposer profile has no tools is a harness policy decision, not a triage check.
    Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.

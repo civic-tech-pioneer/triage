@@ -62,6 +62,8 @@ def main():
         pending = view(preview, ident)
         assert len(pending['proposals']) == 2, pending  # F-ITM-6
         assert len(pending['items']) == 2 and not pending['order'], pending
+        assert all(row['title'] not in {'Accepted [work]', 'Dropped work'} for row in
+                   ok(preview, 'triage', 'api.read-order', {'board': ident})), pending  # F-OUT-3: pending is never ordered
         drafts = [row for row in ok(preview, 'attitudes', 'api.drafts', {'space': space})
                   if row['kind'] == 'local/triage#triage.proposal']
         assert len(drafts) == 2, drafts  # F-ITM-6: new subjects have drafts
@@ -75,7 +77,7 @@ def main():
         assert len(accepted['items']) == 3, accepted  # F-ITM-6
         assert not accepted['proposals'], accepted  # dropped leaves no order trace
         subject = first['subject']
-        assert any(row['subject'] == subject for row in accepted['items'])
+        assert any(row['subject'] == subject and row['proposed'] for row in accepted['items'])
         assert all(row['subject'] != second['subject'] for row in accepted['items'])
         retry(preview, space, 'triage', 'api.prefer', {'board': ident,
               'a': subject, 'b': initial['items'][0]['subject'], 'choice': 'a'})

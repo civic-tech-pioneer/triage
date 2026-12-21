@@ -38,3 +38,48 @@ it('ac1_f_itm_6_lists_pending_proposals_separately_and_requests_one_text_turn', 
   expect(args.key.length).toBeGreaterThan(0);
   dispose();
 });
+
+it('s616_return_from_attitudes_moves_confirmed_proposal_into_the_order', async () => {
+  localStorage.setItem('triage-board', board.id);
+  let accepted = false;
+  const confirmed: Board = {
+    ...board,
+    items: [...board.items, { subject: 'p', title: '<script>New work', body: 'A draft', link: '', gone: false }],
+    proposals: [],
+    order: [{ subject: 'p', title: '<script>New work', 'score-milli': 0, certainty: 'placed', comparisons: 0 }],
+  };
+  window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : accepted ? confirmed : board })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.proposals li')).not.toBeNull());
+  accepted = true;
+  window.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() => expect(host.querySelector('.order')?.textContent).toContain('New work'));
+  expect(host.querySelector('.proposals li')).toBeNull();
+  dispose();
+});
+
+it('s616_unsent_proposal_does_not_claim_to_wait_for_a_decision', async () => {
+  localStorage.setItem('triage-board', board.id);
+  window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : { ...board, proposals: [{ ...board.proposals![0], status: 'not-sent' }] } })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.proposals li')).not.toBeNull());
+  expect(host.querySelector('.proposals li')?.textContent).toContain('Not sent for review');
+  expect(host.querySelector('.proposals li')?.textContent).not.toContain('Waiting for your decision');
+  dispose();
+});
+
+it('s616_equal_titles_label_the_accepted_proposal', async () => {
+  localStorage.setItem('triage-board', board.id);
+  const duplicate: Board = { ...board, proposals: [], items: [
+    { ...board.items[0], title: 'Same title', proposed: false },
+    { subject: 'p', title: 'Same title', body: 'Agent work', link: '', gone: false, proposed: true },
+  ], order: [{ subject: 'p', title: 'Same title', 'score-milli': 0, certainty: 'placed', comparisons: 0 }] };
+  window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : duplicate })), on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.order')?.textContent).toContain('Same title (proposed)'));
+  expect(Array.from(host.querySelectorAll('option')).some(option => option.textContent === 'Same title (proposed)')).toBe(true);
+  dispose();
+});

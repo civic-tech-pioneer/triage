@@ -83,3 +83,28 @@ it('s616_equal_titles_label_the_accepted_proposal', async () => {
   expect(Array.from(host.querySelectorAll('option')).some(option => option.textContent === 'Same title (proposed)')).toBe(true);
   dispose();
 });
+
+it('s616_r2_new_ask_after_invalid_answer_uses_a_fresh_turn_key', async () => {
+  localStorage.setItem('triage-board', board.id);
+  const keys: string[] = [];
+  const call = vi.fn(async (name: string, args?: unknown) => {
+    if (name === 'api.propose') { keys.push((args as { key: string }).key); return { err: 'invalid_proposal_answer' }; }
+    return { ok: name === 'api.list-boards' ? [{ id: 'b', source: 'plan.md', space: 's' }] : name === 'api.continue-import' ? true : { ...board, proposals: [] } };
+  });
+  window.watane = { call, on: vi.fn() };
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('section[aria-label="Proposals"]')).not.toBeNull());
+  const section = host.querySelector('section[aria-label="Proposals"]')!;
+  const [profile, prompt] = Array.from(section.querySelectorAll('input, textarea')) as HTMLInputElement[];
+  const type = (input: HTMLInputElement, text: string) => { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); };
+  type(profile, 'mock-proposer'); type(prompt, 'Suggest a small task');
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(1));
+  await vi.waitFor(() => expect(section.querySelector('button')!.disabled).toBe(false));
+  type(prompt, 'Suggest one task, as plain JSON');
+  section.querySelector('button')!.click();
+  await vi.waitFor(() => expect(keys.length).toBe(2));
+  expect(keys[1]).not.toBe(keys[0]);
+  dispose();
+});

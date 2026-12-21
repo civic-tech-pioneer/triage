@@ -101,7 +101,7 @@ def main():
                 failures.append(('regress_S275_partial_grants_keep_preset', attempt))
             else:
                 dimensions = page(preview, 'triage', 'api.get', {'board': attempt['ok'], 'lens': {'population': 'both'}})['ok']['dimensions']
-                if sorted(d['name'] for d in dimensions) != ['importance', 'urgency']:
+                if sorted(d['name'] for d in dimensions) != ['effort', 'importance', 'urgency']:
                     failures.append(('regress_S275_partial_grants_keep_preset', dimensions))
             # regress_S275_open_thirty_items
             approve_all(preview, SPACE)

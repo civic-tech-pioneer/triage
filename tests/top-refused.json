@@ -293,7 +293,9 @@
             {
               "quadrant": "do",
               "score": 6.0,
-              "subject": "item:1"
+              "subject": "item:1",
+              "cost": null,
+              "missing": []
             }
           ],
           "scale": "scale:1",

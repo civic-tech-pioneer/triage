@@ -51,3 +51,5 @@ input, select { color: var(--kit-ink); background: var(--kit-surface); border: 1
 .panel { overflow-wrap: anywhere; }
 .items article label { max-width: 100%; }
 @media (max-width: 480px) { .items article label { margin-right: 0; } }
+
+.tested .judge-waiting { display: block; color: var(--kit-muted); }

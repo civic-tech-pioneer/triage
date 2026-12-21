@@ -1,5 +1,6 @@
 //! The C4 boundary for testing the top, owned by design/TECHNICAL.md sections 2 and 3.
 use crate::mods::deliberation::api as deliberation;
+use std::collections::BTreeMap;
 
 /// The one position each item's deliberation weighs (F-TOP-1).
 pub const POSITION: &str = "This is among the most important work now.";
@@ -30,13 +31,15 @@ pub async fn open(space: &str, item: &str) -> Result<String, String> {
 
 /// A tested Judge row waits until Jev's impression appears. This reads C4's
 /// question scoped state; it does not inspect Attitudes roles.
-pub async fn judge_waiting(space: &str, question: &str) -> Result<bool, String> {
-    let rows = deliberation::list(space.to_owned()).await?;
-    let roots = &rows
-        .iter()
-        .find(|row| row.id == question)
-        .ok_or("question_not_found")?
-        .roots;
+pub async fn question_roots(space: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    Ok(deliberation::list(space.to_owned())
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row.roots))
+        .collect())
+}
+
+pub async fn judge_waiting(space: &str, question: &str, roots: &[String]) -> Result<bool, String> {
     for root in roots {
         let detail = deliberation::inspect_question(
             space.to_owned(),
@@ -70,7 +73,7 @@ pub async fn govern(space: &str, question: &str, roles: &[String]) -> Result<(),
     .await
 }
 
-pub(crate) fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
+fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
     let chosen = |name: &str| roles.iter().any(|role| role == name);
     let proposers = if chosen("proposer") {
         vec!["proposer".to_string()]

@@ -80,6 +80,7 @@ board's lens and opens a deliberation on each that has none: C4's
 the item as subject (so deliberation needs the participant's read grant on
 triage's item kind) and that one position as the root whose credence is
 `p`. The first opened question causes Deliberation to declare `judge-claim` and `judge-edge` in Attitudes. For a Judge board, Deliberation waits for those roles and retries its judge step after the owner enables both roles in that space; no further triage call is needed. The board's Judge choice is saved on creation and governs only its own questions, so a board without Jev configured has no Jev judge even if the space has those roles enabled.
+The board view's `tested.judge-waiting` field reads Deliberation's question scoped impressions and marks a Judge row until Jev speaks; a failed Deliberation read leaves that advisory field false. The briefs' "no WIT changes" yielded to the deputy's waiting-row ruling.
 Right after each open, triage `govern`s the question with the roles the board names
 (`proposer`, and `judge` as `jev`; F-AGT-1). The question is kept per item
 and never removed, so an item that leaves the top keeps its deliberation
@@ -309,9 +310,8 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   shows ranking's and rating's read of `local/triage#triage.item` only in the second
   round; there it can be approved (#60, checked by
   `tests/regress_S345_triage_item_read.py`).
-- **The page cannot open one question.** Deliberation's page has no deep link,
-  so a tested row names its item and links to deliberation's page, without the
-  question id (#72).
+- **The page links to one question.** Tested rows and cruxes link to Deliberation
+  with `?space=&question=`; Deliberation reads both parameters.
 
 ## 8. Open questions
 

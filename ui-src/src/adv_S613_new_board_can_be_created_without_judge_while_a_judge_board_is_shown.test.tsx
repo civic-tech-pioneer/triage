@@ -28,7 +28,7 @@ it('adv_S613_new_board_can_be_created_without_judge_while_a_judge_board_is_shown
   Object.defineProperty(fileInput, 'files', { value: [file] }); fileInput.dispatchEvent(new Event('change', { bubbles: true }));
   const open = Array.from(source.querySelectorAll('button')).find(b => b.textContent?.includes('Open or reload'))!; await vi.waitFor(() => expect(open.disabled).toBe(false)); open.click();
   await vi.waitFor(() => expect(calls.some(([n]) => n === 'api.open-board')).toBe(true));
-  const args = calls.find(([n]) => n === 'api.open-board')[1];
+  const args = calls.find(([n]) => n === 'api.open-board')![1];
   expect(args.space).toBe('space-b');
   expect(args['deliberation-roles']).not.toContain('judge');
   dispose();

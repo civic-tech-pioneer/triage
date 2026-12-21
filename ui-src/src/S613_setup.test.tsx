@@ -35,6 +35,9 @@ it('ac2_f_top_1_tested_item_links_to_its_question', async () => {
   await vi.waitFor(() => expect(host.querySelector('.tested li a')).not.toBeNull());
   expect(host.querySelector<HTMLAnchorElement>('.tested li a[href*="question="]')?.href).toContain('question=question%3Aabc');
   expect(host.querySelector('.tested li')?.textContent).toContain('Waiting for Jev');
+  expect(host.querySelector('.tested li')?.textContent).toContain('judge-claim');
+  expect(host.querySelector('.tested li')?.textContent).toContain('judge-edge');
+  expect(host.querySelector<HTMLAnchorElement>('.tested .judge-waiting a')?.href).toContain('space=board-a');
   expect(host.querySelector('.tested li')?.textContent).toContain('no further click is needed');
   dispose();
 });

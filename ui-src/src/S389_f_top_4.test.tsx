@@ -8,7 +8,7 @@ const item = { subject: 'item:1', title: 'Alpha', body: '', link: 'plan.md#L1', 
 const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: [item], dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [{ subject: item.subject, question: 'q:1', answer: 400, 'holds-up': 4200, 'judge-waiting': false }], 'test-issue': null, 'deliberation-roles': [] };
 afterEach(() => { localStorage.clear(); document.body.innerHTML = ''; });
 
-// F-TOP-4 (part): checks the page opens the answer's capability and directs confirmation to Attitudes; question deep linking is unavailable (#72).
+// F-TOP-4 (part): checks the question deep link and directs confirmation to Attitudes.
 it('ac1_answer_origin_and_confirmation_f_top_4', async () => {
   localStorage.setItem('triage-board', board.id);
   window.watane = { call: vi.fn(async name => ({ ok: name === 'api.continue-import' ? true : board })), on: vi.fn() } as typeof window.watane;
@@ -17,6 +17,7 @@ it('ac1_answer_origin_and_confirmation_f_top_4', async () => {
   await vi.waitFor(() => expect(host.querySelector('.tested li')).not.toBeNull());
   const panel = host.querySelector('section[aria-label="Top, tested"]')!;
   expect(panel.querySelector('li')?.textContent).toContain('holds up draft 4.2');
+  expect(panel.querySelector('li')?.textContent).not.toContain('Waiting for Jev');
   const origin = panel.querySelector<HTMLAnchorElement>('li a');
   expect(origin?.href).toBe('http://deliberation.home.test:8080/?space=s&question=q%3A1');
   expect(origin?.textContent).toBe('Open in Deliberation');

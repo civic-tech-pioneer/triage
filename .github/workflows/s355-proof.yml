@@ -72,6 +72,12 @@ jobs:
       - name: S618 F-AGT-2/3 F-TOP-4 — person corrects board on pinned providers
         run: python3 proof/S618.py
         working-directory: triage
+      - name: S618 F2.1 — confirmed moves place a fresh board
+        run: python3 tests/regress_S618_fresh_board_move.py
+        working-directory: triage
+      - name: S618 F2.2 — draft notices visible at 375 px
+        run: python3 tests/regress_S618_notice_in_view_375.py
+        working-directory: triage
       - name: S616 F-ITM-6 — old board grant and refused draft regression
         run: python3 tests/regress_S616_ungranted_proposal.py
         working-directory: triage

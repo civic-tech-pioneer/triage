@@ -31,6 +31,9 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .panel .order-controls input[type=button] { width: auto; }
 .order-controls input[type=button]:disabled { opacity: .5; cursor: default; }
 .order-controls .move-handle { cursor: grab; }
+.order .rating-detail-toggle { width: auto; padding: .25rem .4rem; color: var(--kit-accent); background: transparent; border-color: var(--kit-border); }
+.order .rating-detail-toggle:hover { background: var(--kit-surface-2); }
+.draft-notice { background: var(--kit-split-paper); border-left: 4px solid var(--kit-accent); border-radius: var(--kit-r-sm); color: var(--kit-ink); padding: .65rem .8rem; margin: .5rem 0; }
 .order li:has(.move-handle:focus-visible) { outline: 2px solid var(--kit-accent); }
 .order small { display: block; color: var(--kit-muted); }
 .order li.unplaced { color: var(--kit-muted); }

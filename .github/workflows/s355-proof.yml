@@ -23,6 +23,12 @@ jobs:
           persist-credentials: false
       - name: Check out pinned provider set
         run: python3 triage/scripts/provider_pins.py "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/triage
+          ref: 60c8697ae13599fbf7012f4f0f71f440b75c9675
+          path: triage-before-s620
+          persist-credentials: false
       - name: Install watane-dev
         env:
           WATANE_VERSION: 0.1.5-rc.10
@@ -74,6 +80,14 @@ jobs:
         working-directory: triage
       - name: S618 F2.1 — confirmed moves place a fresh board
         run: python3 tests/regress_S618_fresh_board_move.py
+        working-directory: triage
+      - name: S620 F-RAT-1/2 F-RNK-1 — effort and score on pinned providers
+        run: python3 tests/regress_S620_effort.py
+        working-directory: triage
+      - name: S620 F-RAT-1/2 F-RNK-1 — kept board upgrade on pinned providers
+        env:
+          TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s620
+        run: python3 tests/regress_S620_kept.py
         working-directory: triage
       - name: S618 F2.2 — draft notices visible at 375 px
         run: python3 tests/regress_S618_notice_in_view_375.py

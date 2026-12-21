@@ -57,6 +57,8 @@ struct Board {
     #[serde(default)]
     bridged: BTreeMap<String, u32>,
     #[serde(default)]
+    effort_scale: bool,
+    #[serde(default)]
     registered: Vec<String>,
     #[serde(default)]
     pending: Vec<source::Entry>,
@@ -522,7 +524,11 @@ async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
     let mut board = self::board(id)?;
     for row in rating::scores(board.scale.to_owned(), rating_lens(lens)).await? {
         if let Some(score) = row.score {
-            let milli = prior_milli(score, row.override_value);
+            let milli = if board.effort_scale {
+                effort_prior_milli(score, row.override_value)
+            } else {
+                prior_milli(score, row.override_value)
+            };
             let key = row.subject.clone();
             if board.bridged.get(&key) == Some(&milli) {
                 continue;
@@ -1186,7 +1192,7 @@ async fn open_scale(
 ) -> Result<String, String> {
     let frame = rating::Frame {
         title: format!("Triage: {source}"),
-        purpose: "Rate work by importance and urgency".into(),
+        purpose: "Rate work by importance, urgency and effort".into(),
         open_entries: true,
         preset: Some("eisenhower".into()),
         archived: false,
@@ -1204,7 +1210,11 @@ async fn open_scale(
         let scale = row.id;
         // A retry can reuse a scale whose preset write stopped at a grant.
         let dimensions = rating::get(scale.to_owned()).await?.dimensions;
-        for name in ["importance", "urgency"] {
+        for (name, direction) in [
+            ("importance", rating::Direction::Value),
+            ("urgency", rating::Direction::Value),
+            ("effort", rating::Direction::Cost),
+        ] {
             if !dimensions
                 .iter()
                 .any(|dim| dim.name == name && !dim.dropped)
@@ -1217,7 +1227,7 @@ async fn open_scale(
                         description: String::new(),
                         low: "low".into(),
                         high: "high".into(),
-                        direction: rating::Direction::Value,
+                        direction,
                         weight: 1000,
                         dropped: false,
                     }
@@ -1228,14 +1238,34 @@ async fn open_scale(
         }
         scale
     } else {
-        rating::open_scale(space.to_owned(), frame, vec![]).await?
+        rating::open_scale(
+            space.to_owned(),
+            frame,
+            vec![rating::Dimension {
+                id: String::new(),
+                name: "effort".into(),
+                description: String::new(),
+                low: "low".into(),
+                high: "high".into(),
+                direction: rating::Direction::Cost,
+                weight: 1000,
+                dropped: false,
+            }],
+        )
+        .await?
     };
     rating::allow_kind(scale.clone(), ITEM_KIND.into()).await?;
     if let Some(profile) = rater_profile {
         for dimension in rating::get(scale.to_owned()).await?.dimensions {
             let name = rater_role(&dimension.name);
-            rating::configure_role(scale.clone(), name, profile.to_owned(), dimension.id, false)
-                .await?;
+            rating::configure_role(
+                scale.clone(),
+                name,
+                profile.to_owned(),
+                dimension.id,
+                dimension.name == "effort",
+            )
+            .await?;
         }
     }
     Ok(scale)
@@ -1285,6 +1315,12 @@ fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
         Some(value) => ((value.saturating_add(4)) / 9).min(1000),
         None => (score * 1000.0 / 9.0).round().clamp(0.0, 1000.0) as u32,
     }
+}
+
+/// A ratio of one sits halfway; its reciprocal scores are symmetric around that midpoint.
+fn effort_prior_milli(score: f64, override_value: Option<u32>) -> u32 {
+    let ratio = override_value.map_or(score, |milli| f64::from(milli) / 1000.0);
+    (1000.0 * ratio / (1.0 + ratio)).round().clamp(0.0, 1000.0) as u32
 }
 
 const ITEM_KIND: &str = "local/triage#triage.item";
@@ -1633,6 +1669,7 @@ impl api::Guest for Mod {
             population: "people-first".into(),
             basis: default_basis(),
             bridged: BTreeMap::new(),
+            effort_scale: true,
             registered: Vec::new(),
             pending: Vec::new(),
             active_keys: Vec::new(),
@@ -1788,6 +1825,8 @@ impl api::Guest for Mod {
                 subject: row.subject,
                 score: row.score,
                 quadrant: row.quadrant,
+                cost: row.cost,
+                missing: row.missing,
             })
             .collect();
         let order_rows: Vec<_> =
@@ -2626,6 +2665,24 @@ mod bridge_tests {
         // F-RNK-1: the rating score becomes the ranking prior.
         assert_eq!(prior_milli(4.5, None), 500);
         assert_eq!(prior_milli(2.0, Some(8000)), 889);
+    }
+
+    #[test]
+    fn s620_ac2_equal_value_and_effort_is_midway() {
+        assert_eq!(effort_prior_milli(1.0, None), 500); // F-RNK-1
+        assert!(effort_prior_milli(2.0, None) > effort_prior_milli(0.5, None)); // F-RNK-1
+        assert_eq!(prior_milli(4.5, None), 500); // F-RNK-1: kept board
+    }
+
+    #[test]
+    fn s620_ac4_kept_board_defaults_to_its_saved_scale_and_bridge() {
+        let mut kept = serde_json::to_value(Board::default()).expect("stored board");
+        kept.as_object_mut()
+            .expect("board object")
+            .remove("effort_scale");
+        let board: Board = serde_json::from_value(kept).expect("kept board");
+        assert!(!board.effort_scale); // F-RAT-1: existing board's scale is not rewritten
+        assert_eq!(prior_milli(6.0, None), 667); // F-RNK-1: old scores keep their mapping
     }
 }
 

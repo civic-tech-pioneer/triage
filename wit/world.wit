@@ -6,7 +6,7 @@ interface api {
   record lens { population: population, basis: option<string> }
   record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool }
   record dimension { id: string, name: string }
-  record rating { subject: string, score: option<f64>, quadrant: option<string> }
+  record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
   record order-entry { title: string, link: string, place: option<u32>, sureness: string }

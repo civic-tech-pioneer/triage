@@ -27,8 +27,8 @@ What triage does, without technology. The terms of
 
 ### 2.2 Rating and ranking (serves V1, V4)
 
-- **F-RAT-1** A board rates its items on importance and urgency by default, with rating's Eisenhower preset. The person can add dimensions.
-- **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) and score.
+- **F-RAT-1** A new board rates its items on importance and urgency with rating's Eisenhower preset, and effort as a cost dimension. The effort judge runs by default alongside the importance and urgency raters when an agent profile is chosen. Run until placed waits for all three dimensions. The person can add dimensions. Boards made earlier keep their saved dimensions.
+- **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) from importance and urgency, its effort, and its value ÷ effort score together. An incomplete score names the missing side. Earlier boards keep their saved score arithmetic.
 - **F-RNK-1** The person and the comparer role can compare two items. The board's ranking takes each item's rating score as its prior, so the order uses both.
 - **F-RNK-2** The order shows, per item, how sure it is of its place.
 

@@ -43,7 +43,7 @@ call or board means `both`.
 Realises: F-RNK-1, F-TOP-*, F-AGT-1
 
 ```
-source ─► items ─► rating scale (importance, urgency, holds up) ─► scores
+source ─► items ─► rating scale (importance, urgency, effort, holds up) ─► scores
                                                                      │ triage states
                                                                      ▼
               ranking (comparisons + prior) ◄──── ranking.prior per item
@@ -64,8 +64,12 @@ object and aggregate version (attitudes `F-AGG-4`) (Not designed yet):
 
 - **Score to prior.** On rating's `scores-changed`, triage reads the
   scale's scores under the board's lens and drafts, through ranking's
-  interface, `ranking.prior` for each item: per-mille `1000 · score / 9`,
-  or the override when the scale has one. An item without a score gets no
+  interface, `ranking.prior` for each item. New boards use
+  `round(1000 · score / (1 + score))`, so value equal to effort sits at 500
+  and reciprocal scores sit equally far above and below it. An override
+  is treated as a ratio in milli units. Boards saved before this change keep
+  `1000 · score / 9`, or their former override mapping. The board stores a
+  flag when first made; old records default to the former mapping. An item without a score gets no
   prior.
 - **Answer to rating.** On deliberation's `changed`, triage reads the
   question's answer and rates the item on "holds up" (VALUE, weight 1;
@@ -219,6 +223,13 @@ Opening a board sets up rating's scale and ranking's ranking, and registers an i
 both, even when one of them refuses: each provider declares its kinds on that call, so one
 approval round in Attitudes covers all of them, and the call returns the first refusal. The
 page tries a refused Create board again when the person comes back to it (section 5).
+The new scale opens Rating's Eisenhower preset with a third dimension, effort
+(COST, weight 1000). A retry fills missing default dimensions without dropping
+ones already present. With a rater profile, importance and urgency use opinion
+rater roles and effort uses an assessment judge role. A saved board reuses its
+scale and never gains effort merely by loading or reloading it. `get` relays
+Rating's score, cost, missing sides and quadrant; Rating computes the quadrant
+from importance and urgency under the same lens.
 
 Private state keeps an ordered `board-index` of board ids, spaces, sources and provider ids,
 and a `board-state:<id>` value for each board. The first write on a home with the legacy

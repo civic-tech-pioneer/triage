@@ -1,5 +1,22 @@
 # Done
 
+### S613: the top three are weighed in deliberation with Jev as judge
+Main line. Sketched 2026-12-20 by Deputy Paper, no separate spec-check: F-TOP-1 to 4 and F-AGT-1 stand as written and are mostly built (S345); this slice wires the judge. Builder Codex, reviewer Claude. The adversary runs (grants: the judge roles are turned on per board space).
+Initiative part: dogfood-triage / T4 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT4). Ledger verbatim: "T4: the top three opened in deliberation with Jev as judge, under the people-first lens; the board's setup turns on deliberation's judge roles (`judge-claim`, `judge-edge`) for its space, without which Jev stays silent (deliberation S583); the "holds up" bridge moves the order after a crux answer is confirmed; one run on the real Jev". Builds on: T1 (S606), D1, S1 (built).
+
+Outcomes:
+1. A new board's setup offers deliberation's judge roles (`judge-claim`, `judge-edge`) beside rater and comparer; turned on, they hold for the board's space only; turned off, the judge says nothing on that board (F-AGT-1).
+2. Each of the top three has a deliberation in which the judge, system-one's Jev mod, states its judgments under the people-first lens; in CI the Jev mod runs on its scripted judge (F-TOP-1).
+3. After the person answers a crux and confirms the "holds up" draft in Attitudes, the order moves: an item the deliberation doubts can leave the top, the item that enters gets its own deliberation, and the one that left keeps its deliberation (F-TOP-2, F-TOP-3, F-TOP-4).
+4. A kept served regression in the `proof` job runs outcomes 1 to 3 on the scripted judge.
+5. One run on the real Jev: a deputy probe on the Mac after merge (Waiting on the human: the app's access to ~/Documents and the key in the vault page); it gates no merge.
+
+Touches: triage `logic/` (board setup roles, deliberation adapter, the holds-up bridge), `ui-src/`/`ui/` (the setup's role choice only), `tests/`, `design/TECHNICAL.md`, CI's provider pins (deliberation, system-one). Interfaces: none new; uses deliberation's judge roles and system-one's `judge` as built.
+Design: the setup's role list keeps its look (factory/screens/S345 and the S606 board page); deputy compares the setup at 375 and 1280 px against main.
+Constraints: no real Jev, Claude or key in any cloud test; a deliberation or system-one bug goes to that project as an issue; nothing written to the source.
+Done 2026-12-21: merged fb15ba8d (PR #174), 4 rounds; deliberation pinned at dacc4f3d (S614). Polish #175, #176 (core), board-id collision #177 (core). Outcome 5 (real Jev) is a deputy Mac probe, waiting on the human.
+
+
 Merged slices, oldest first: each sketch as it was, and a digest line.
 
 ### S275: Alice triages a markdown plan (triage P5, steps 1 and 2)

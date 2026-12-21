@@ -29,6 +29,12 @@ items in standings order followed by active unplaced items in board order. Each 
 link, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
 unplaced item). It returns no bodies. Both provider reads must succeed before any rows are
 returned. The call writes no state or provider data (F-OUT-3).
+Under the people-first lens, a ranking row is placed only when it has a fused
+score or ranking marks it `sure` (a confirmed pin or fixed relation). An
+unscored row with weaker certainty remains unplaced in the board, top-three
+test, and `read-order`. The page still gives unplaced rows move and pin controls.
+The saved board lens also keeps the selected basis; absent basis on an older
+call or board means `both`.
 
 ## 2. The flow
 
@@ -415,6 +421,10 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
    (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
    `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`, `review_questions`).
+   `rate`, `prefer`, `move-item` and `pin` require `watane:host/caller.identity`
+   to be `page` before reading the board or drafting. Internal score-to-prior
+   and answer-to-rating bridges call the providers directly and keep working
+   from change events; they do not call these page functions.
 3. **Agent role turns.** A rater or comparer acts only through one awaited rating or ranking
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
    `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary

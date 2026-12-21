@@ -132,7 +132,8 @@
           "test-issue": null,
           "tested": [],
           "work": [],
-          "ranking-review-unavailable": false
+          "ranking-review-unavailable": false,
+          "basis": "both"
         }
       }
     }

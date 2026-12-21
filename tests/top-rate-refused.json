@@ -366,7 +366,8 @@
               "subject": "item:1"
             }
           ],
-          "ranking-review-unavailable": false
+          "ranking-review-unavailable": false,
+          "basis": "both"
         }
       }
     },
@@ -484,7 +485,8 @@
               "subject": "item:1"
             }
           ],
-          "ranking-review-unavailable": false
+          "ranking-review-unavailable": false,
+          "basis": "both"
         }
       }
     },

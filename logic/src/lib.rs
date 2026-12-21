@@ -18,7 +18,7 @@ use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use watane::host::state;
+use watane::host::{caller, state};
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Item {
@@ -52,8 +52,8 @@ struct Board {
     comparer_profile: Option<String>,
     #[serde(default = "default_population")]
     population: String,
-    #[serde(default)]
-    lens_selected: bool,
+    #[serde(default = "default_basis")]
+    basis: String,
     #[serde(default)]
     bridged: BTreeMap<String, u32>,
     #[serde(default)]
@@ -84,6 +84,9 @@ struct Board {
 fn default_population() -> String {
     "people-first".into()
 }
+fn default_basis() -> String {
+    "both".into()
+}
 fn population(name: &str) -> api::Population {
     match name {
         "people-first" => api::Population::PeopleFirst,
@@ -98,6 +101,19 @@ fn population_name(value: &api::Population) -> &'static str {
         api::Population::People => "people",
         api::Population::Agents => "agents",
         api::Population::Both => "both",
+    }
+}
+/// A standing is placed when it has a score, or a confirmed people-first pin or fixed relation.
+fn placed(fused_milli: Option<u32>, certainty: &str, lens: &api::Lens) -> bool {
+    fused_milli.is_some()
+        || (lens.population == api::Population::PeopleFirst && certainty == "sure")
+}
+
+fn require_page() -> Result<(), String> {
+    if caller::identity().map_err(|_| "caller_not_page")? == "page" {
+        Ok(())
+    } else {
+        Err("caller_not_page".into())
     }
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -252,7 +268,11 @@ fn rating_lens(lens: &api::Lens) -> rating::Lens {
             api::Population::Agents => rating::Population::Agents,
             api::Population::Both => rating::Population::Both,
         },
-        basis: rating::BasisFilter::Both,
+        basis: match lens.basis.as_deref() {
+            Some("opinion") => rating::BasisFilter::Opinions,
+            Some("assessment") => rating::BasisFilter::Assessments,
+            _ => rating::BasisFilter::Both,
+        },
     }
 }
 fn ranking_lens(lens: &api::Lens) -> ranking::Lens {
@@ -263,7 +283,12 @@ fn ranking_lens(lens: &api::Lens) -> ranking::Lens {
             api::Population::Agents => vec!["agents".into()],
             api::Population::Both => vec![],
         },
-        basis: "both".into(),
+        basis: match lens.basis.as_deref() {
+            Some("opinion") => "opinions",
+            Some("assessment") => "assessments",
+            _ => "both",
+        }
+        .into(),
         weights: vec![],
     }
 }
@@ -483,6 +508,7 @@ async fn after_import(id: &str) -> Result<(), String> {
         board.id.clone(),
         api::Lens {
             population: population(&board.population),
+            basis: Some(board.basis.clone()),
         },
     )
     .await?;
@@ -666,6 +692,47 @@ mod s610_tests {
             move_relations(&order, "x", "", "a"),
             Err("invalid_move".into())
         );
+        assert_eq!(
+            move_relations(&order, "a", "d", ""),
+            Ok(vec![("d".into(), "a".into())])
+        );
+        assert_eq!(
+            move_relations(&order, "b", "", ""),
+            Err("invalid_move".into())
+        );
+    }
+
+    #[test]
+    fn s618_r1_f1_1_only_scored_or_sure_people_first_rows_are_placed() {
+        let people_first = api::Lens {
+            population: api::Population::PeopleFirst,
+            basis: None,
+        };
+        let both = api::Lens {
+            population: api::Population::Both,
+            basis: None,
+        };
+        assert!(!placed(None, "", &people_first));
+        assert!(placed(None, "sure", &people_first));
+        assert!(!placed(None, "sure", &both));
+        assert!(placed(Some(0), "", &both));
+        assert_eq!(
+            population_name(&api::Population::PeopleFirst),
+            "people-first"
+        );
+    }
+
+    #[test]
+    fn s618_r1_p1_2_basis_reaches_both_providers() {
+        let opinions = api::Lens {
+            population: api::Population::PeopleFirst,
+            basis: Some("opinion".into()),
+        };
+        assert!(matches!(
+            rating_lens(&opinions).basis,
+            rating::BasisFilter::Opinions
+        ));
+        assert_eq!(ranking_lens(&opinions).basis, "opinions");
     }
 }
 
@@ -712,6 +779,11 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
 fn board_lens(board: &Board) -> api::Lens {
     api::Lens {
         population: population(&board.population),
+        basis: Some(if board.basis.is_empty() {
+            default_basis()
+        } else {
+            board.basis.clone()
+        }),
     }
 }
 /// A board drag states only its two new neighbour relations (F-AGT-2).
@@ -721,11 +793,7 @@ fn move_relations(
     before: &str,
     after: &str,
 ) -> Result<Vec<(String, String)>, String> {
-    if !order.iter().any(|item| item == subject)
-        || before == subject
-        || after == subject
-        || (!before.is_empty() && before == after)
-    {
+    if !order.iter().any(|item| item == subject) {
         return Err("invalid_move".into());
     }
     let remaining: Vec<_> = order
@@ -765,9 +833,7 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
         ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
             .await?
             .into_iter()
-            .filter(|row| {
-                lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
-            })
+            .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
             .filter(|row| {
                 board
                     .items
@@ -1404,6 +1470,7 @@ impl changes::Guest for Mod {
                     board.id.clone(),
                     api::Lens {
                         population: population(&current.population),
+                        basis: Some(current.basis.clone()),
                     },
                 )
                 .await;
@@ -1526,7 +1593,7 @@ impl api::Guest for Mod {
             rater_profile,
             comparer_profile,
             population: "people-first".into(),
-            lens_selected: false,
+            basis: default_basis(),
             bridged: BTreeMap::new(),
             registered: Vec::new(),
             pending: Vec::new(),
@@ -1689,9 +1756,7 @@ impl api::Guest for Mod {
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
                 .into_iter()
-                .filter(|row| {
-                    lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
-                })
+                .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
                 .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
@@ -1773,6 +1838,7 @@ impl api::Guest for Mod {
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
             population: population(&board.population),
+            basis: board.basis,
             import_pending: board.pending.len() as u32,
             tested,
             test_issue: board.test_issue,
@@ -1782,7 +1848,7 @@ impl api::Guest for Mod {
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
         let mut board = self::board(&board)?;
         board.population = population_name(&lens.population).into();
-        board.lens_selected = true;
+        board.basis = lens.basis.clone().unwrap_or_else(default_basis);
         update(board.clone())?;
         Self::bridge(board.id, lens).await
     }
@@ -1819,6 +1885,7 @@ impl api::Guest for Mod {
         dimension: String,
         milli: u32,
     ) -> Result<(), String> {
+        require_page()?;
         let board = self::board(&board)?;
         rating::rate(
             board.scale.to_owned(),
@@ -1833,6 +1900,7 @@ impl api::Guest for Mod {
         Ok(())
     }
     async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
+        require_page()?;
         let board = self::board(&board)?;
         ranking::prefer(
             board.ranking.clone(),
@@ -1851,6 +1919,7 @@ impl api::Guest for Mod {
         before: String,
         after: String,
     ) -> Result<(), String> {
+        require_page()?;
         let board = self::board(&board)?;
         let mut order = board_order(&board).await?;
         for item in board.items.iter().filter(|item| !item.gone) {
@@ -1873,6 +1942,7 @@ impl api::Guest for Mod {
         Ok(())
     }
     async fn pin(board: String, subject: String, pinned: bool) -> Result<(), String> {
+        require_page()?;
         let board = self::board(&board)?;
         if !board
             .items
@@ -2010,9 +2080,7 @@ impl api::Guest for Mod {
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         let placed: Vec<_> = standings
             .into_iter()
-            .filter(|row| {
-                lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
-            })
+            .filter(|row| placed(row.fused_milli, &row.certainty, &lens))
             .map(|row| (row.subject, row.certainty))
             .collect();
         Ok(order_entries(&board, &placed))

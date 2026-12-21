@@ -3,6 +3,7 @@
 wit_bindgen::generate!({ path: "../wit", world: "triage", generate_all });
 
 mod deliberation_adapter;
+mod proposals;
 mod ranking_adapter;
 mod source;
 
@@ -10,6 +11,7 @@ use exports::mods::deliberation::changes as deliberation_changes;
 use exports::mods::ranking::changes as ranking_changes;
 use exports::mods::rating::changes;
 use exports::mods::triage::api;
+use mods::agent::sessions;
 use mods::attitudes::api as attitudes;
 use mods::ranking::api as ranking;
 use mods::rating::api as rating;
@@ -27,6 +29,15 @@ struct Item {
     link: String,
     gone: bool,
 }
+#[derive(Clone, Serialize, Deserialize)]
+struct Proposal {
+    key: String,
+    index: usize,
+    subject: String,
+    title: String,
+    body: String,
+    draft_id: Option<String>,
+}
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Board {
     id: String,
@@ -35,6 +46,8 @@ struct Board {
     scale: String,
     ranking: String,
     items: Vec<Item>,
+    #[serde(default)]
+    proposals: Vec<Proposal>,
     rater_profile: Option<String>,
     comparer_profile: Option<String>,
     #[serde(default = "default_population")]
@@ -291,6 +304,10 @@ fn reconcile(
     for item in previous {
         if !next.iter().any(|entry| entry.key == item.key) {
             let mut gone = item.clone();
+            if item.key.starts_with("proposal:") {
+                next.push(gone);
+                continue;
+            }
             if !gone.gone {
                 removed.push(gone.subject.clone());
             }
@@ -434,12 +451,16 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
         let removed: Vec<_> = board
             .items
             .iter()
-            .filter(|item| !item.gone && !board.active_keys.contains(&item.key))
+            .filter(|item| {
+                !item.gone
+                    && !item.key.starts_with("proposal:")
+                    && !board.active_keys.contains(&item.key)
+            })
             .map(|item| item.subject.clone())
             .collect();
         remove_from_providers(board, &removed).await?;
         for item in &mut board.items {
-            if !board.active_keys.contains(&item.key) {
+            if !item.key.starts_with("proposal:") && !board.active_keys.contains(&item.key) {
                 item.gone = true;
             }
         }
@@ -1052,6 +1073,64 @@ fn prior_milli(score: f64, override_value: Option<u32>) -> u32 {
 }
 
 const ITEM_KIND: &str = "local/triage#triage.item";
+const PROPOSAL_KIND: &str = "local/triage#triage.proposal";
+
+/// C1 history is authoritative: only the owner's confirmation admits a proposal.
+async fn proposal_statuses(board: &Board) -> Result<BTreeMap<String, String>, String> {
+    if board.proposals.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let rows = attitudes::history(
+        board.space.clone(),
+        vec![PROPOSAL_KIND.into()],
+        Some(
+            board
+                .proposals
+                .iter()
+                .map(|row| row.subject.clone())
+                .collect(),
+        ),
+    )
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.attitude.id, row.status))
+        .collect())
+}
+
+async fn sync_proposals(mut board: Board) -> Result<(Board, Vec<api::Proposal>), String> {
+    let statuses = proposal_statuses(&board).await?;
+    let mut visible = Vec::new();
+    for row in board.proposals.clone() {
+        let status = row
+            .draft_id
+            .as_ref()
+            .and_then(|id| statuses.get(id))
+            .map_or("pending", String::as_str);
+        if status == "confirmed" && !board.registered.contains(&row.subject) {
+            add_to_providers(&board, std::slice::from_ref(&row.subject)).await?;
+            board.items.push(Item {
+                key: format!("proposal:{}", row.subject),
+                subject: row.subject.clone(),
+                title: row.title.clone(),
+                body: row.body.clone(),
+                link: String::new(),
+                gone: false,
+            });
+            board.registered.push(row.subject.clone());
+            update(board.clone())?;
+        }
+        if status == "pending" {
+            visible.push(api::Proposal {
+                subject: row.subject,
+                title: row.title,
+                body: row.body,
+                status: status.into(),
+            });
+        }
+    }
+    Ok((board, visible))
+}
 const HOLDS_UP: &str = "holds up";
 const TOP: usize = 3;
 
@@ -1194,7 +1273,11 @@ impl api::Guest for Mod {
             import_entries(&mut existing, &markdown).await?;
             return Ok(id);
         }
-        attitudes::declare([].to_vec(), [ITEM_KIND.into()].to_vec()).await?;
+        attitudes::declare(
+            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
+            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
+        )
+        .await?;
         let (scale, ranking) = both(
             open_scale(&space, &source, rater_profile.as_deref()),
             ranking_adapter::open(
@@ -1211,6 +1294,7 @@ impl api::Guest for Mod {
             scale,
             ranking,
             items: vec![],
+            proposals: vec![],
             rater_profile,
             comparer_profile,
             population: "both".into(),
@@ -1277,8 +1361,81 @@ impl api::Guest for Mod {
         }
         Ok(board.pending.is_empty())
     }
+    async fn propose(
+        board: String,
+        profile: String,
+        prompt: String,
+        key: String,
+    ) -> Result<u32, String> {
+        if profile.is_empty()
+            || profile.len() > 128
+            || prompt.trim().is_empty()
+            || prompt.len() > 8192
+            || key.is_empty()
+            || key.len() > 128
+        {
+            return Err("invalid_proposal_request".into());
+        }
+        // Existing boards predate this kind; declare it before spending an agent turn.
+        attitudes::declare(
+            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
+            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
+        )
+        .await?;
+        let answer = sessions::role_turn(key.clone(), profile, prompt)
+            .await
+            .map_err(|error| format!("role_turn:{error:?}"))?;
+        let rows = proposals::parse(&answer.answer)?;
+        let mut board = self::board(&board)?;
+        for (index, row) in rows.iter().enumerate() {
+            let existing = board
+                .proposals
+                .iter()
+                .position(|old| old.key == key && old.index == index);
+            let position = if let Some(position) = existing {
+                position
+            } else {
+                let subject = attitudes::subject(
+                    board.space.clone(),
+                    ITEM_KIND.into(),
+                    row.title.clone(),
+                    row.body.clone(),
+                    vec![],
+                )
+                .await?;
+                board.proposals.push(Proposal {
+                    key: key.clone(),
+                    index,
+                    subject,
+                    title: row.title.clone(),
+                    body: row.body.clone(),
+                    draft_id: None,
+                });
+                update(board.clone())?;
+                board.proposals.len() - 1
+            };
+            if board.proposals[position].draft_id.is_none() {
+                let draft_id = attitudes::draft(
+                    board.space.clone(),
+                    board.proposals[position].subject.clone(),
+                    PROPOSAL_KIND.into(),
+                    vec![1],
+                    "opinion".into(),
+                    attitudes::SourceProvenance {
+                        source: format!("triage proposal: {} turn {}", answer.session, answer.turn),
+                    },
+                    "agent:local/triage".into(),
+                )
+                .await?;
+                board.proposals[position].draft_id = Some(draft_id);
+                update(board.clone())?;
+            }
+        }
+        let _ = triage_changes::board_changed(board.id).await;
+        Ok(rows.len() as u32)
+    }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
-        let board = self::board(&board)?;
+        let (board, proposals) = sync_proposals(self::board(&board)?).await?;
         let dimensions: Vec<_> = rating::get(board.scale.to_owned())
             .await?
             .dimensions
@@ -1376,6 +1533,7 @@ impl api::Guest for Mod {
                     gone: item.gone,
                 })
                 .collect(),
+            proposals,
             dimensions,
             ratings,
             order,
@@ -1576,7 +1734,7 @@ impl api::Guest for Mod {
             .join("\n"))
     }
     async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
-        let board = self::board(&board)?;
+        let (board, _) = sync_proposals(self::board(&board)?).await?;
         let lens = board_lens(&board);
         // Both provider reads enforce the caller's space grants. No item leaves this call
         // until both succeed; this path performs no state or provider writes (F-OUT-3).
@@ -1859,6 +2017,30 @@ mod bridge_tests {
         assert_eq!(back.items[0].subject, "item:1");
         assert_eq!(back.added, vec!["item:1"]);
         assert!(!back.items[0].gone);
+    }
+    #[test]
+    fn ac3_f_itm_2_reload_keeps_an_accepted_proposal_outside_the_source_keys() {
+        let accepted = Item {
+            key: "proposal:item:7".into(),
+            subject: "item:7".into(),
+            title: "Suggested work".into(),
+            body: "Accepted by owner".into(),
+            link: String::new(),
+            gone: false,
+        };
+        let result = reconcile(
+            std::slice::from_ref(&accepted),
+            source::parse("plan.md", "## Source work").expect("source"),
+            |_| Ok("item:8".into()),
+        )
+        .expect("reload");
+        assert!(result.removed.is_empty());
+        assert!(
+            result
+                .items
+                .iter()
+                .any(|row| row.subject == accepted.subject && !row.gone)
+        );
     }
     #[test]
     fn s285_ac1_entry_missing_in_one_provider_still_removes_from_the_other() {

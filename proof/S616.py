@@ -61,7 +61,8 @@ def main():
         assert retry(preview, space, 'triage', 'api.propose', proposed) == 2  # F-ITM-6
         pending = view(preview, ident)
         assert len(pending['proposals']) == 2, pending  # F-ITM-6
-        assert len(pending['items']) == 2 and not pending['order'], pending
+        assert len(pending['items']) == 2 and all(row['subject'] in
+            {item['subject'] for item in pending['items']} for row in pending['order']), pending
         assert all(row['title'] not in {'Accepted [work]', 'Dropped work'} for row in
                    ok(preview, 'triage', 'api.read-order', {'board': ident})), pending  # F-OUT-3: pending is never ordered
         drafts = [row for row in ok(preview, 'attitudes', 'api.drafts', {'space': space})

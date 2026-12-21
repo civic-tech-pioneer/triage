@@ -136,8 +136,11 @@ def main():
         try:
             space = 's613-judge'
             ident = board(preview, space, ['judge'])
+            # This legacy bridge scenario uses the people lens, where a changed
+            # score can move an item past a prior relation.
+            ok(preview, 'triage', 'api.set-lens', {'board': ident, 'lens': LENS})
             items = [row['subject'] for row in view(preview, ident)['items']]
-            # Confirm comparisons so all four items have a rank under the people-first lens.
+            # Confirm comparisons so all four items have a rank under the people lens.
             for first, second in zip(items, items[1:]):
                 ok(preview, 'triage', 'api.prefer', {
                     'board': ident, 'a': first, 'b': second, 'choice': 'a'})

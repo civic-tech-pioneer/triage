@@ -1,4 +1,4 @@
-"""S552 F-ITM-2: concurrent board reads hold with ranking S544 pinned (TECHNICAL 7).
+"""S552 F-ITM-2: concurrent board reads hold with CI's ranking main pin (TECHNICAL 7).
 
 The page serializes its own reads, but separate pages can still overlap. The pinned
 ranking must not return its former ranking-index conflict to either caller.
@@ -48,7 +48,7 @@ def ok(preview, package, name, args):
 
 def main():
     check_pins()
-    assert pins()['ranking'] == '214b25068decaafe51629d88fb6a51b0c54697f0', 'F-ITM-2: ranking scoped-write pin'
+    assert pins()['ranking'] == '7b1574fc934147368a53580b3370ff50e9e432a9', 'F-ITM-2: ranking scoped-write pin'
     with tempfile.TemporaryDirectory(prefix='triage-s538-get-') as directory:
         tmp = Path(directory)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))

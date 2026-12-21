@@ -725,7 +725,11 @@ mod s610_tests {
                 "b",
                 "c"
             ),
-            Ok(vec![("b".into(), "a".into()), ("a".into(), "c".into())])
+            Err("invalid_move".into())
+        );
+        assert_eq!(
+            move_relations(&order, "d", "c", "a"),
+            Err("invalid_move".into())
         );
         assert_eq!(
             move_relations(&order, "x", "", "a"),

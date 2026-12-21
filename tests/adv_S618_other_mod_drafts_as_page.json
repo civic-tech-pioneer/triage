@@ -275,6 +275,7 @@
     },
     {
       "call": "api.set-lens",
+      "caller": "page",
       "args": {
         "board": "board:7785a7ea461677a6",
         "lens": {

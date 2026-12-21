@@ -12,13 +12,15 @@ interface api {
   record order-entry { title: string, link: string, place: option<u32>, sureness: string }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32>, judge-waiting: bool }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
+  record proposal { subject: string, title: string, body: string, status: string }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
   /// A board this mod holds, so a page that kept no board id (mod windows keep no storage) can find it again.
   record board-ref { id: string, space: string, source: string }
   list-boards: async func() -> result<list<board-ref>, string>;
   open-board: async func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>, deliberation-roles: list<string>) -> result<string, string>;
   reload: async func(board: string, markdown: string) -> result<_, string>;
   continue-import: async func(board: string) -> result<bool, string>;
+  propose: async func(board: string, profile: string, prompt: string, key: string) -> result<u32, string>;
   get: async func(board: string, lens: lens) -> result<board-view, string>;
   inspect-ratings: async func(board: string, subject: string) -> result<list<rating-detail>, string>;
   set-lens: async func(board: string, lens: lens) -> result<_, string>;
@@ -41,6 +43,7 @@ world triage {
   import watane:host/state@0.2.0;
   import watane:host/caller@0.2.0;
   import mods:attitudes/api@0.2.0;
+  import mods:agent/sessions@0.2.0;
   import mods:rating/api@0.2.0;
   export mods:rating/changes@0.2.0;
   import mods:ranking/api@0.2.0;

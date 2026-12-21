@@ -51,7 +51,7 @@ it('s620_ac3_f_agt_5_runs_all_three_dimensions_before_pairs', async () => {
 
 it('s620_ac4_kept_board_shows_its_original_score_without_effort', async () => {
   const page = mount({ ...board, dimensions: board.dimensions.slice(0, 2), ratings: [{ subject: 'a', quadrant: 'do', score: 6 }] });
-  await vi.waitFor(() => expect(page.host.querySelector('#item-a .rating-badges')?.textContent).toContain('Score 6.0'));
-  expect(page.host.querySelector('#item-a .rating-badges')?.textContent).not.toContain('Effort'); // F-RAT-1
+  await vi.waitFor(() => expect(page.host.querySelector('#item-a')?.textContent).toContain('do · Score 6.0'));
+  expect(page.host.querySelector('#item-a .rating-badges')).toBeNull(); // F-RAT-1
   page.dispose();
 });

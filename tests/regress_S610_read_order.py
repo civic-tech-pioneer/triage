@@ -68,7 +68,8 @@ def main():
         (tmp / 'system-one/.watane-dev.json').write_text(json.dumps({'local_providers': {'gateway': str(tmp / 'gateway')}}))
         (tmp / 'gateway/.watane-dev.json').write_text(json.dumps({'local_providers': {'vault': str(tmp / 'vault')}}))
         (tmp / 'triage/.watane-dev.json').write_text(json.dumps({'local_providers': {
-            part: str(tmp / part) for part in ['attitudes', 'rating', 'ranking', 'deliberation']}}))
+            **{part: str(tmp / part) for part in ['attitudes', 'rating', 'ranking', 'deliberation']},
+            'agent': str(mock)}}))
         preview = json.loads(command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env).splitlines()[-1])['result']
         try:
             exporter_spec = importlib.util.spec_from_file_location('export_target_work', ROOT / 'scripts/export_target_work.py')

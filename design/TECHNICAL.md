@@ -147,6 +147,26 @@ and malformed entries. This format is local to triage, so a later exporter can c
 parser in one slice.
 The export bounds each body, not the whole file; dozens of hostile open issues can push it past the source size limit, and the person recovers by labelling or closing them.
 
+**Proposals (F-ITM-6).** A board request sends one text input to the pinned
+`mods:agent/sessions.role-turn(key, profile, text)` call. The person supplies a
+per-request key, a permitted tool-less profile and a prompt. The answer is a
+JSON array of at most five objects with only `title` and `body` strings. A
+title must contain visible text and is at most 200 characters; a body is at
+most 4096 characters. The answer is limited to 32 KiB before parsing. Triage
+rejects the whole malformed answer before making any subjects. Each valid
+entry becomes a C1 `item` subject and a draft of triage's owned
+`triage.proposal` kind, with value byte `1`, in the person's name. The subject
+is stored on the board before the draft call so a refused draft can be retried
+without allocating another subject. Triage reads its own kind's C1 `history`:
+`pending` stays in the proposals list, `declined` leaves it, and `confirmed`
+allows registration with rating and ranking. No agent response or local board
+flag can substitute for C1 confirmation. The page links to Attitudes with the
+board space and `#drafts`. A confirmed proposal has a private key outside the
+source keyspace. Reload reconciles source entries without removing proposals,
+and neither route writes the source. The UI renders titles and bodies as text;
+the copied order escapes markdown labels as for imported entries. The
+participant must grant triage its proposal kind as well as `item` in C1.
+
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before
 any entry is the document title and is skipped; other headings remain entries.
@@ -325,15 +345,16 @@ Realises: –  the questions the human answers.
 
 ## 9. Security boundaries
 
-Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3, F-ITM-6
 
 The section `factory/config.toml` `boundaries` names. It restates what the code already does and
 must keep doing; it adds no promise beyond sections 2 and 5.
 
 1. **Read authority.** Triage reads attitudes only through rating, ranking and deliberation, whose
    own checked C1 reads decide what comes back (their `scores`, `worklist`, `inspect`, `answer`
-   and `cruxes`, under the board's lens); its only direct attitudes calls register item subjects
-   and declare the item kind. Whatever the board shows, bridges or emits (`board-changed`, the
+   and `cruxes`, under the board's lens); its direct attitudes calls declare its kinds,
+   register item subjects, draft proposals, and read history of its own proposal kind.
+   Whatever the board shows, bridges or emits (`board-changed`, the
    merged worklist, `inspect-ratings`) comes from those returns, scoped to the board's own space,
    scale and ranking, and `inspect-ratings` answers only for an item that is active on the board
    (`item_not_on_board` otherwise). A space the caller cannot read is never named or counted.
@@ -366,6 +387,16 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: Deliberation opens a question with Jev as its default judge and schedules its first step one second later. Triage now governs each question immediately after its open, but a delayed or interrupted call between open and govern can still leave the default judge active. Deliberation needs governance as part of open to close this interval.
 
 `logic/src/source.rs` only parses text handed to it and holds no read or write authority.
+
+5. **Proposal acceptance.** Triage accepts one bounded, parsed text answer from
+   `mods:agent/sessions.role-turn` and creates only new `item` subjects with
+   drafts of its own proposal kind. It cannot call `owner.confirm`. It adds a
+   proposal to rating and ranking only when C1 history reports that draft as
+   `confirmed`; a pending or dropped draft remains outside the order. The
+   source reload preserves accepted proposal keys and never writes a source.
+   Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
+   `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
+   `proof/S616.py`.
 
 ## Decisions
 

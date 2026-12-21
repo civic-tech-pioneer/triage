@@ -23,6 +23,7 @@ What triage does, without technology. The terms of
 - **F-ITM-3** Triage never changes the source.
 - **F-ITM-4** A small export, kept outside the shipped mod, writes a project's target work to a file triage reads: the main-line items of its `factory/PLAN.md`, each linking to its line, and its open issues not labelled upkeep, with title, body, labels and web link. Upkeep issues are left out.
 - **F-ITM-5** An entry's body is bounded and escaped, so no body splits into extra items or changes another item.
+- **F-ITM-6** From a board, the person can ask an agent to propose new work. Each proposal is a new subject with an agent-assisted draft in the person's name. The board shows pending proposals separately and links to Attitudes for the person to confirm or drop each one. Only a confirmed proposal becomes an item in the order and can be rated or compared; a dropped proposal leaves no trace in the order. The agent cannot confirm its own draft or change an existing item.
 
 ### 2.2 Rating and ranking (serves V1, V4)
 

@@ -64,7 +64,7 @@ def serve(tmp, env):
         'deliberation': {'attitudes': tmp / 'attitudes', 'agent': mock, 'system-one': tmp / 'system-one'},
         'system-one': {'gateway': tmp / 'gateway'},
         'gateway': {'vault': tmp / 'vault'},
-        'triage': {name: tmp / name for name in ['attitudes', 'rating', 'ranking', 'deliberation']},
+        'triage': {**{name: tmp / name for name in ['attitudes', 'rating', 'ranking', 'deliberation']}, 'agent': mock},
     }
     for name, local in providers.items():
         (tmp / name / '.watane-dev.json').write_text(json.dumps({'local_providers': {k: str(v) for k, v in local.items()}}))

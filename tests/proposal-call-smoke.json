@@ -35,7 +35,11 @@
             "missing": [],
             "splits": [],
             "divergences": [],
-            "quadrant": "do"
+            "quadrant": "do",
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            }
           }
         ]
       },
@@ -78,7 +82,12 @@
             "dimension": "dim:1",
             "need": "split",
             "reason": "disagreement",
-            "priority": 700
+            "priority": 700,
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            },
+            "decided-by": null
           }
         ]
       },
@@ -324,7 +333,7 @@
             }
           ],
           "proposals": [],
-          "population": "both",
+          "population": "people-first",
           "ranking": "ranking:1",
           "rater-profile": null,
           "ratings": [
@@ -372,7 +381,8 @@
               "source": "ranking",
               "subject": "item:1"
             }
-          ]
+          ],
+          "ranking-review-unavailable": false
         }
       }
     }

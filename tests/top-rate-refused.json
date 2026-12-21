@@ -29,7 +29,11 @@
             "missing": [],
             "splits": [],
             "divergences": [],
-            "quadrant": "do"
+            "quadrant": "do",
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            }
           }
         ]
       },
@@ -81,7 +85,12 @@
             "dimension": "dim:1",
             "need": "split",
             "reason": "disagreement",
-            "priority": 700
+            "priority": 700,
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            },
+            "decided-by": null
           }
         ]
       }
@@ -165,8 +174,35 @@
       }
     },
     "mods:deliberation/api": {
-      "list": {"ok": [{"id": "deliberation.question:1", "subject": "item:1", "title": "Alpha", "roots": ["deliberation.claim:root"], "creator": "local/triage", "state": "exploring", "budget": {"claims": 20, "rounds": 5}}]},
-      "inspect-question": {"ok": {"id": "deliberation.claim:root", "base": 500, "credence": 500, "settled": false, "semantics": "dfquad-1", "entries": [], "arguments": []}},
+      "list": {
+        "ok": [
+          {
+            "id": "deliberation.question:1",
+            "subject": "item:1",
+            "title": "Alpha",
+            "roots": [
+              "deliberation.claim:root"
+            ],
+            "creator": "local/triage",
+            "state": "exploring",
+            "budget": {
+              "claims": 20,
+              "rounds": 5
+            }
+          }
+        ]
+      },
+      "inspect-question": {
+        "ok": {
+          "id": "deliberation.claim:root",
+          "base": 500,
+          "credence": 500,
+          "settled": false,
+          "semantics": "dfquad-1",
+          "entries": [],
+          "arguments": []
+        }
+      },
       "open": {
         "ok": "deliberation.question:1"
       },
@@ -281,7 +317,7 @@
             }
           ],
           "proposals": [],
-          "population": "both",
+          "population": "people-first",
           "ranking": "ranking:7",
           "rater-profile": null,
           "ratings": [
@@ -329,7 +365,8 @@
               "source": "ranking",
               "subject": "item:1"
             }
-          ]
+          ],
+          "ranking-review-unavailable": false
         }
       }
     },
@@ -398,7 +435,7 @@
             }
           ],
           "proposals": [],
-          "population": "both",
+          "population": "people-first",
           "ranking": "ranking:7",
           "rater-profile": null,
           "ratings": [
@@ -446,7 +483,8 @@
               "source": "ranking",
               "subject": "item:1"
             }
-          ]
+          ],
+          "ranking-review-unavailable": false
         }
       }
     },

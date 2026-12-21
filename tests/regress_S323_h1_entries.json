@@ -122,7 +122,7 @@
           ],
           "order": [],
           "proposals": [],
-          "population": "both",
+          "population": "people-first",
           "ranking": "ranking:1",
           "rater-profile": null,
           "ratings": [],
@@ -131,7 +131,8 @@
           "space": "s",
           "test-issue": null,
           "tested": [],
-          "work": []
+          "work": [],
+          "ranking-review-unavailable": false
         }
       }
     }

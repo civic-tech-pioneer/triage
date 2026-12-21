@@ -29,7 +29,11 @@
             "missing": [],
             "splits": [],
             "divergences": [],
-            "quadrant": "do"
+            "quadrant": "do",
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            }
           }
         ]
       },

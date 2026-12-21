@@ -2,7 +2,7 @@ package mods:triage@0.2.0;
 
 /// The board composes rating, ranking and deliberation without computing their aggregates.
 interface api {
-  enum population { people, agents, both }
+  enum population { people, agents, both, people-first }
   record lens { population: population }
   record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool }
   record dimension { id: string, name: string }
@@ -13,7 +13,7 @@ interface api {
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32>, judge-waiting: bool }
   record proposal { subject: string, title: string, body: string, status: string }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, ranking-review-unavailable: bool, rater-profile: option<string>, comparer-profile: option<string>, population: population, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
   /// A board this mod holds, so a page that kept no board id (mod windows keep no storage) can find it again.
   record board-ref { id: string, space: string, source: string }
   list-boards: async func() -> result<list<board-ref>, string>;
@@ -27,6 +27,9 @@ interface api {
   bridge: async func(board: string, lens: lens) -> result<_, string>;
   rate: async func(board: string, subject: string, dimension: string, milli: u32) -> result<_, string>;
   prefer: async func(board: string, a: string, b: string, choice: string) -> result<_, string>;
+  /// Draft relations with both new neighbours after a board move. Empty strings mean an edge.
+  move-item: async func(board: string, subject: string, before: string, after: string) -> result<_, string>;
+  pin: async func(board: string, subject: string, pinned: bool) -> result<_, string>;
   add-dimension: async func(board: string, name: string, direction: string, weight: u32) -> result<string, string>;
   run-rater: async func(board: string, subject: string, dimension: string) -> result<string, string>;
   run-comparer: async func(board: string, lens: lens, skip: list<string>) -> result<string, string>;
@@ -44,8 +47,8 @@ world triage {
   import watane:host/caller@0.2.0;
   import mods:attitudes/api@0.2.0;
   import mods:agent/sessions@0.2.0;
-  import mods:rating/api@0.2.0;
-  export mods:rating/changes@0.2.0;
+  import mods:rating/api@0.3.0;
+  export mods:rating/changes@0.3.0;
   import mods:ranking/api@0.2.0;
   export mods:ranking/changes@0.2.0;
   import mods:deliberation/api@0.2.0;

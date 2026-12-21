@@ -82,10 +82,11 @@ struct Board {
     test_issue: Option<String>,
 }
 fn default_population() -> String {
-    "both".into()
+    "people-first".into()
 }
 fn population(name: &str) -> api::Population {
     match name {
+        "people-first" => api::Population::PeopleFirst,
         "people" => api::Population::People,
         "agents" => api::Population::Agents,
         _ => api::Population::Both,
@@ -93,6 +94,7 @@ fn population(name: &str) -> api::Population {
 }
 fn population_name(value: &api::Population) -> &'static str {
     match value {
+        api::Population::PeopleFirst => "people-first",
         api::Population::People => "people",
         api::Population::Agents => "agents",
         api::Population::Both => "both",
@@ -245,6 +247,7 @@ fn update(board: Board) -> Result<(), String> {
 fn rating_lens(lens: &api::Lens) -> rating::Lens {
     rating::Lens {
         population: match lens.population {
+            api::Population::PeopleFirst => rating::Population::PeopleFirst,
             api::Population::People => rating::Population::People,
             api::Population::Agents => rating::Population::Agents,
             api::Population::Both => rating::Population::Both,
@@ -255,6 +258,7 @@ fn rating_lens(lens: &api::Lens) -> rating::Lens {
 fn ranking_lens(lens: &api::Lens) -> ranking::Lens {
     ranking::Lens {
         voices: match lens.population {
+            api::Population::PeopleFirst => vec!["people-first".into()],
             api::Population::People => vec!["people".into()],
             api::Population::Agents => vec!["agents".into()],
             api::Population::Both => vec![],
@@ -610,6 +614,19 @@ mod s610_tests {
 
     #[test]
     fn board_lens_uses_saved_population() {
+        let fresh = Board {
+            population: default_population(),
+            ..Board::default()
+        };
+        assert!(matches!(
+            board_lens(&fresh).population,
+            api::Population::PeopleFirst
+        )); // F-AGT-2
+        assert_eq!(ranking_lens(&board_lens(&fresh)).voices, ["people-first"]);
+        assert!(matches!(
+            rating_lens(&board_lens(&fresh)).population,
+            rating::Population::PeopleFirst
+        ));
         let mut board = Board {
             population: "people".into(),
             ..Board::default()
@@ -628,6 +645,27 @@ mod s610_tests {
             board_lens(&board).population,
             api::Population::Both
         ));
+    }
+
+    #[test]
+    fn s618_ac1_move_states_two_new_neighbours_f_agt_2() {
+        let order = vec!["a".into(), "b".into(), "c".into(), "d".into()];
+        assert_eq!(
+            move_relations(&order, "d", "a", "b"),
+            Ok(vec![("a".into(), "d".into()), ("d".into(), "b".into())])
+        );
+        assert_eq!(
+            move_relations(&order, "d", "", "a"),
+            Ok(vec![("d".into(), "a".into())])
+        );
+        assert_eq!(
+            move_relations(&order, "d", "a", "c"),
+            Err("invalid_move".into())
+        );
+        assert_eq!(
+            move_relations(&order, "x", "", "a"),
+            Err("invalid_move".into())
+        );
     }
 }
 
@@ -676,6 +714,50 @@ fn board_lens(board: &Board) -> api::Lens {
         population: population(&board.population),
     }
 }
+/// A board drag states only its two new neighbour relations (F-AGT-2).
+fn move_relations(
+    order: &[String],
+    subject: &str,
+    before: &str,
+    after: &str,
+) -> Result<Vec<(String, String)>, String> {
+    if !order.iter().any(|item| item == subject)
+        || before == subject
+        || after == subject
+        || (!before.is_empty() && before == after)
+    {
+        return Err("invalid_move".into());
+    }
+    let remaining: Vec<_> = order
+        .iter()
+        .filter(|item| item.as_str() != subject)
+        .collect();
+    let position = if before.is_empty() {
+        0
+    } else {
+        remaining
+            .iter()
+            .position(|item| item.as_str() == before)
+            .ok_or("invalid_move")?
+            + 1
+    };
+    if remaining
+        .get(position)
+        .map(|item| item.as_str())
+        .unwrap_or("")
+        != after
+    {
+        return Err("invalid_move".into());
+    }
+    let mut relations = Vec::new();
+    if !before.is_empty() {
+        relations.push((before.into(), subject.into()));
+    }
+    if !after.is_empty() {
+        relations.push((subject.into(), after.into()));
+    }
+    Ok(relations)
+}
 /// The board's order under its own lens: the subjects with a fused score, first to last.
 async fn board_order(board: &Board) -> Result<Vec<String>, String> {
     let lens = board_lens(board);
@@ -683,7 +765,9 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
         ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
             .await?
             .into_iter()
-            .filter(|row| row.fused_milli.is_some())
+            .filter(|row| {
+                lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
+            })
             .filter(|row| {
                 board
                     .items
@@ -877,7 +961,7 @@ async fn merged_work(
     lens: &api::Lens,
     places: &BTreeMap<String, usize>,
     names: &BTreeMap<String, String>,
-) -> Result<Vec<api::Work>, String> {
+) -> Result<(Vec<api::Work>, bool), String> {
     let mut work = Vec::new();
     for item in rating::worklist(board.scale.to_owned(), rating_lens(lens), None).await? {
         if names
@@ -895,9 +979,29 @@ async fn merged_work(
             source: "rating".into(),
         });
     }
-    for pair in
-        ranking::next_pairs(board.ranking.clone(), ranking_lens(lens), "self".into(), 4).await?
+    for pair in ranking::next_pairs(
+        board.ranking.clone(),
+        ranking_lens(lens),
+        "triage".into(),
+        4,
+    )
+    .await?
     {
+        if pair.need == "review" {
+            continue;
+        }
+        work.push(api::Work {
+            subject: pair.a,
+            other: Some(pair.b),
+            need: pair.need,
+            reason: pair.reason,
+            priority: normalize_ranking_priority(pair.priority),
+            source: "ranking".into(),
+        });
+    }
+    let (review, ranking_review_unavailable) =
+        ranking_adapter::review_questions(&board.ranking).await?;
+    for pair in review {
         work.push(api::Work {
             subject: pair.a,
             other: Some(pair.b),
@@ -920,7 +1024,7 @@ async fn merged_work(
         }
     }
     sort_work(&mut work, places);
-    Ok(work)
+    Ok((work, ranking_review_unavailable))
 }
 /// The group of a work row: the disagreements, close pairs and cruxes of F-AGT-3 first (0), then
 /// the coverage rows of rating (`rate`) and ranking (`cover`) (1).
@@ -1421,7 +1525,7 @@ impl api::Guest for Mod {
             proposals: vec![],
             rater_profile,
             comparer_profile,
-            population: "both".into(),
+            population: "people-first".into(),
             lens_selected: false,
             bridged: BTreeMap::new(),
             registered: Vec::new(),
@@ -1585,7 +1689,9 @@ impl api::Guest for Mod {
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
                 .into_iter()
-                .filter(|row| row.fused_milli.is_some())
+                .filter(|row| {
+                    lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
+                })
                 .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
@@ -1613,7 +1719,8 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens, &places, &names).await?;
+        let (work, ranking_review_unavailable) =
+            merged_work(&board, &lens, &places, &names).await?;
         let judge_board = board.deliberation_roles.iter().any(|role| role == "judge");
         // Waiting is advisory: a failed C4 read must not hide the rest of the board.
         let roots = if judge_board && !board.questions.is_empty() {
@@ -1662,6 +1769,7 @@ impl api::Guest for Mod {
             ratings,
             order,
             work,
+            ranking_review_unavailable,
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
             population: population(&board.population),
@@ -1711,7 +1819,7 @@ impl api::Guest for Mod {
         dimension: String,
         milli: u32,
     ) -> Result<(), String> {
-        let mut board = self::board(&board)?;
+        let board = self::board(&board)?;
         rating::rate(
             board.scale.to_owned(),
             subject.to_owned(),
@@ -1722,10 +1830,6 @@ impl api::Guest for Mod {
             Some("triage page".into()),
         )
         .await?;
-        if board.population == "both" && !board.lens_selected {
-            board.population = "people".into();
-            update(board)?;
-        }
         Ok(())
     }
     async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
@@ -1739,6 +1843,45 @@ impl api::Guest for Mod {
             "draft".into(),
         )
         .await?;
+        Ok(())
+    }
+    async fn move_item(
+        board: String,
+        subject: String,
+        before: String,
+        after: String,
+    ) -> Result<(), String> {
+        let board = self::board(&board)?;
+        let mut order = board_order(&board).await?;
+        for item in board.items.iter().filter(|item| !item.gone) {
+            if !order.contains(&item.subject) {
+                order.push(item.subject.clone());
+            }
+        }
+        let relations = move_relations(&order, &subject, &before, &after)?;
+        for (higher, lower) in relations {
+            ranking::prefer(
+                board.ranking.clone(),
+                higher,
+                lower,
+                "a".into(),
+                "opinion".into(),
+                "draft".into(),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+    async fn pin(board: String, subject: String, pinned: bool) -> Result<(), String> {
+        let board = self::board(&board)?;
+        if !board
+            .items
+            .iter()
+            .any(|item| item.subject == subject && !item.gone)
+        {
+            return Err("item_not_on_board".into());
+        }
+        ranking::pin(board.ranking, subject, pinned, "draft".into()).await?;
         Ok(())
     }
     async fn add_dimension(
@@ -1867,7 +2010,9 @@ impl api::Guest for Mod {
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         let placed: Vec<_> = standings
             .into_iter()
-            .filter(|row| row.fused_milli.is_some())
+            .filter(|row| {
+                lens.population == api::Population::PeopleFirst || row.fused_milli.is_some()
+            })
             .map(|row| (row.subject, row.certainty))
             .collect();
         Ok(order_entries(&board, &placed))

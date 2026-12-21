@@ -57,7 +57,12 @@
             "dimension": "dim:1",
             "need": "split",
             "reason": "disagreement",
-            "priority": 700
+            "priority": 700,
+            "lens": {
+              "population": "people-first",
+              "basis": "both"
+            },
+            "decided-by": null
           }
         ]
       },

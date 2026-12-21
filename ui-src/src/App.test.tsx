@@ -14,6 +14,51 @@ const sample: Board = {
 };
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
+describe('S618 board corrections', () => {
+  it('s618_ac1_ac2_f_agt_2_moves_and_pins_as_drafts', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const second = { subject: 'item:2', title: 'Repair bridge', body: '', link: '', gone: false };
+    const view = { ...sample, population: 'people-first' as const, items: [...sample.items, second], order: [...sample.order, { subject: second.subject, title: second.title, 'score-milli': 0, certainty: '', comparisons: 0 }] };
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Repair bridge up"]')).not.toBeNull());
+    (host.querySelector('[aria-label="Move Repair bridge up"]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item', { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="Pin Repair lights"]')?.disabled).toBe(false));
+    host.querySelector<HTMLInputElement>('[aria-label="Pin Repair lights"]')?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.pin', { board: sample.id, subject: 'item:1', pinned: true }));
+    await vi.waitFor(() => expect(host.textContent).toContain('Confirm it in Attitudes'));
+    dispose();
+  });
+  it('s618_ac4_f_agt_3_keeps_rating_work_when_ranking_review_refused', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const view = { ...sample, 'ranking-review-unavailable': true };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.textContent).toContain('Different ratings'));
+    expect(host.textContent).toContain('Ranking’s review questions are on');
+    expect(host.querySelector('section[aria-label="Worklist"] a[href*="ranking"]')).not.toBeNull();
+    dispose();
+  });
+  it('s618_ac4_f_agt_3_shows_allowed_relation_and_pin_review_rows', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const view = { ...sample, 'ranking-review-unavailable': false, work: [...sample.work,
+      { subject: 'item:1', other: 'item:2', need: 'review', reason: 'relation', priority: 1000, source: 'ranking' },
+      { subject: 'item:1', other: 'item:2', need: 'review', reason: 'pin', priority: 1000, source: 'ranking' }] };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelectorAll('ol.work li')).toHaveLength(3));
+    expect(host.textContent).toContain('relation');
+    expect(host.textContent).toContain('pin');
+    expect(host.textContent).not.toContain('Ranking’s review questions are on');
+    expect([...host.querySelectorAll('ol.work li')].filter(row => row.textContent?.includes('Review this relation or pin in Ranking'))).toHaveLength(2);
+    dispose();
+  });
+});
 describe('triage page', () => {
   it('ac2_F_RAT_2_F_RNK_2_shows_quadrant_score_order_certainty_and_merged_work', async () => {
     localStorage.setItem('triage-board', sample.id);

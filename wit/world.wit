@@ -13,7 +13,7 @@ interface api {
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32>, judge-waiting: bool }
   record proposal { subject: string, title: string, body: string, status: string }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, ranking-review-unavailable: bool, rater-profile: option<string>, comparer-profile: option<string>, population: population, basis: string, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, basis: string, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string> }
   /// A board this mod holds, so a page that kept no board id (mod windows keep no storage) can find it again.
   record board-ref { id: string, space: string, source: string }
   list-boards: async func() -> result<list<board-ref>, string>;

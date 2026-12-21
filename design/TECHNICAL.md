@@ -126,13 +126,8 @@ is divided by 10000), emitted as per-mille. F-AGT-3's rows come first: rating's
 splits and divergences, ranking's close pairs and deliberation's cruxes, ordered by
 priority; the coverage rows (rating's `rate`, ranking's `cover`) follow, by priority.
 Ties are broken by item position in the order. Triage reads ranking's ordinary
-coverage and close-pair rows with taker `triage`, and requests ranking's
-`next-pairs(ranking, people-first lens, "self", 100)` through its C3 adapter and
-keeps only `need: review` rows for relation and pin disagreements. While
-ranking main refuses that mod caller with `self_read_unavailable`, the view
-sets `ranking-review-unavailable` and the page links to Ranking; rating and
-deliberation rows remain in the worklist. Other ranking errors still fail the read.
-Ranking offers
+coverage and close-pair rows with taker `triage`; the board does not read or
+show ranking's personal review questions. Ranking offers
 close pairs only once each item has two of the person's own comparisons, so until
 then its rows are all `cover`. A rating row's reason starts with
 its dimension's name (`importance: …`), so one item's rows per dimension differ.
@@ -245,8 +240,10 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-ITM-6
   saved population. Drag or the order row's keyboard and move controls send the
   new predecessor and successor to `move-item`; triage checks that they are
   adjacent in the current order without the moved item and drafts
-  `prefer(predecessor, item)` and `prefer(item, successor)` through C3. Pin
-  and unpin call C3 `pin` in draft mode; score calls C2 `rate` in draft mode.
+  `prefer(predecessor, item)` and `prefer(item, successor)` through C3.
+  A drag states only the two neighbour relations; the item's earlier relations
+  stay the person's, so the board may place it away from the drop point.
+  Pin and unpin call C3 `pin` in draft mode; score calls C2 `rate` in draft mode.
   The page links confirmation to Attitudes. None of these actions changes a source.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`, `mods:agent/sessions`; their
   events; private storage; for GitHub issues (Later), the network grant above.
@@ -354,12 +351,8 @@ Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
   after a confirmed rating. A read in a space with many attitudes still costs
   time in proportion to the whole space, until attitudes shards its space reads
   per subject (attitudes#35).
-- **Ranking review questions await S619.** Ranking main refuses a mod caller's
-  `next-pairs(..., "self", ...)` with `self_read_unavailable`. The board links
-  to Ranking's page for those questions and still shows rating's questions.
-  The C3 adapter handles both refused and authorized responses; re-pinning to
-  ranking S619 after it merges enables the review rows. The page follows the
-  board's stored population except while a `set-lens` request is in flight.
+- **Stored lens during a switch.** The page follows the board's stored population
+  except while a `set-lens` request is in flight.
 
 - **Deliberation needs a read grant on items.** C4 opens an outside subject only
   once the participant approved deliberation's read of its kind; without it the
@@ -399,10 +392,6 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    merged worklist, `inspect-ratings`) comes from those returns, scoped to the board's own space,
    scale and ranking, and `inspect-ratings` answers only for an item that is active on the board
    (`item_not_on_board` otherwise). A space the caller cannot read is never named or counted.
-   A ranking `self` review read may be refused to the mod; only that
-   `self_read_unavailable` case becomes an unavailable flag, without removing
-   rating or deliberation rows. If ranking later authorizes the opener, only
-   its `need: review` rows enter this personal worklist.
    Files: `logic/src/lib.rs` (`bridge`, `bridge_answer`, the three change handlers,
    `inspect-ratings`, the worklist), `logic/src/ranking_adapter.rs`,
    `logic/src/deliberation_adapter.rs`.
@@ -422,7 +411,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    origin (`draft`, never stated); only the person's confirmation on Attitudes makes it count
    (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
    (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
-   `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`, `review_questions`).
+   `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`).
    `rate`, `prefer`, `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
    require `watane:host/caller.identity` to be `page` before reading the board
    or drafting. Internal score-to-prior and answer-to-rating bridges keep

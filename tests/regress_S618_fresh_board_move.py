@@ -37,12 +37,20 @@ def main():
                     break
             lens = {'population': 'people-first'}
             a, b, c, d = [row['subject'] for row in retry(preview, 'api.get', {'board': board, 'lens': lens})['items']]
-            # The person drags Gamma between Alpha and Beta, then Alpha between Beta and Gamma.
+            # The person drags Gamma between Alpha and Beta, then Alpha between Gamma and Beta.
             retry(preview, 'api.move-item', {'board': board, 'subject': c, 'before': a, 'after': b})
             confirm(preview, SPACE)
-            retry(preview, 'api.move-item', {'board': board, 'subject': a, 'before': b, 'after': c})
+            first = retry(preview, 'api.get', {'board': board, 'lens': lens})
+            first_order = [row['subject'] for row in first['order']]
+            assert first_order.index(a) < first_order.index(c) < first_order.index(b), first_order  # F-AGT-2
+            remaining = [subject for subject in first_order if subject != a]
+            before = c
+            after = remaining[remaining.index(before) + 1]
+            retry(preview, 'api.move-item', {'board': board, 'subject': a, 'before': before, 'after': after})
             confirm(preview, SPACE)
             view = retry(preview, 'api.get', {'board': board, 'lens': lens})
+            second_order = [row['subject'] for row in view['order']]
+            assert second_order.index(before) < second_order.index(a) < second_order.index(after), second_order  # F-AGT-2
             shown = [row['subject'] for row in view['order']] + [
                 row['subject'] for row in view['items'] if row['subject'] not in {r['subject'] for r in view['order']}]
             # The board shows ranking's people-first order of the confirmed relations.

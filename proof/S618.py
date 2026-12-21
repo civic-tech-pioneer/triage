@@ -50,7 +50,6 @@ def main():
             raise AssertionError('initial import did not finish')
         initial = board_view(preview, space, board)
         assert initial['population'] == 'people-first', initial  # F-AGT-2
-        assert initial['ranking-review-unavailable'], initial  # F-AGT-3: pinned ranking refuses self
         assert any(row['source'] == 'rating' for row in initial['work']), initial  # F-AGT-3
         a, b, c = [row['subject'] for row in initial['items']]
         assert not initial['order'], initial  # F-AGT-2: unscored items stay unplaced
@@ -108,7 +107,7 @@ def main():
             'lens': {'population': 'people-first', 'basis': 'both'}})
         assert any(row['subject'] == a and row['dimension'] == dimension and row['mean'] == 9
                    and row['decided-by'] == 'people' for row in cells), cells  # F-AGT-2
-        print('S618 proof: ok (pinned providers, default, move, pin, unpin, score, refused review)')
+        print('S618 proof: ok (pinned providers, default, move, pin, unpin, score, rating worklist)')
     finally:
         if preview is not None:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(folder / 'triage')],

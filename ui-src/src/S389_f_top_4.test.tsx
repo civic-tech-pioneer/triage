@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
 
 const item = { subject: 'item:1', title: 'Alpha', body: '', link: 'plan.md#L1', gone: false };
-const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: [item], dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [{ subject: item.subject, question: 'q:1', answer: 400, 'holds-up': 4200 }], 'test-issue': null, 'deliberation-roles': [] };
+const board: Board = { id: 'board:1', source: 'plan.md', space: 's', scale: 'scale:1', ranking: 'rank:1', items: [item], dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [{ subject: item.subject, question: 'q:1', answer: 400, 'holds-up': 4200, 'judge-waiting': false }], 'test-issue': null, 'deliberation-roles': [] };
 afterEach(() => { localStorage.clear(); document.body.innerHTML = ''; });
 
 // F-TOP-4 (part): checks the page opens the answer's capability and directs confirmation to Attitudes; question deep linking is unavailable (#72).

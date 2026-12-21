@@ -90,8 +90,6 @@
       }
     },
     "mods:deliberation/api": {
-      "pause": {"ok": null},
-      "resume": {"ok": null},
       "open": {
         "ok": "deliberation.question:1"
       },

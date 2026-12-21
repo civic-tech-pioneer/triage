@@ -17,7 +17,7 @@ fn lens() -> deliberation::Lens {
 }
 
 /// Opens (or, C4's `open` being idempotent per subject, finds) the item's deliberation.
-pub async fn open(space: &str, item: &str, hold_judge: bool) -> Result<String, String> {
+pub async fn open(space: &str, item: &str) -> Result<String, String> {
     let question = deliberation::open(
         space.to_owned(),
         Some(item.to_owned()),
@@ -25,23 +25,35 @@ pub async fn open(space: &str, item: &str, hold_judge: bool) -> Result<String, S
         vec![POSITION.to_string()],
     )
     .await?;
-    if hold_judge {
-        // The first open declares C4's roles. Hold its first round while the owner enables them.
-        match deliberation::pause(space.to_owned(), question.clone()).await {
-            Ok(()) => (),
-            Err(reason) if reason == "invalid_transition:paused:paused" => (),
-            Err(reason) => return Err(reason),
-        }
-    }
     Ok(question)
 }
 
-pub async fn resume(space: &str, question: &str) -> Result<(), String> {
-    match deliberation::resume(space.to_owned(), question.to_owned()).await {
-        Ok(()) => Ok(()),
-        Err(reason) if reason == "invalid_transition:exploring:exploring" => Ok(()),
-        Err(reason) => Err(reason),
+/// A tested Judge row waits until Jev's impression appears. This reads C4's
+/// question scoped state; it does not inspect Attitudes roles.
+pub async fn judge_waiting(space: &str, question: &str) -> Result<bool, String> {
+    let rows = deliberation::list(space.to_owned()).await?;
+    let roots = &rows
+        .iter()
+        .find(|row| row.id == question)
+        .ok_or("question_not_found")?
+        .roots;
+    for root in roots {
+        let detail = deliberation::inspect_question(
+            space.to_owned(),
+            question.to_owned(),
+            root.clone(),
+            lens(),
+        )
+        .await?;
+        if detail
+            .entries
+            .iter()
+            .any(|entry| entry.kind.ends_with("deliberation.impression"))
+        {
+            return Ok(false);
+        }
     }
+    Ok(true)
 }
 
 /// Names the roles the board chose: `proposer` runs the proposer, `judge` the Jev judge.
@@ -58,7 +70,7 @@ pub async fn govern(space: &str, question: &str, roles: &[String]) -> Result<(),
     .await
 }
 
-fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
+pub(crate) fn governance(roles: &[String]) -> (Vec<String>, Vec<String>) {
     let chosen = |name: &str| roles.iter().any(|role| role == name);
     let proposers = if chosen("proposer") {
         vec!["proposer".to_string()]

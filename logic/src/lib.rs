@@ -1734,7 +1734,7 @@ impl api::Guest for Mod {
             .join("\n"))
     }
     async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
-        let (board, _) = sync_proposals(self::board(&board)?).await?;
+        let board = self::board(&board)?;
         let lens = board_lens(&board);
         // Both provider reads enforce the caller's space grants. No item leaves this call
         // until both succeed; this path performs no state or provider writes (F-OUT-3).

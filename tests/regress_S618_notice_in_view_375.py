@@ -13,7 +13,7 @@ BROWSER = r"""
 const { chromium } = require('playwright');
 const [url] = JSON.parse(process.argv[1]);
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox']});
   const page = await browser.newPage({ viewport: { width: 375, height: 740 }, hasTouch: true });
   await page.goto(url);
   const out = {};

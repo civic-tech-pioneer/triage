@@ -153,6 +153,11 @@ def main():
                         'dimension': dimension['id'],
                         'milli': 5000 if dimension['name'] == 'effort' else 4000})
                     confirm(preview, space)
+                    if dimension['name'] == 'effort':
+                        # The third item needs cost before a later "holds up" value can score.
+                        ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[2],
+                            'dimension': dimension['id'], 'milli': 9000})
+                        confirm(preview, space)
             for _ in range(8):
                 confirm(preview, space)
             # Opening the first top declares the judge roles. Deliberation waits for the owner.

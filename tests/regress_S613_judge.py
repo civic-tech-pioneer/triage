@@ -158,6 +158,8 @@ def main():
             # spend the judge round. Enabling roles needs no further triage call.
             test_top(preview, ident, space)
             time.sleep(30)
+            waiting = view(preview, ident)['tested']
+            assert waiting and all(row['judge-waiting'] for row in waiting), waiting  # P3.2 role-off
             names = {r['name'] for r in ok(preview, 'attitudes', 'api.roles', {'space': space})}
             assert {'judge-claim', 'judge-edge'} <= names, names
             for name in ('judge-claim', 'judge-edge'):
@@ -174,6 +176,8 @@ def main():
                 assert ok(preview, 'deliberation', 'api.governance', {
                     'space': space, 'question': question})['judges'] == ['jev']
                 wait_for_jev(preview, space, question)  # F-AGT-1 scripted Jev, triage-opened
+            spoken = {row['subject']: row for row in view(preview, ident)['tested']}
+            assert all(not spoken[row['subject']]['judge-waiting'] for row in top), spoken  # P3.2 impression read
             other = 's613-no-judge'
             assert not [r for r in ok(preview, 'attitudes', 'api.roles', {'space': other})
                         if r['name'] in ('judge-claim', 'judge-edge') and r['enabled']]
@@ -183,6 +187,7 @@ def main():
             confirm(preview, other)
             test_top(preview, quiet, other)
             for row in view(preview, quiet)['tested']:
+                assert row['judge-waiting'], row  # P3.2 role-off quiet board
                 assert ok(preview, 'deliberation', 'api.governance', {
                     'space': other, 'question': row['question']})['judges'] == ['jev']
             for _ in range(40):

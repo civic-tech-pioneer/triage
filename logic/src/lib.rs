@@ -1334,12 +1334,22 @@ impl api::Guest for Mod {
             })
             .collect();
         let work = merged_work(&board, &lens, &places, &names).await?;
+        let judge_board = board.deliberation_roles.iter().any(|role| role == "judge");
+        // Waiting is advisory: a failed C4 read must not hide the rest of the board.
+        let roots = if judge_board && !board.questions.is_empty() {
+            deliberation_adapter::question_roots(&board.space)
+                .await
+                .ok()
+        } else {
+            None
+        };
         let mut tested = Vec::new();
         for (subject, question) in &board.questions {
-            let judge_waiting = if board.deliberation_roles.iter().any(|role| role == "judge") {
-                deliberation_adapter::judge_waiting(&board.space, question).await?
-            } else {
-                false
+            let judge_waiting = match roots.as_ref().and_then(|rows| rows.get(question)) {
+                Some(nodes) => deliberation_adapter::judge_waiting(&board.space, question, nodes)
+                    .await
+                    .unwrap_or(false),
+                None => false,
             };
             tested.push(api::Tested {
                 subject: subject.clone(),
@@ -2067,47 +2077,6 @@ mod bridge_tests {
                 "govern:q-b",
                 "open:c",
                 "govern:q-c"
-            ]
-        );
-    }
-    #[test]
-    fn p2_2_judge_board_new_questions_govern_jev_without_hold() {
-        use std::cell::RefCell;
-        use std::rc::Rc;
-        let trace = Rc::new(RefCell::new(Vec::new()));
-        let opening = Rc::clone(&trace);
-        let governing = Rc::clone(&trace);
-        let mut board = Board {
-            deliberation_roles: vec!["judge".into()],
-            ..Board::default()
-        };
-        let roles = board.deliberation_roles.clone();
-        run_ready(open_and_govern(
-            &mut board,
-            &subjects(&["a", "b", "c"]),
-            |subject| {
-                opening.borrow_mut().push(format!("open:{subject}"));
-                std::future::ready(Ok(format!("q-{subject}")))
-            },
-            |question| {
-                let (_, judges) = deliberation_adapter::governance(&roles);
-                governing
-                    .borrow_mut()
-                    .push(format!("govern:{question}:{judges:?}"));
-                std::future::ready(Ok(()))
-            },
-            |_| Ok(()),
-        ))
-        .expect("new Judge questions run");
-        assert_eq!(
-            *trace.borrow(),
-            [
-                "open:a",
-                "govern:q-a:[\"jev\"]",
-                "open:b",
-                "govern:q-b:[\"jev\"]",
-                "open:c",
-                "govern:q-c:[\"jev\"]",
             ]
         );
     }

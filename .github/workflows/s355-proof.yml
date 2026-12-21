@@ -72,3 +72,6 @@ jobs:
       - name: S616 F-ITM-6 — old board grant and refused draft regression
         run: python3 tests/regress_S616_ungranted_proposal.py
         working-directory: triage
+      - name: S616 F-ITM-6 — no agent turn before proposal grant
+        run: python3 tests/regress_S616_refused_ask_partial.py
+        working-directory: triage

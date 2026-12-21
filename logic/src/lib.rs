@@ -1081,7 +1081,9 @@ fn admit(status: Option<&str>, has_draft: bool, already_registered: bool) -> boo
 
 #[cfg(test)]
 mod s616_proposal_guards {
-    use super::{Item, admit, proposal_turn_key, removed_from_source};
+    use super::{
+        Item, admit, proposal_turn_key, removed_from_source, unknown_when_refused, view_status,
+    };
 
     #[test]
     fn only_a_confirmed_draft_enters_once() {
@@ -1124,6 +1126,17 @@ mod s616_proposal_guards {
         assert!(removed_from_source(&imported, &[]));
         assert!(!removed_from_source(&imported, &["source:7".into()]));
     }
+
+    #[test]
+    fn refused_history_is_unknown_and_only_a_real_draft_can_be_pending() {
+        assert!(unknown_when_refused("not_granted"));
+        assert!(unknown_when_refused("not_declared"));
+        assert!(!unknown_when_refused("subject_missing"));
+        assert_eq!(view_status(None, None), "not-sent");
+        assert_eq!(view_status(Some("draft:1"), None), "pending");
+        assert_eq!(view_status(Some("draft:1"), Some("confirmed")), "confirmed");
+        assert_eq!(view_status(Some("draft:1"), Some("declined")), "declined");
+    }
 }
 
 fn proposal_role_failure(error: sessions::RoleError) -> String {
@@ -1138,6 +1151,18 @@ fn proposal_role_failure(error: sessions::RoleError) -> String {
 
 fn proposal_turn_key(board_id: &str, request_key: &str) -> String {
     format!("{board_id}:{request_key}")
+}
+
+fn unknown_when_refused(error: &str) -> bool {
+    matches!(error, "not_granted" | "not_declared")
+}
+
+fn view_status<'a>(draft_id: Option<&str>, observed: Option<&'a str>) -> &'a str {
+    observed.unwrap_or(if draft_id.is_some() {
+        "pending"
+    } else {
+        "not-sent"
+    })
 }
 
 async fn draft_proposal(space: &str, row: &Proposal) -> Result<String, String> {
@@ -1174,7 +1199,7 @@ async fn proposal_statuses(board: &Board) -> Result<BTreeMap<String, String>, St
     .await;
     let rows = match rows {
         Ok(rows) => rows,
-        Err(error) if error == "not_granted" => return Ok(BTreeMap::new()),
+        Err(error) if unknown_when_refused(&error) => return Ok(BTreeMap::new()),
         Err(error) => return Err(error),
     };
     Ok(rows
@@ -1195,18 +1220,13 @@ async fn sync_proposals(mut board: Board) -> Result<(Board, Vec<api::Proposal>),
     let statuses = proposal_statuses(&board).await?;
     let mut visible = Vec::new();
     for row in board.proposals.clone() {
-        let status = row
-            .draft_id
-            .as_ref()
-            .and_then(|id| statuses.get(id))
-            .map_or(
-                if row.draft_id.is_some() {
-                    "pending"
-                } else {
-                    "not-sent"
-                },
-                String::as_str,
-            );
+        let status = view_status(
+            row.draft_id.as_deref(),
+            row.draft_id
+                .as_ref()
+                .and_then(|id| statuses.get(id))
+                .map(String::as_str),
+        );
         if admit(
             Some(status),
             row.draft_id.is_some(),
@@ -1480,17 +1500,27 @@ impl api::Guest for Mod {
         {
             return Err("invalid_proposal_request".into());
         }
-        let mut board = self::board(&board)?;
+        let board_space = self::board(&board)?.space;
         // Existing boards predate this kind; declare it before spending an agent turn.
         attitudes::declare(
             vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
             vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
         )
         .await?;
-        let answer = sessions::role_turn(proposal_turn_key(&board.id, &key), profile, prompt)
+        attitudes::history(board_space, vec![PROPOSAL_KIND.into()], Some(vec![]))
+            .await
+            .map_err(|error| {
+                if unknown_when_refused(&error) {
+                    "not_granted".into()
+                } else {
+                    error
+                }
+            })?;
+        let answer = sessions::role_turn(proposal_turn_key(&board, &key), profile, prompt)
             .await
             .map_err(proposal_role_failure)?;
         let rows = proposals::parse(&answer.answer)?;
+        let mut board = self::board(&board)?;
         for (index, row) in rows.iter().enumerate() {
             let existing = board
                 .proposals

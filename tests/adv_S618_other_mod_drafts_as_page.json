@@ -323,6 +323,44 @@
       "returns": {
         "err": "caller_not_page"
       }
+    },
+    {
+      "call": "api.set-lens",
+      "caller": "consumer",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "agents",
+          "basis": "both"
+        }
+      },
+      "returns": {
+        "err": "caller_not_page"
+      }
+    },
+    {
+      "call": "api.bridge",
+      "caller": "consumer",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "agents",
+          "basis": "both"
+        }
+      },
+      "returns": {
+        "err": "caller_not_page"
+      }
+    },
+    {
+      "call": "api.test-top",
+      "caller": "consumer",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "err": "caller_not_page"
+      }
     }
   ]
 }

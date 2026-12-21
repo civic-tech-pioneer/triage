@@ -79,8 +79,8 @@ board's lens and opens a deliberation on each that has none: C4's
 `open(space, item, none, ["This is among the most important work now."])`,
 the item as subject (so deliberation needs the participant's read grant on
 triage's item kind) and that one position as the root whose credence is
-`p`. The board setup names Deliberation’s `judge-claim` and `judge-edge` Attitudes roles and links to the entered space: the owner enables both there for Jev to relay its impressions. The board’s Judge choice governs only its own questions, so a board without Jev configured has no Jev judge even if the space has those roles enabled.
-Right after, it `govern`s the question with the roles the board names
+`p`. The first opened question causes Deliberation to declare `judge-claim` and `judge-edge` in Attitudes. For a Judge board, triage pauses each new question before its first round; the owner then enables both roles in that space and uses Test the top again to resume the questions. Only triage, their creator, can resume them. The board's Judge choice is saved on creation and governs only its own questions, so a board without Jev configured has no Jev judge even if the space has those roles enabled.
+Right after each open, triage `govern`s the question with the roles the board names
 (`proposer`, and `judge` as `jev`; F-AGT-1). The question is kept per item
 and never removed, so an item that leaves the top keeps its deliberation
 (F-TOP-3) and one that comes back re-enters its own, never a second one;
@@ -362,6 +362,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`run_rater`, `run_comparer`, `rater_failure`, `comparer_failure`).
 
 4. **Judge grants per space.** The owner enables Deliberation's `judge-claim` and `judge-edge` roles in Attitudes for one space at a time; triage never enables either role. A board's Judge choice governs only that board's questions, naming Jev when checked and no judge when unchecked. A claim impression requires `judge-claim`, an edge impression requires `judge-edge`, and an enabled role in one space does not grant another. Files: `ui-src/src/App.tsx` (the choice and space link), `logic/src/deliberation_adapter.rs` (`govern`), `tests/regress_S613_judge.py` (served grant proof).
+
+   Not protected: Deliberation opens a question with Jev as its default judge and schedules its first step one second later. Triage now governs each question immediately after its open, and pauses Judge questions before their first round, but a delayed or interrupted call between open and govern can still leave the default judge active. Deliberation needs governance as part of open to close this interval.
 
 `logic/src/source.rs` only parses text handed to it and holds no read or write authority.
 

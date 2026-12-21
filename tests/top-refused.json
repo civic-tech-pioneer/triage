@@ -165,6 +165,8 @@
       }
     },
     "mods:deliberation/api": {
+      "pause": {"ok": null},
+      "resume": {"ok": null},
       "open": {
         "err": "not_granted"
       },

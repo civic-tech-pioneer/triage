@@ -1,4 +1,4 @@
-"""Review F1.2: unchecking Judge before reload must match the page promise."""
+"""Review F1.2: reloading an existing board keeps its saved Judge choice."""
 import os
 import subprocess
 from pathlib import Path
@@ -21,10 +21,10 @@ def main():
         try:
             space = 's613-reload-judge'
             ident = R.board(preview, space, ['judge'], '- A\n- B\n')
-            again = R.board(preview, space, [], '- A\n- B\n')  # Judge unchecked, "Open or reload file"
+            again = R.board(preview, space, [], '- A\n- B\n')  # A reload cannot change the saved choice.
             assert again == ident
             roles = R.view(preview, ident)['deliberation-roles']
-            assert 'judge' not in roles, roles  # F-AGT-1, TECHNICAL 9.4
+            assert roles == ['judge'], roles  # F-AGT-1: the saved choice is made on a new board.
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(Path(directory) / 'triage')],
                            env=env, capture_output=True)

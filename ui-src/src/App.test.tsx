@@ -243,6 +243,18 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.open-board', expect.objectContaining({ 'deliberation-roles': ['proposer'] })));
     dispose();
   });
+  it('f1_2_existing_board_shows_its_saved_judge_choice', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const saved = { ...sample, 'deliberation-roles': ['judge'] };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : saved })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('section[aria-label="Source"] input[type="checkbox"]')];
+    await vi.waitFor(() => expect(boxes().map(box => box.checked)).toEqual([false, true]));
+    expect(boxes().every(box => box.disabled)).toBe(true);
+    expect(host.textContent).toContain('Judge choice is saved when a new board is created');
+    dispose();
+  });
   it('ac2_ac5_lists_the_tested_top_and_tests_again', async () => {
     localStorage.setItem('triage-board', sample.id);
     const tested = { ...sample, tested: [{ subject: 'item:1', question: 'q:9', answer: 400, 'holds-up': 4200 }, { subject: 'item:2', question: 'q:10', answer: null, 'holds-up': null }], 'test-issue': 'not_granted' };

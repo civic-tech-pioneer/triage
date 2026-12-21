@@ -58,6 +58,9 @@ struct Board {
     /// retries them (F-TOP-1).
     #[serde(default)]
     ungoverned: BTreeSet<String>,
+    /// Judge questions held until the owner enables Deliberation's roles and retries.
+    #[serde(default)]
+    judge_pending: BTreeSet<String>,
     #[serde(default)]
     answers: BTreeMap<String, u16>,
     /// The "holds up" milli last drafted per item (TECHNICAL 2).
@@ -461,7 +464,7 @@ async fn after_import(id: &str) -> Result<(), String> {
         },
     )
     .await?;
-    let _ = test_top(id).await;
+    let _ = test_top(id, false).await;
     Ok(())
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
@@ -675,9 +678,29 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
 }
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
-async fn test_top(id: &str) -> Result<(), String> {
+async fn test_top(id: &str, manual: bool) -> Result<(), String> {
     let mut board = board(id)?;
-    let result = open_and_bridge(&mut board).await;
+    let pending = if manual {
+        board.judge_pending.clone()
+    } else {
+        BTreeSet::new()
+    };
+    let mut result = open_and_bridge(&mut board).await;
+    if result.is_ok() {
+        for subject in pending {
+            if let Some(question) = board.questions.get(&subject) {
+                if let Err(reason) = deliberation_adapter::resume(&board.space, question).await {
+                    result = Err(reason);
+                    break;
+                }
+                board.judge_pending.remove(&subject);
+                if let Err(reason) = update(board.clone()) {
+                    result = Err(reason);
+                    break;
+                }
+            }
+        }
+    }
     let mut saved = self::board(id)?;
     saved.test_issue = result.as_ref().err().cloned();
     update(saved)?;
@@ -692,7 +715,8 @@ async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
         &order,
         |subject| {
             let space = space.clone();
-            async move { deliberation_adapter::open(&space, &subject).await }
+            let judge = roles.iter().any(|role| role == "judge");
+            async move { deliberation_adapter::open(&space, &subject, judge).await }
         },
         |question| {
             let space = space.clone();
@@ -723,12 +747,18 @@ where
     OF: Future<Output = Result<String, String>>,
     GF: Future<Output = Result<(), String>>,
 {
-    for subject in entering_top(order, &board.questions) {
-        let question = open(subject.clone()).await?;
-        record_open(board, subject, question);
+    for (subject, question) in govern_targets(board) {
+        govern(question).await?;
+        record_governed(board, &subject);
         save(board)?;
     }
-    for (subject, question) in govern_targets(board) {
+    for subject in entering_top(order, &board.questions) {
+        let question = open(subject.clone()).await?;
+        if board.deliberation_roles.iter().any(|role| role == "judge") {
+            board.judge_pending.insert(subject.clone());
+        }
+        record_open(board, subject.clone(), question.clone());
+        save(board)?;
         govern(question).await?;
         record_governed(board, &subject);
         save(board)?;
@@ -1107,7 +1137,7 @@ impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
-                let _ = test_top(&board.id).await;
+                let _ = test_top(&board.id, false).await;
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
@@ -1219,6 +1249,7 @@ impl api::Guest for Mod {
             deliberation_roles,
             questions: BTreeMap::new(),
             ungoverned: BTreeSet::new(),
+            judge_pending: BTreeSet::new(),
             answers: BTreeMap::new(),
             held: BTreeMap::new(),
             holds_up: None,
@@ -1530,7 +1561,7 @@ impl api::Guest for Mod {
         Ok(pair.id)
     }
     async fn test_top(board: String) -> Result<(), String> {
-        test_top(&board).await?;
+        test_top(&board, true).await?;
         let _ = triage_changes::board_changed(board.to_owned()).await;
         Ok(())
     }
@@ -2026,6 +2057,40 @@ mod bridge_tests {
         assert_eq!(run(&mut board, true), Ok(()));
         assert_eq!(opened, subjects(&["a"]));
         assert_eq!(governed, subjects(&["q-a", "q-a"]));
+    }
+    #[test]
+    fn r1_1_governs_each_question_before_opening_the_next() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let trace = Rc::new(RefCell::new(Vec::new()));
+        let opening = Rc::clone(&trace);
+        let governing = Rc::clone(&trace);
+        let mut board = Board::default();
+        run_ready(open_and_govern(
+            &mut board,
+            &subjects(&["a", "b", "c"]),
+            |subject| {
+                opening.borrow_mut().push(format!("open:{subject}"));
+                std::future::ready(Ok(format!("q-{subject}")))
+            },
+            |question| {
+                governing.borrow_mut().push(format!("govern:{question}"));
+                std::future::ready(Ok(()))
+            },
+            |_| Ok(()),
+        ))
+        .expect("open and govern");
+        assert_eq!(
+            *trace.borrow(),
+            [
+                "open:a",
+                "govern:q-a",
+                "open:b",
+                "govern:q-b",
+                "open:c",
+                "govern:q-c"
+            ]
+        );
     }
     #[test]
     fn ac3_f_rnk_1_rating_score_and_override_map_to_prior_per_mille() {

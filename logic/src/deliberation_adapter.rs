@@ -17,14 +17,31 @@ fn lens() -> deliberation::Lens {
 }
 
 /// Opens (or, C4's `open` being idempotent per subject, finds) the item's deliberation.
-pub async fn open(space: &str, item: &str) -> Result<String, String> {
-    deliberation::open(
+pub async fn open(space: &str, item: &str, hold_judge: bool) -> Result<String, String> {
+    let question = deliberation::open(
         space.to_owned(),
         Some(item.to_owned()),
         None,
         vec![POSITION.to_string()],
     )
-    .await
+    .await?;
+    if hold_judge {
+        // The first open declares C4's roles. Hold its first round while the owner enables them.
+        match deliberation::pause(space.to_owned(), question.clone()).await {
+            Ok(()) => (),
+            Err(reason) if reason == "invalid_transition:paused:paused" => (),
+            Err(reason) => return Err(reason),
+        }
+    }
+    Ok(question)
+}
+
+pub async fn resume(space: &str, question: &str) -> Result<(), String> {
+    match deliberation::resume(space.to_owned(), question.to_owned()).await {
+        Ok(()) => Ok(()),
+        Err(reason) if reason == "invalid_transition:exploring:exploring" => Ok(()),
+        Err(reason) => Err(reason),
+    }
 }
 
 /// Names the roles the board chose: `proposer` runs the proposer, `judge` the Jev judge.

@@ -6,26 +6,27 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S616: an agent proposes new work onto the board, and only what the person accepts joins the order
-Main line. Sketched 2026-12-21 by Deputy Paper, no separate spec-check: the requirement is new (no F-ITM line covers proposing); the slice writes F-ITM-6 from the ledger line the human agreed on 2026-12-18, as S606 did for T1 (rung 1). Builder Codex, reviewer Claude. The adversary runs (an agent writes new subjects and drafts in the person's name).
-Initiative part: dogfood-triage / T2 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT2). Ledger verbatim: "T2: an agent proposes new work items onto the board; each is a new subject with a draft in Merlijn's name that he accepts or drops (on Attitudes, linked from the board); only accepted ones join the order; nothing is written to the source. Route (a role turn through attitudes, or one AGT-F-58 text turn with triage as the client) is triage's design". Builds on: T1 (S606), attitudes drafts (C-propose, built), AGT-F-58 (built).
+### S618: the person corrects the agents' board order: drag, pin, score (Initiative part: dogfood-triage / T3)
+Main line (dogfood-triage DT3, rank 4; the first triage session is Wed 2026-12-23). Sketched 2026-12-21 ~11:15 UTC by Deputy Scissors. Builder Codex, reviewer Claude. No separate spec-check: the slice rewrites F-AGT-2 from the ledger line agreed 2026-12-18 (round 1, ranking and triage), as S606 and S616 wrote theirs (rung 1). The adversary runs (TECHNICAL 9: a statement in the person's name).
+Initiative part: dogfood-triage / T3 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT3 T3). Ledger verbatim: "T3: a drag on the board states the two relations with its new neighbours in ranking, a pin states a pin, a score states a rating, all for the person; people-first becomes a board's default lens (F-AGT-2 rewritten); the disagreement questions in the board's worklist". Builds on T1 (S606), K1a (ranking S599), R1 (rating S600), A1 (attitudes S602): all merged. Contracts C-pf-rank (ranking), C-pf-rate (rating) and C-pf-lens (attitudes) as in the ledger, verbatim there; triage is their consumer.
 
 Outcomes:
-1. From the board, the person asks an agent to propose new work items; each proposal becomes a new board subject with a draft in the person's name, never an item in the order until accepted (F-ITM-6, written by this slice).
-2. The board lists the proposals apart from the order, each linking to Attitudes where the person accepts or drops it; an accepted one joins the order and is rated and compared like any item; a dropped one leaves no trace in the order.
-3. Nothing is written to the source; a reload of the source neither removes nor duplicates an accepted proposal (F-ITM-2, F-ITM-3).
-4. A proposal's title and body are bounded and escaped like an imported entry (F-ITM-5); an agent cannot make an item enter the order, change another item, or confirm its own draft.
-5. A kept served regression in `proof` runs outcomes 1 to 4 with the mock harness (no real Claude).
+1. On the board the person moves an item to a new place (drag at 1280 px; a keyboard and a move-up/move-down control at 375 px); triage states the two relations with its new neighbours in ranking for the person, and the order under the people-first lens keeps them while comparers work (C-pf-rank; F-AGT-2 as rewritten).
+2. The person pins an item: it stands first under people first, an item added later lands below it, and unpinning returns it to the agents' place (C-pf-rank).
+3. The person scores an item on a dimension; under people first that cell's score is theirs, not the agents' (C-pf-rate).
+4. People first is a new board's default lens, offered through the shared kit's lens switch beside people, agents and both (F-AGT-2, C-pf-lens); the board's worklist shows ranking's and rating's disagreement questions for the person's own relations, pins and scores (F-AGT-3).
+5. Until C-pf-self lands (attitudes A2, ranking K1c, rating R1b, triage T3b), each drag, pin and score is a draft in the person's name, confirmed in Attitudes like a proposal (F-TOP-4), and counts once confirmed; the board says so where the person acts. A kept served regression runs outcomes 1 to 4 on the pinned providers with the mock harness.
 
-Touches: triage `logic/` (proposer turn, proposal subjects, order filter), `ui-src/`/`ui/` (a proposals list on the board), `tests/`, `design/FUNCTIONAL.md` (F-ITM-6), `design/TECHNICAL.md`. Interfaces: none new; uses attitudes C-propose and agentic-harness AGT-F-58 as built; the route between them is triage's design, recorded in TECHNICAL.
-Design: the proposals list follows the S606 board page (factory/screens/S345); the deputy compares the board at 375 and 1280 px against main.
-Constraints: no real Claude or key in any cloud test; an attitudes or agentic-harness bug goes to that project as an issue; nothing written to the source.
-
-
+Touches: triage `logic/` (statements to ranking and rating, default lens), `ui-src/`/`ui/` (order rows: move, pin, score; lens switch), `tests/`, `design/FUNCTIONAL.md` (F-AGT-2), `design/TECHNICAL.md`, provider pins (rating `mods:rating@0.3.0`, re-pinned here per rating's S600 decision; ranking main with S599/S605/S617).
+Interfaces: none new; consumes C-pf-rank, C-pf-rate, C-pf-lens as built.
+Design: no new layout. The board as built (factory/screens/S345, the S606 board and S616 proposals card), ranking's own page for how a move and a pin look (ranking screenshots/S301-ladder-*.png and the S605 pin mark), and the attitudes ui-kit (copied, kit-sync). Each order row gains a move handle and a pin control in the kit's style; a score uses rating's cell control if the kit has one. deputy compares at 375 and 1280 px, light and dark, against main.
+Constraints: fakes only (no real Claude, Jev or key); no ranking, rating or attitudes file edited (a gap there is BLOCKED with the exact call missing); nothing written to the source.
 
 ## Done
 
 ## Deputy decisions
+- 2026-12-21 (Deputy Scissors, rung 1) S616: r1 accepted R1.1 (declare reads item), R1.2 (retracting an accepted proposal leaves the item), R1.4 (get snapshot race), R1.6 (proposer profile tool-less is the harness's); r2 stalled, narrowed F2.1 to a grant check before the turn; accepted R2.1 (blank-rendering titles), R2.3 (duplicate draft race); r3 accepted R3.1 (partial grant spends the turn, #180 records it). Undo: each is a 9.5 line; close it in an upkeep slice.
+- 2026-12-21 (Deputy Scissors, rung 1) S618 sketched without its own spec-check; it rewrites F-AGT-2 from the agreed ledger line. Design given as references (board as built, ranking's ladder and pin mark, the kit), as S605 did, not a new mockup. Undo: a design slice first.
 - 2026-12-21 (Deputy Paper, rung 1, S616 sketch): T2's requirement F-ITM-6 is written by the slice from the ledger line agreed 2026-12-18 (as S606 for T1); no separate spec-change PR. Undo: amend the requirement in a spec-change.
 - 2026-12-21 (Deputy Paper) S613 merged on r4 approve (r1 3/4, r2 2/4 stalled, r3 1/6, r4 0/5) with the adversary BREACHED (5) graded polish by the review: each finding is main's setup behaviour (narrowed by r3) or needs two events (a refusal plus a change of mind or reload); none crosses TECHNICAL 9.4 on an ordinary path. user-sim ACCEPTED. r2 stall resolved in the provider (deliberation S614). Accepted R1.1/R2.1/R3.2 (open-to-govern interval), R4.1, R4.2. Undo: #176.
 - 2026-12-20 (Deputy Paper) S610 r1: R1.1 to R1.3 accepted (a holder of the host's MCP token reads every board triage holds; the grant is the providers', per space; recorded TECHNICAL 9.1 Not protected). P1.5 deferred to #171.

@@ -421,3 +421,19 @@ Outcomes:
 Touches: triage `logic/` (the export), its `wit/`, `tests/`, `design/FUNCTIONAL.md`, `design/TECHNICAL.md` (sections 1 and 9). No page change.
 Constraints: read only. It reads through the same ranking and rating calls the page uses, adds no state, and returns no body text beyond what the page shows. A security boundary (TECHNICAL 9, caller grants): the adversary runs. Edit no provider file; a provider bug goes to that project as an issue.
 - Done 2026-12-20 (triage#170, 99de87fc): an agent with the toolset reads a board's order, titles, links and sureness through one `read-order` call, refused when rating or ranking lack the grant (F-OUT-3). Builder Codex, reviewer Claude, 2 rounds (r1 1/8, r2 0/2). Accepted R1.1-R1.3. Polish #171, #172.
+
+### S616: an agent proposes new work onto the board, and only what the person accepts joins the order — done
+Main line. Sketched 2026-12-21 by Deputy Paper, no separate spec-check: the requirement is new (no F-ITM line covers proposing); the slice writes F-ITM-6 from the ledger line the human agreed on 2026-12-18, as S606 did for T1 (rung 1). Builder Codex, reviewer Claude. The adversary runs (an agent writes new subjects and drafts in the person's name).
+Initiative part: dogfood-triage / T2 ([ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md), line DT2). Ledger verbatim: "T2: an agent proposes new work items onto the board; each is a new subject with a draft in Merlijn's name that he accepts or drops (on Attitudes, linked from the board); only accepted ones join the order; nothing is written to the source. Route (a role turn through attitudes, or one AGT-F-58 text turn with triage as the client) is triage's design". Builds on: T1 (S606), attitudes drafts (C-propose, built), AGT-F-58 (built).
+
+Outcomes:
+1. From the board, the person asks an agent to propose new work items; each proposal becomes a new board subject with a draft in the person's name, never an item in the order until accepted (F-ITM-6, written by this slice).
+2. The board lists the proposals apart from the order, each linking to Attitudes where the person accepts or drops it; an accepted one joins the order and is rated and compared like any item; a dropped one leaves no trace in the order.
+3. Nothing is written to the source; a reload of the source neither removes nor duplicates an accepted proposal (F-ITM-2, F-ITM-3).
+4. A proposal's title and body are bounded and escaped like an imported entry (F-ITM-5); an agent cannot make an item enter the order, change another item, or confirm its own draft.
+5. A kept served regression in `proof` runs outcomes 1 to 4 with the mock harness (no real Claude).
+
+Touches: triage `logic/` (proposer turn, proposal subjects, order filter), `ui-src/`/`ui/` (a proposals list on the board), `tests/`, `design/FUNCTIONAL.md` (F-ITM-6), `design/TECHNICAL.md`. Interfaces: none new; uses attitudes C-propose and agentic-harness AGT-F-58 as built; the route between them is triage's design, recorded in TECHNICAL.
+Design: the proposals list follows the S606 board page (factory/screens/S345); the deputy compares the board at 375 and 1280 px against main.
+Constraints: no real Claude or key in any cloud test; an attitudes or agentic-harness bug goes to that project as an issue; nothing written to the source.
+- Done 2026-12-21 (PR #179, rebase b8683913; builder Codex, reviewer Claude; 3 rounds: r1 4/8, r2 2/4 stalled (narrowed: grant checked before the turn), r3 0/4; adversary BREACHED r1 (2), r2 (1, R2.1 accepted), r3 (1, R3.1 accepted); user-sim ACCEPTED r3; ~5 h from PR to merge). Digest: from the board the person asks an agent for new work; each proposal is a draft in their name, listed apart from the order and decided in Attitudes; only accepted ones join the order. Upkeep: #180 (record R3.1), #181-#184 polish; attitudes#229, #230.

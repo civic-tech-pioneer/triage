@@ -56,10 +56,11 @@ def main():
         assert not initial['tested'], initial  # F-TOP-1: no unsolicited top questions
         # Give all three items stated scores and confirm their ranking priors, so
         # the correction remains visible after a later pin is removed.
-        for subject, milli in ((a, 7000), (b, 5000), (c, 3000)):
+        for subject, milli, effort in ((a, 7000, 2000), (b, 5000, 4000), (c, 3000, 6000)):
             for dimension in initial['dimensions']:
                 retry(preview, space, 'api.rate', {'board': board, 'subject': subject,
-                    'dimension': dimension['id'], 'milli': milli})
+                    'dimension': dimension['id'],
+                    'milli': effort if dimension['name'] == 'effort' else milli})
         confirm(preview, space)
         for _ in range(20):
             confirm(preview, space)

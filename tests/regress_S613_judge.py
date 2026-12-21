@@ -145,12 +145,13 @@ def main():
                 ok(preview, 'triage', 'api.prefer', {
                     'board': ident, 'a': first, 'b': second, 'choice': 'a'})
                 confirm(preview, space)
-            # A modest stated rating gives the fourth item a close prior without
+            # A modest stated value and cost gives the fourth item a close prior without
             # putting it in the top before the crux answer changes the third.
             for dimension in view(preview, ident)['dimensions']:
-                if dimension['name'] in ('importance', 'urgency'):
+                if dimension['name'] in ('importance', 'urgency', 'effort'):
                     ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[3],
-                        'dimension': dimension['id'], 'milli': 4000})
+                        'dimension': dimension['id'],
+                        'milli': 5000 if dimension['name'] == 'effort' else 4000})
                     confirm(preview, space)
             for _ in range(8):
                 confirm(preview, space)

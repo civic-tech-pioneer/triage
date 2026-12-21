@@ -66,10 +66,12 @@ def main():
                     failures.append((f'regress_S345_get_{population}', str(view)[:300]))
             if 'ok' in views['both'] and len(views['both']['ok']['items']) >= 6:
                 current = views['both']['ok']
-                importance = next(dim['id'] for dim in current['dimensions'] if dim['name'] == 'importance')
                 subject = current['items'][5]['subject']
-                rated = call(preview, 'triage', 'api.rate', {'board': board, 'subject': subject, 'dimension': importance, 'milli': 8000})
-                assert 'ok' in rated, rated
+                for name, milli in [('importance', 8000), ('urgency', 8000), ('effort', 2000)]:
+                    dimension = next(dim['id'] for dim in current['dimensions'] if dim['name'] == name)
+                    rated = call(preview, 'triage', 'api.rate', {'board': board, 'subject': subject,
+                        'dimension': dimension, 'milli': milli})
+                    assert 'ok' in rated, rated
                 drafts = call(preview, 'attitudes', 'api.drafts', {'space': SPACE})['ok']
                 confirmed = call(preview, 'attitudes', 'owner.confirm', {'space': SPACE,
                     'decisions': [{'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts]})

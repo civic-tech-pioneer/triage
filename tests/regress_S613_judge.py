@@ -222,6 +222,12 @@ def main():
             assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
             entrant = items[3]
             assert set(row['subject'] for row in changed['order'][:3]) - set(row['subject'] for row in top) == {entrant}
+            # The order read can win the race with its order-changed event.
+            for _ in range(10):
+                changed = view(preview, ident)
+                if entrant in {row['subject'] for row in changed['tested']}:
+                    break
+                time.sleep(1)
             assert {row['subject']: row['question'] for row in changed['tested']}[entrant] not in questions.values()
             # F2.2: an entrant opened by order_changed speaks without Test the top.
             wait_for_jev(preview, space, {row['subject']: row['question'] for row in changed['tested']}[entrant])

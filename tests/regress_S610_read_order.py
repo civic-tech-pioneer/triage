@@ -88,7 +88,7 @@ def main():
             assert 'ok' in opened, opened
             board = opened['ok']
             approve(preview, 's610')
-            initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+            initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             subjects = [item['subject'] for item in initial['items']]
             dimension = initial['dimensions'][0]['id']
             rated = page(preview, 'triage', 'api.rate', {
@@ -108,7 +108,7 @@ def main():
             })
             assert 'ok' in confirmed, confirmed
             for _ in range(30):
-                before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+                before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
                 if before['order']:
                     break
                 time.sleep(0.2)
@@ -126,7 +126,7 @@ def main():
                 })
                 assert 'ok' in confirmed, confirmed
             assert not drafts, drafts
-            before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok']
+            before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             rows = tool(preview, 'read-order', {'board': board})
             assert len(rows) == 3, rows  # F-OUT-3: every active item
             assert 'private body' not in json.dumps(rows), rows
@@ -139,9 +139,9 @@ def main():
             for index, ordered in enumerate(before['order']):
                 assert rows[index]['place'] == index + 1 and rows[index]['sureness'] == ordered['certainty']
             assert all(row['place'] is None and row['sureness'] == 'not placed yet' for row in rows[len(placed):])
-            copied = page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'both'}})['ok']
+            copied = page(preview, 'triage', 'api.copy-order', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             assert copied == '\n'.join(f"{row['place']}. [{row['title']}]({row['link']})" for row in rows[:len(placed)])  # F-OUT-1, F-OUT-3
-            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
+            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok'] == before
             assert page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok'] == []
             withdrawn = page(preview, 'attitudes', 'owner.withdraw', {'space': 's610', 'identity': 'local/ranking'})
             assert 'ok' in withdrawn, withdrawn
@@ -151,7 +151,7 @@ def main():
             assert 'First' not in json.dumps(denied), denied
             assert page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok'] == []
             approve(preview, 's610')
-            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})['ok'] == before
+            assert page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok'] == before
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
                            env=env, capture_output=True, timeout=30)

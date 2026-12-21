@@ -58,6 +58,32 @@ describe('S618 board corrections', () => {
     expect([...host.querySelectorAll('ol.work li')].filter(row => row.textContent?.includes('Review this relation or pin in Ranking'))).toHaveLength(2);
     dispose();
   });
+  it('s618_ac1_f_agt_2_keyboard_and_drag_use_the_same_neighbour_call', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const second = { subject: 'item:2', title: 'Repair bridge', body: '', link: '', gone: false };
+    const view = { ...sample, items: [...sample.items, second], order: [...sample.order,
+      { subject: second.subject, title: second.title, 'score-milli': 0, certainty: '', comparisons: 0 }] };
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label^="Move Repair bridge;"]')).not.toBeNull());
+    const handle = host.querySelector<HTMLInputElement>('[aria-label^="Move Repair bridge;"]')!;
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
+      { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
+    await vi.waitFor(() => expect(handle.disabled).toBe(false));
+    const transfer = { value: '', setData(_kind: string, value: string) { this.value = value; }, getData() { return this.value; } };
+    const start = new Event('dragstart', { bubbles: true });
+    Object.defineProperty(start, 'dataTransfer', { value: transfer });
+    handle.dispatchEvent(start);
+    expect(transfer.value).toBe('item:2');
+    const drop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, 'dataTransfer', { value: transfer });
+    host.querySelector<HTMLElement>('.order li[data-subject="item:1"]')!.dispatchEvent(drop);
+    await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.move-item')).toHaveLength(2));
+    dispose();
+  });
 });
 describe('triage page', () => {
   it('ac2_F_RAT_2_F_RNK_2_shows_quadrant_score_order_certainty_and_merged_work', async () => {

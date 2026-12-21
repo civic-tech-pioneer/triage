@@ -34,6 +34,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn adv_s616_body_over_store_bound_passes_parse() {
+        let body = "\u{20ac}".repeat(4000);
+        let answer = format!("[{{\"title\":\"First ok\",\"body\":\"x\"}},{{\"title\":\"Second\",\"body\":\"{body}\"}}]");
+        assert!(answer.len() <= 32_768 && body.len() > 8192);
+        assert!(parse(&answer).is_err(), "an answer attitudes will refuse must be refused before any subject");
+    }
+
+    #[test]
+    fn adv_s616_invisible_title() {
+        for title in ["\u{200b}", "\u{2060}\u{200d}", "\u{feff}", "\u{3164}", "\u{202e}"] {
+            let answer = format!("[{{\"title\":\"{title}\",\"body\":\"hidden work\"}}]");
+            assert!(parse(&answer).is_err(), "invisible title {title} accepted");
+        }
+    }
+
+    #[test]
     fn ac4_f_itm_5_rejects_malformed_and_oversized_answers() {
         parse("[{\"title\":\"A\",\"body\":\"B\"}]").expect("valid proposal");
         assert!(parse("[{\"title\":\"\",\"body\":\"B\"}]").is_err());

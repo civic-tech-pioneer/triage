@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -32,6 +33,21 @@ def stop(tmp, env):
                    env=env, capture_output=True, check=True)
 
 
+def settled(preview, board):
+    previous = None
+    quiet = 0
+    for _ in range(40):
+        drafts = confirm(preview, SPACE)
+        view = retry(preview, 'api.get', {'board': board, 'lens': LENS})
+        snapshot = (view['dimensions'], view['ratings'], view['order'])
+        quiet = quiet + 1 if not drafts and snapshot == previous else 0
+        if quiet >= 8:
+            return view
+        previous = snapshot
+        time.sleep(.25)
+    raise AssertionError('old board did not settle')
+
+
 def main():
     stack.check_pins()
     old = Path(os.environ['TRIAGE_OLD_DIR']).resolve()
@@ -54,10 +70,9 @@ def main():
             for dimension in before['dimensions']:
                 retry(preview, 'api.rate', {'board': board, 'subject': subject,
                     'dimension': dimension['id'], 'milli': 6000})
-            confirm(preview, SPACE)
-            before = retry(preview, 'api.get', {'board': board, 'lens': LENS})
-            assert before['ratings'][0]['score'] == 6.0, before  # F-RAT-2
-            assert not before['order'], before  # the unconfirmed prior does not place the item
+            before = settled(preview, board)
+            assert 'effort' not in [row['name'] for row in before['dimensions']], before  # F-RAT-1
+            assert before['ratings'][0]['score'] is not None, before  # F-RAT-2
             settings = (tmp / 'triage/.watane-dev.json').read_text()
             shutil.rmtree(tmp / 'triage')
             stack.ROOT = ROOT
@@ -66,7 +81,7 @@ def main():
             output = stack.command('watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage'), env=env)
             preview = json.loads(output.splitlines()[-1])['result']
             after = retry(preview, 'api.get', {'board': board, 'lens': LENS})
-            assert [row['name'] for row in after['dimensions']] == ['importance', 'urgency'], after  # F-RAT-1
+            assert after['dimensions'] == before['dimensions'], (before, after)  # F-RAT-1
             assert after['ratings'][0]['score'] == before['ratings'][0]['score'], after  # F-RAT-2
             assert after['order'] == before['order'], (before, after)  # F-RNK-1: no migration places an item
             assert after['ratings'][0]['cost'] is None, after

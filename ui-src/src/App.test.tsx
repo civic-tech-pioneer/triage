@@ -24,11 +24,19 @@ describe('S618 board corrections', () => {
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Repair bridge up"]')).not.toBeNull());
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="Voices"]')?.value).toBe('people-first');
     (host.querySelector('[aria-label="Move Repair bridge up"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item', { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
     await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="Pin Repair lights"]')?.disabled).toBe(false));
     host.querySelector<HTMLInputElement>('[aria-label="Pin Repair lights"]')?.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.pin', { board: sample.id, subject: 'item:1', pinned: true }));
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="Unpin Repair lights"]')?.disabled).toBe(false));
+    host.querySelector<HTMLInputElement>('[aria-label="Unpin Repair lights"]')?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.pin', { board: sample.id, subject: 'item:1', pinned: false }));
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('[aria-label="Move Repair lights down"]')?.disabled).toBe(false));
+    host.querySelector<HTMLInputElement>('[aria-label="Move Repair lights down"]')?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
+      { board: sample.id, subject: 'item:1', before: 'item:2', after: '' }));
     await vi.waitFor(() => expect(host.textContent).toContain('Confirm it in Attitudes'));
     dispose();
   });
@@ -73,15 +81,36 @@ describe('S618 board corrections', () => {
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
       { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
     await vi.waitFor(() => expect(handle.disabled).toBe(false));
-    const transfer = { value: '', setData(_kind: string, value: string) { this.value = value; }, getData() { return this.value; } };
+    const transfer = { kind: '', value: '', types: [] as string[], setData(kind: string, value: string) { this.kind = kind; this.value = value; this.types = [kind]; }, getData(kind: string) { return kind === this.kind ? this.value : ''; } };
     const start = new Event('dragstart', { bubbles: true });
     Object.defineProperty(start, 'dataTransfer', { value: transfer });
     handle.dispatchEvent(start);
+    expect(transfer.kind).toBe('application/x-triage-order-subject');
     expect(transfer.value).toBe('item:2');
     const drop = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', { value: transfer });
     host.querySelector<HTMLElement>('.order li[data-subject="item:1"]')!.dispatchEvent(drop);
     await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.move-item')).toHaveLength(2));
+    const external = { getData: (kind: string) => kind === 'text/plain' ? 'item:2' : '', types: ['text/plain'] };
+    const otherDrop = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(otherDrop, 'dataTransfer', { value: external });
+    host.querySelector<HTMLElement>('.order li[data-subject="item:1"]')!.dispatchEvent(otherDrop);
+    expect(call.mock.calls.filter(([name]) => name === 'api.move-item')).toHaveLength(2);
+    dispose();
+  });
+  it('s618_r1_f1_1_unplaced_items_keep_move_and_pin_controls', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const second = { subject: 'item:2', title: 'Repair bridge', body: '', link: '', gone: false };
+    const view = { ...sample, population: 'people-first' as const, items: [...sample.items, second], order: [] };
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Repair bridge up"]')).not.toBeNull());
+    host.querySelector<HTMLInputElement>('[aria-label="Move Repair bridge up"]')?.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
+      { board: sample.id, subject: 'item:2', before: '', after: 'item:1' }));
+    expect(host.querySelector('[aria-label="Pin Repair bridge"]')).not.toBeNull();
     dispose();
   });
 });
@@ -122,7 +151,20 @@ describe('triage page', () => {
     await vi.waitFor(() => expect(host.querySelector('select')).not.toBeNull());
     const select = host.querySelector('select')!;
     select.value = 'people'; select.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.get', { board: sample.id, lens: { population: 'people' } }));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.get', { board: sample.id, lens: { population: 'people', basis: 'both' } }));
+    dispose();
+  });
+  it('s618_r1_p1_2_passes_selected_basis_to_set_lens', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : sample }));
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('[aria-label="Basis"]')).not.toBeNull());
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="Basis"]')!;
+    select.value = 'opinion'; select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.set-lens',
+      { board: sample.id, lens: { population: 'both', basis: 'opinion' } }));
     dispose();
   });
   it('f1_3_compares_an_offered_worklist_pair', async () => {

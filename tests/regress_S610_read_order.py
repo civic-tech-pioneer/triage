@@ -2,6 +2,8 @@
 import json
 import importlib.util
 import os
+import sys
+sys.dont_write_bytecode = True
 import shutil
 import subprocess
 import tempfile
@@ -89,6 +91,7 @@ def main():
             board = opened['ok']
             approve(preview, 's610')
             initial = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
+            assert not initial['order'], initial  # F-OUT-3: unscored items are not placed
             subjects = [item['subject'] for item in initial['items']]
             dimension = initial['dimensions'][0]['id']
             rated = page(preview, 'triage', 'api.rate', {
@@ -107,31 +110,33 @@ def main():
                 ],
             })
             assert 'ok' in confirmed, confirmed
-            for _ in range(30):
-                before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
-                if before['order']:
-                    break
-                time.sleep(0.2)
-            assert before['order'], 'confirmed comparison should place items'
-            assert before['ratings'], 'confirmed rating should be visible before reads'
-            # Confirm bridge drafts created by the earlier comparison before checking read purity.
+            # A score's ranking prior is another draft. Confirm it before expecting a placed row.
             for _ in range(10):
                 drafts = page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
                 if not drafts:
-                    break
+                    time.sleep(0.2)
+                    continue
                 confirmed = page(preview, 'attitudes', 'owner.confirm', {
                     'space': 's610', 'decisions': [
                         {'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts
                     ],
                 })
                 assert 'ok' in confirmed, confirmed
-            assert not drafts, drafts
+            for _ in range(30):
+                before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
+                if before['order']:
+                    break
+                time.sleep(0.2)
+            assert before['order'], 'confirmed score and prior should place an item'
+            assert before['ratings'], 'confirmed rating should be visible before reads'
+            assert not page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
             before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             rows = tool(preview, 'read-order', {'board': board})
             assert len(rows) == 3, rows  # F-OUT-3: every active item
             assert 'private body' not in json.dumps(rows), rows
             items = {item['subject']: item for item in before['items']}
             placed = {row['subject'] for row in before['order']}
+            assert len(placed) < len(rows), rows  # F-OUT-3: unplaced items keep no numbered place
             expected = [items[row['subject']] for row in before['order']]
             expected += [item for item in before['items'] if item['subject'] not in placed]
             assert [row['title'] for row in rows] == [item['title'] for item in expected]

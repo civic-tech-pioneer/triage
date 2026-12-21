@@ -24,8 +24,10 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }
 .order { padding-left: 1.5rem; }
 .order li { margin: .9rem 0; width: 100%; }
-.order-controls { display: flex; flex-wrap: wrap; gap: .25rem; margin: .4rem 0; }
-.order-controls input[type=button] { padding: .25rem .5rem; min-width: 2rem; width: auto; color: var(--kit-accent-ink); background: var(--kit-accent); cursor: pointer; }
+.order-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem; }
+.order-controls { display: inline-flex; flex-wrap: wrap; gap: .2rem; }
+.order-controls input[type=button] { padding: .2rem .4rem; min-width: 2rem; width: auto; color: var(--kit-accent); background: transparent; border-color: var(--kit-border); cursor: pointer; }
+.order-controls input[type=button]:hover:not(:disabled) { background: var(--kit-surface-2); }
 .panel .order-controls input[type=button] { width: auto; }
 .order-controls input[type=button]:disabled { opacity: .5; cursor: default; }
 .order-controls .move-handle { cursor: grab; }

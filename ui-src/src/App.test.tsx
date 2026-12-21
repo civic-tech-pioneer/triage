@@ -37,33 +37,15 @@ describe('S618 board corrections', () => {
     host.querySelector<HTMLInputElement>('[aria-label="Move Repair lights down"]')?.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
       { board: sample.id, subject: 'item:1', before: 'item:2', after: '' }));
-    await vi.waitFor(() => expect(host.textContent).toContain('Confirm it in Attitudes'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Confirm the new relations in Attitudes'));
     dispose();
   });
-  it('s618_ac4_f_agt_3_keeps_rating_work_when_ranking_review_refused', async () => {
+  it('s618_ac4_f_agt_3_keeps_rating_work_visible', async () => {
     localStorage.setItem('triage-board', sample.id);
-    const view = { ...sample, 'ranking-review-unavailable': true };
-    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view })), on: vi.fn() };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : sample })), on: vi.fn() };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Different ratings'));
-    expect(host.textContent).toContain('Ranking’s review questions are on');
-    expect(host.querySelector('section[aria-label="Worklist"] a[href*="ranking"]')).not.toBeNull();
-    dispose();
-  });
-  it('s618_ac4_f_agt_3_shows_allowed_relation_and_pin_review_rows', async () => {
-    localStorage.setItem('triage-board', sample.id);
-    const view = { ...sample, 'ranking-review-unavailable': false, work: [...sample.work,
-      { subject: 'item:1', other: 'item:2', need: 'review', reason: 'relation', priority: 1000, source: 'ranking' },
-      { subject: 'item:1', other: 'item:2', need: 'review', reason: 'pin', priority: 1000, source: 'ranking' }] };
-    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : view })), on: vi.fn() };
-    const host = document.createElement('div'); document.body.append(host);
-    const dispose = render(() => <App />, host);
-    await vi.waitFor(() => expect(host.querySelectorAll('ol.work li')).toHaveLength(3));
-    expect(host.textContent).toContain('relation');
-    expect(host.textContent).toContain('pin');
-    expect(host.textContent).not.toContain('Ranking’s review questions are on');
-    expect([...host.querySelectorAll('ol.work li')].filter(row => row.textContent?.includes('Review this relation or pin in Ranking'))).toHaveLength(2);
     dispose();
   });
   it('s618_ac1_f_agt_2_keyboard_and_drag_use_the_same_neighbour_call', async () => {

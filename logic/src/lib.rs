@@ -865,20 +865,12 @@ fn move_relations(
             .ok_or("invalid_move")?
             + 1
     };
-    // A prior confirmed relation can put the two requested neighbours in the
-    // opposite order. The drag still states the person's new local order.
-    let reversed = !after.is_empty()
-        && remaining
-            .iter()
-            .position(|item| item.as_str() == after)
-            .is_some_and(|after_at| after_at < position.saturating_sub(1));
     if before == after
-        || (!reversed
-            && remaining
-                .get(position)
-                .map(|item| item.as_str())
-                .unwrap_or("")
-                != after)
+        || remaining
+            .get(position)
+            .map(|item| item.as_str())
+            .unwrap_or("")
+            != after
     {
         return Err("invalid_move".into());
     }
@@ -1092,7 +1084,7 @@ async fn merged_work(
     lens: &api::Lens,
     places: &BTreeMap<String, usize>,
     names: &BTreeMap<String, String>,
-) -> Result<(Vec<api::Work>, bool), String> {
+) -> Result<Vec<api::Work>, String> {
     let mut work = Vec::new();
     for item in rating::worklist(board.scale.to_owned(), rating_lens(lens), None).await? {
         if names
@@ -1130,18 +1122,6 @@ async fn merged_work(
             source: "ranking".into(),
         });
     }
-    let (review, ranking_review_unavailable) =
-        ranking_adapter::review_questions(&board.ranking).await?;
-    for pair in review {
-        work.push(api::Work {
-            subject: pair.a,
-            other: Some(pair.b),
-            need: pair.need,
-            reason: pair.reason,
-            priority: normalize_ranking_priority(pair.priority),
-            source: "ranking".into(),
-        });
-    }
     for (subject, question) in &board.questions {
         for crux in deliberation_adapter::cruxes(&board.space, question).await? {
             work.push(api::Work {
@@ -1155,7 +1135,7 @@ async fn merged_work(
         }
     }
     sort_work(&mut work, places);
-    Ok((work, ranking_review_unavailable))
+    Ok(work)
 }
 /// The group of a work row: the disagreements, close pairs and cruxes of F-AGT-3 first (0), then
 /// the coverage rows of rating (`rate`) and ranking (`cover`) (1).
@@ -1842,8 +1822,7 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let (work, ranking_review_unavailable) =
-            merged_work(&board, &lens, &places, &names).await?;
+        let work = merged_work(&board, &lens, &places, &names).await?;
         let judge_board = board.deliberation_roles.iter().any(|role| role == "judge");
         // Waiting is advisory: a failed C4 read must not hide the rest of the board.
         let roots = if judge_board && !board.questions.is_empty() {
@@ -1892,7 +1871,6 @@ impl api::Guest for Mod {
             ratings,
             order,
             work,
-            ranking_review_unavailable,
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
             population: population(&board.population),

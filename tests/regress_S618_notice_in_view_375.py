@@ -23,6 +23,12 @@ const [url] = JSON.parse(process.argv[1]);
     ['score', async () => { const s = page.getByLabel('Delta: urgency', { exact: true }); await s.scrollIntoViewIfNeeded(); await s.selectOption({ label: '5' }); }, 'Rating'],
   ]) {
     await page.getByLabel('Move Delta up', { exact: true }).waitFor({ timeout: 60000 });
+    // Let the prior action's debounced board-changed read settle before the next tap.
+    await page.waitForTimeout(100);
+    await page.waitForFunction(() => {
+      const move = document.querySelector('[aria-label="Move Delta up"]');
+      return move && !move.disabled;
+    });
     await act();
     const notice = page.locator('.panel', { has: page.getByRole('heading', { name: panel, exact: true }) })
       .locator('[role=status]').filter({ hasText: /drafted/ });

@@ -141,14 +141,6 @@
             "need": "close pair",
             "reason": "uncertain",
             "priority": 900
-          },
-          {
-            "id": "pair:2",
-            "a": "item:2",
-            "b": "item:1",
-            "need": "review",
-            "reason": "pin",
-            "priority": 950
           }
         ]
       },
@@ -406,14 +398,6 @@
               "subject": "item:1"
             },
             {
-              "need": "review",
-              "other": "item:1",
-              "priority": 95,
-              "reason": "pin",
-              "source": "ranking",
-              "subject": "item:2"
-            },
-            {
               "need": "close pair",
               "other": "item:2",
               "priority": 90,
@@ -422,7 +406,6 @@
               "subject": "item:1"
             }
           ],
-          "ranking-review-unavailable": false,
           "basis": "both"
         }
       }

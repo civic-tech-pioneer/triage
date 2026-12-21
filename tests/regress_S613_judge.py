@@ -125,18 +125,6 @@ def main():
                 os.environ['SYSTEM_ONE_MOD_DIR'] = previous
         try:
             space = 's613-judge'
-            # Declare Deliberation's roles before the board opens its first top question.
-            for _ in range(8):
-                setup = call(preview, 'deliberation', 'api.open', {
-                    'space': space, 'subject': None, 'question': 'Judge setup?', 'positions': []})
-                if 'ok' in setup:
-                    break
-                approve(preview, space)
-            assert 'ok' in setup, setup
-            approve(preview, space)
-            for name in ('judge-claim', 'judge-edge'):
-                ok(preview, 'attitudes', 'owner.enable-role', {
-                    'space': space, 'identity': 'local/deliberation', 'name': name, 'enabled': True})
             ident = board(preview, space, ['judge'])
             items = [row['subject'] for row in view(preview, ident)['items']]
             # Confirm comparisons so all four items have a rank under the people-first lens.
@@ -153,6 +141,14 @@ def main():
                     confirm(preview, space)
             for _ in range(8):
                 confirm(preview, space)
+            # Opening the first top declares the judge roles; the questions wait for the owner.
+            test_top(preview, ident, space)
+            assert view(preview, ident)['tested'], 'Test the top should open the questions'
+            names = {r['name'] for r in ok(preview, 'attitudes', 'api.roles', {'space': space})}
+            assert {'judge-claim', 'judge-edge'} <= names, names
+            for name in ('judge-claim', 'judge-edge'):
+                ok(preview, 'attitudes', 'owner.enable-role', {
+                    'space': space, 'identity': 'local/deliberation', 'name': name, 'enabled': True})
             test_top(preview, ident, space)
             first = view(preview, ident)
             assert len(first['order']) == 4, first['order']
@@ -173,15 +169,20 @@ def main():
             other = 's613-no-judge'
             assert not [r for r in ok(preview, 'attitudes', 'api.roles', {'space': other})
                         if r['name'] in ('judge-claim', 'judge-edge') and r['enabled']]
-            quiet = board(preview, other, [], '- Quiet\n- Other\n')
+            quiet = board(preview, other, ['judge'], '- Quiet\n- Other\n')
             quiet_items = [row['subject'] for row in view(preview, quiet)['items']]
             ok(preview, 'triage', 'api.prefer', {'board': quiet, 'a': quiet_items[0], 'b': quiet_items[1], 'choice': 'a'})
             confirm(preview, other)
             test_top(preview, quiet, other)
+            test_top(preview, quiet, other)  # Resume Jev while both roles stay off.
             for row in view(preview, quiet)['tested']:
                 assert ok(preview, 'deliberation', 'api.governance', {
-                    'space': other, 'question': row['question']})['judges'] == []
-                assert not impressions(preview, other, row['question'], roots(preview, other, row['question'])[0])
+                    'space': other, 'question': row['question']})['judges'] == ['jev']
+            for _ in range(40):
+                time.sleep(0.25)
+            history = ok(preview, 'attitudes', 'api.history', {'space': other,
+                'kinds': ['local/deliberation#deliberation.impression'], 'subjects': None})
+            assert not history, history  # S613-2 AC1: role-off silence, even in storage.
             outgoing = top[2]['subject']
             question = questions[outgoing]
             root = roots(preview, space, question)[0]
@@ -204,9 +205,13 @@ def main():
                 changed = view(preview, ident)
                 if outgoing not in [row['subject'] for row in changed['order'][:3]]:
                     break
+            assert items[3] not in [row['subject'] for row in top], top
             assert outgoing not in [row['subject'] for row in changed['order'][:3]], (first['order'], changed['order'])  # F-TOP-2
             assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
-            assert items[3] in {row['subject'] for row in changed['tested']}  # F-TOP-2 entrant
+            entrant = items[3]
+            assert set(row['subject'] for row in changed['order'][:3]) - set(row['subject'] for row in top) == {entrant}
+            assert {row['subject']: row['question'] for row in changed['tested']}[entrant] not in questions.values()
+            assert question in {row['id'] for row in ok(preview, 'deliberation', 'api.list', {'space': space})}
             print('regress_S613_judge: ok (scripted judge, grants, top and bridge)')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(Path(directory) / 'triage')],

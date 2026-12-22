@@ -205,8 +205,11 @@ and optional web link (empty strings mean absent). The page caller must use
 2048 bytes and, when present, is an HTTP or HTTPS address without whitespace or
 control characters. Triage trims the title, creates an `item` subject, and
 saves it under a private `board:` key before calling both Rating and Ranking.
-A refused provider call leaves that subject pending for a retry with the same
-fields. The board view marks it `made-on-board`. Source reconciliation excludes
+A refused provider call leaves that subject pending but hidden from board views
+and reads. `add-item` and `continue-import` retry every pending board item
+before proceeding; an add with the same fields returns its original subject,
+including after a continuation completes its registration. Only registered
+items are marked `made-on-board` in the board view. Source reconciliation excludes
 these keys, so a reload leaves them active and never writes to the source.
 
 Triage hashes the source and entry's stable id (heading text or issue
@@ -259,7 +262,9 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   the merged worklist, the shared kit's lens switch and the proposals list.
   Its overview table lists every active item under the board's lens, with place,
   sureness, quadrant, effort and value ÷ effort score. A board without effort
-  keeps the columns it has. At 375 px the table scrolls sideways.
+  keeps the columns it has. The table uses the kit's row rules within one
+  panel, with quadrant, effort and score pills. At 375 px it scrolls sideways
+  while the title cell wraps.
   A new board saves `people-first` as its population; older boards keep their
   saved population. Drag or the order row's keyboard and move controls send the
   new predecessor and successor to `move-item`; triage checks that they are
@@ -427,6 +432,10 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    and `list-boards` also names them. Withdrawing a read kind not needed by rating or ranking
    for their own checked reads (for example `subject.item`, `rating.cell`, `ranking.tier`,
    or `triage.item`) can still leave titles and links readable as unplaced rows.
+   Not protected: the page alone sets an item's link; `copy-order` does not
+   escape markdown punctuation in that link. A JSON source already accepts
+   arbitrary links, so a crafted link can change markdown pasted from the
+   person's own clipboard.
    Files: `logic/src/lib.rs` (`read_order`, `order_entries`).
    A proposal declaration reads `triage.item` as well as `triage.proposal` because history resolves both kinds.
 2. **Carried values are drafts.** Everything triage writes into another capability on the person's
@@ -436,7 +445,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
    (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
    `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`).
-   `rate`, `prefer`, `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
+   `add-item`, `rate`, `prefer`, `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
    require `watane:host/caller.identity` to be `page` before reading the board
    or drafting. Internal score-to-prior and answer-to-rating bridges keep
    working from imports and change events through internal functions; they

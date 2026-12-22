@@ -22,10 +22,11 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .add-item label { vertical-align: top; }
 .add-item input { min-width: 13rem; }
 .add-item textarea { min-width: 15rem; }
-.overview .kit-table-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
-.overview table { min-width: 42rem; width: 100%; border-collapse: collapse; }
-.overview th, .overview td { padding: .65rem .8rem; text-align: left; border-bottom: 1px solid var(--kit-border); white-space: nowrap; }
-.overview th:first-child, .overview td:first-child { min-width: 12rem; }
+.overview-scroll { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.overview table { min-width: 42rem; }
+.overview th:first-child, .overview td:first-child { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
+.overview td:nth-child(2) { min-width: 0; }
+.overview td:not(:first-child) { white-space: nowrap; }
 .overview td .tag { margin-left: 0; }
 .overview td small { display: block; color: var(--kit-muted); }
 .toolbar { display: flex; justify-content: space-between; align-items: end; margin: 1.5rem 0; gap: 1rem; }

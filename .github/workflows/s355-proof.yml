@@ -29,6 +29,12 @@ jobs:
           ref: 60c8697ae13599fbf7012f4f0f71f440b75c9675
           path: triage-before-s620
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/triage
+          ref: 8d41b466b31a717120dc59319d27ccab943b5c38
+          path: triage-before-s621
+          persist-credentials: false
       - name: Install watane-dev
         env:
           WATANE_VERSION: 0.1.5-rc.10
@@ -73,6 +79,9 @@ jobs:
         run: python3 tests/regress_S610_read_order.py
         working-directory: triage
       - name: S621 F-ITM-7 F-OUT-3 — board-made item survives source reload
+        env:
+          TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s621
+          S621_BROWSER_PROOF: '1'
         run: python3 tests/regress_S621_board_item.py
         working-directory: triage
       - name: S616 F-ITM-2/3/5/6 — proposals with scripted agent mock

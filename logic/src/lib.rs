@@ -560,6 +560,13 @@ async fn after_import(id: &str) -> Result<(), String> {
 async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
     let mut board = self::board(id)?;
     for row in rating::scores(board.scale.to_owned(), rating_lens(lens)).await? {
+        if !board
+            .items
+            .iter()
+            .any(|item| item.subject == row.subject && !item.gone && visible_item(&board, item))
+        {
+            continue;
+        }
         if let Some(score) = row.score {
             let milli = if board.effort_scale {
                 effort_prior_milli(score, row.override_value)
@@ -1038,10 +1045,9 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
             .into_iter()
             .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
             .filter(|row| {
-                board
-                    .items
-                    .iter()
-                    .any(|item| item.subject == row.subject && !item.gone)
+                board.items.iter().any(|item| {
+                    item.subject == row.subject && !item.gone && visible_item(board, item)
+                })
             })
             .map(|row| row.subject)
             .collect(),
@@ -1833,7 +1839,7 @@ impl api::Guest for Mod {
         if !board
             .items
             .iter()
-            .any(|item| item.subject == subject && !item.gone)
+            .any(|item| item.subject == subject && !item.gone && visible_item(&board, item))
         {
             return Err("item_not_on_board".into());
         }
@@ -1910,10 +1916,10 @@ impl api::Guest for Mod {
     }
     async fn continue_import(board: String) -> Result<bool, String> {
         let mut board = self::board(&board)?;
-        register_board_items(&mut board).await?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
         }
+        register_board_items(&mut board).await?;
         Ok(board.pending.is_empty())
     }
     async fn propose(
@@ -2059,7 +2065,13 @@ impl api::Guest for Mod {
         let work = merged_work(&board, &lens, &places, &names)
             .await?
             .into_iter()
-            .filter(|row| !pending_board.contains(&row.subject))
+            .filter(|row| {
+                !pending_board.contains(&row.subject)
+                    && row
+                        .other
+                        .as_ref()
+                        .is_none_or(|other| !pending_board.contains(other))
+            })
             .collect();
         let judge_board = board.deliberation_roles.iter().any(|role| role == "judge");
         // Waiting is advisory: a failed C4 read must not hide the rest of the board.
@@ -2072,6 +2084,9 @@ impl api::Guest for Mod {
         };
         let mut tested = Vec::new();
         for (subject, question) in &board.questions {
+            if pending_board.contains(subject) {
+                continue;
+            }
             let judge_waiting = match roots.as_ref().and_then(|rows| rows.get(question)) {
                 Some(nodes) => deliberation_adapter::judge_waiting(&board.space, question, nodes)
                     .await
@@ -2184,7 +2199,11 @@ impl api::Guest for Mod {
         require_page()?;
         let board = self::board(&board)?;
         let mut order = board_order(&board).await?;
-        for item in board.items.iter().filter(|item| !item.gone) {
+        for item in board
+            .items
+            .iter()
+            .filter(|item| !item.gone && visible_item(&board, item))
+        {
             if !order.contains(&item.subject) {
                 order.push(item.subject.clone());
             }
@@ -2209,7 +2228,7 @@ impl api::Guest for Mod {
         if !board
             .items
             .iter()
-            .any(|item| item.subject == subject && !item.gone)
+            .any(|item| item.subject == subject && !item.gone && visible_item(&board, item))
         {
             return Err("item_not_on_board".into());
         }

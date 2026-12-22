@@ -206,11 +206,15 @@ and optional web link (empty strings mean absent). The page caller must use
 control characters. Triage trims the title, creates an `item` subject, and
 saves it under a private `board:` key before calling both Rating and Ranking.
 A refused provider call leaves that subject pending but hidden from board views
-and reads. `add-item` and `continue-import` retry every pending board item
-before proceeding; an add with the same fields returns its original subject,
+and reads. `add-item` retries every pending board item before proceeding;
+`continue-import` advances the source import before its retry. An add with the
+same fields returns its original subject,
 including after a continuation completes its registration. Only registered
 items are marked `made-on-board` in the board view. Source reconciliation excludes
 these keys, so a reload leaves them active and never writes to the source.
+A refused item is added once access returns, also when the person retries with
+edited fields. `continue-import` returns the first error. A provider that keeps refusing
+one pending item can still stop later `add-item` calls on that board.
 
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before

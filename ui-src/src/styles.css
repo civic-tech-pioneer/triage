@@ -25,6 +25,7 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .overview-scroll { border: 0; border-radius: 0; padding: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .overview table { min-width: 42rem; }
 .overview th:first-child, .overview td:first-child { min-width: 12rem; white-space: normal; overflow-wrap: anywhere; }
+.overview th { overflow-wrap: normal; white-space: nowrap; }
 .overview td:nth-child(2) { min-width: 0; }
 .overview td:not(:first-child) { white-space: nowrap; }
 .overview td .tag { margin-left: 0; }

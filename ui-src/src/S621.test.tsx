@@ -108,6 +108,16 @@ it('r1_2_refresh_failure_after_add_is_a_read_error_without_a_second_add', async 
   await vi.waitFor(() => expect(page.host.querySelector('[role="alert"]')?.textContent).toContain('The board is busy'));
   expect(form.querySelector('[role="alert"]')).toBeNull();
   expect(page.call.mock.calls.filter(([name]) => name === 'api.add-item')).toHaveLength(1);
+  expect(form.textContent).toContain('Added “New item”.');
+  page.dispose();
+});
+
+it('r2_p2_3_preserves_pasted_body_and_link_for_validation', async () => {
+  const page = mount();
+  await vi.waitFor(() => expect(page.host.querySelector('section[aria-label="Add item"]')).not.toBeNull());
+  const form = page.host.querySelector('section[aria-label="Add item"]')!;
+  expect((form.querySelector('textarea') as HTMLTextAreaElement).maxLength).toBe(-1);
+  expect((form.querySelector('input[type="url"]') as HTMLInputElement).maxLength).toBe(-1);
   page.dispose();
 });
 

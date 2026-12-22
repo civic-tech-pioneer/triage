@@ -264,6 +264,7 @@
               "body": "body",
               "gone": false,
               "proposed": false,
+              "made-on-board": false,
               "link": "plan.md#L1",
               "subject": "item:1",
               "title": "Alpha"

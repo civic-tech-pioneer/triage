@@ -4,7 +4,7 @@ package mods:triage@0.2.0;
 interface api {
   enum population { people, agents, both, people-first }
   record lens { population: population, basis: option<string> }
-  record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool }
+  record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
@@ -19,6 +19,7 @@ interface api {
   list-boards: async func() -> result<list<board-ref>, string>;
   open-board: async func(space: string, source: string, markdown: string, rater-profile: option<string>, comparer-profile: option<string>, deliberation-roles: list<string>) -> result<string, string>;
   reload: async func(board: string, markdown: string) -> result<_, string>;
+  add-item: async func(board: string, title: string, body: string, link: string) -> result<string, string>;
   continue-import: async func(board: string) -> result<bool, string>;
   propose: async func(board: string, profile: string, prompt: string, key: string) -> result<u32, string>;
   get: async func(board: string, lens: lens) -> result<board-view, string>;

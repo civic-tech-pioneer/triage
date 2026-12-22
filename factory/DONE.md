@@ -493,3 +493,19 @@ Constraints: fakes only (no real Claude, Jev or key); no rating, ranking or atti
 - Done 2026-12-22 (PR #194, rebase e63f1d25; builder Codex, reviewer Claude; 3 rounds: r1 0/8, r2 0/6, r3 0/4; user-sim REJECTED 1, 2 and 1, the last graded polish; adversary HELD).
 Digest: Merlijn adds an item on the board in one step, it stays when the source is reloaded, and one overview shows every item with its place, sureness, quadrant, effort and score. deputy compares done on the built page at 1280 light and 375 dark with made-up data.
 Suite: default about 52 s; real-program proofs 12 to 22 min in four parallel jobs (was 54 min in one). About 17 h in flight, 10 of them waiting on the deputy.
+
+### S623: refused adds finish by themselves, and only the page changes a board's items (upkeep) — done
+Upkeep (core). Sketched 2026-12-22 by Deputy Scissors, without a spec-check (each item is its issue's own check). Builder Codex, reviewer Claude. The adversary runs: outcome 2 changes who may call (design/TECHNICAL.md 9). The one upkeep slice after the main-line slices S616, S618, S620 and S621.
+
+Outcomes, each the check of its issue:
+1. #196: after a refused add, once access is back and the person returns to the page, the item joins the board without another click and the notice goes only then (F-ITM-7); `continue-import` never saves an older board over what the import just saved; one helper with a unit test holds the "is this item on the board" check.
+2. #187: `reload`, `open-board` on an existing board, and `continue-import` answer only triage's own page, as `rate`, `pin` and `move-item` do; another mod is refused and nothing changes. TECHNICAL 4 and 9 say so.
+3. #189: what TECHNICAL 3 says about close pairs is what the pinned ranking does. Correct the text; change the reading only if a call that counts the person's comparisons already exists. The board still shows no ranking review questions (the human, 2026-12-21).
+4. #155, #153, #180: the board index keeps its header in step with the board; the change handlers' filters have negative tests; the accepted risk of S616 R3.1 is recorded in TECHNICAL 9.5.
+5. #158: the real-program proofs do not run on a pull request that changes only `factory/`; they still run on every other pull request and on main.
+6. #197: the "Added" status clears on a board switch and when the title is edited; the text about limits names the limits the logic checks.
+
+- Touches: `logic/src/`, `ui-src/`, `ui/`, `tests/`, `.github/workflows/s355-proof.yml`, `design/TECHNICAL.md`.
+- Constraints: a board made before this slice opens unchanged, with the same id. No provider pin moves (collective-stack P38 moves them next). Design: no new element; only when the existing notice and status show or clear. Leaves out #177 (the board id collision needs a migration of its own).
+- Done 2026-12-22 (PR #199, rebase b828209f; builder Codex, reviewer Claude; 3 rounds: r1 3/9, r2 1/8, r3 0/4). Closed #153 #155 #158 #180 #187 #189 #196 #197. Leftovers: #200 #201 #202.
+Digest: an add that was refused joins the board by itself when Merlijn comes back after granting access, a refused import finishes by itself, his first click on return counts, and no other mod can reload a board, open one or add a dimension.

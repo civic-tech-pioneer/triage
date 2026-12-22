@@ -361,7 +361,7 @@ Known limit: after 16 spaces CI measured 22.8 s built-up versus 3.9 s fresh; cos
 
 ## 7. Known limits
 
-Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
+Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
 
 - **Ranking close pairs on the board (#189).** The pinned ranking counts a taker's
   own comparisons for coverage. Triage uses taker `triage` and makes no comparisons

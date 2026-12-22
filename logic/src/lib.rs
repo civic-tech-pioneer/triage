@@ -1734,9 +1734,6 @@ impl deliberation_changes::Guest for Mod {
                 let Ok(mut board) = self::board(&header.id) else {
                     continue;
                 };
-                if board.space != space {
-                    continue;
-                }
                 let tested: Vec<_> = board
                     .questions
                     .iter()
@@ -1936,7 +1933,6 @@ impl api::Guest for Mod {
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
-            board = self::board(&board.id)?;
         }
         register_board_items(&mut board).await?;
         Ok(board.pending.is_empty())
@@ -2595,13 +2591,23 @@ mod s597_storage_tests {
         assert_eq!(headers[0].scale, "scale:new");
         assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
         store.writes.clear();
-        let mut changed = sample("first");
+        let mut changed = board_in(&mut store, "first").expect("first board");
         changed.space = "new-space".into();
-        changed.ranking = "ranking:new".into();
-        update_in(&mut store, changed).expect("update other header fields");
+        update_in(&mut store, changed).expect("update space");
         let headers = board_headers_in(&mut store).expect("headers");
         assert_eq!(headers[0].space, "new-space");
+        assert_eq!(headers[0].source, "renamed.md");
+        assert_eq!(headers[0].scale, "scale:new");
+        assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
+        store.writes.clear();
+        let mut changed = board_in(&mut store, "first").expect("first board");
+        changed.ranking = "ranking:new".into();
+        update_in(&mut store, changed).expect("update ranking");
+        let headers = board_headers_in(&mut store).expect("headers");
         assert_eq!(headers[0].ranking, "ranking:new");
+        assert_eq!(headers[0].source, "renamed.md");
+        assert_eq!(headers[0].scale, "scale:new");
+        assert_eq!(headers[0].space, "new-space");
         assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
     }
 }

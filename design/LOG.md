@@ -1,5 +1,13 @@
 # Design change log
 
+## 2026-12-22: carried agent values count without a confirm
+
+The human (Merlijn, in the project thread, on a voice call): "why should agent evaluation be a draft state? It's just what the agent thinks, and that's fine. And it's better than nothing. So there's no need for a draft state in my view."
+
+- F-TOP-4 changed: a carried value counts at once in triage's own agent voice; it was a draft the person confirmed (D-SBR, a deputy's interim decision of 2026-12-02). The Later line that promised this is removed.
+- TECHNICAL Decisions and Not designed yet: what blocks it is ranking and rating refusing another mod's stated value, not interaction signatures. The design is the slice's.
+- Unchanged: the person's own drags, pins and scores (F-AGT-2) and agents' proposed items (F-ITM-6) stay drafts; these words do not cover them.
+
 ## 2026-12-14: VISION follows the template (proposal)
 
 Proposed for Merlijn's approval; nothing here is decided until they answer.

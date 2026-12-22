@@ -465,11 +465,11 @@ Realises: –  the rules in force with their reasons.
 
 | Rule in force | Reason | Cost to undo |
 |---|---|---|
-| Every carried value (score-to-prior, answer-to-rating) is a draft the person confirms in Attitudes. | Watane has no interaction signatures, so triage cannot state in its own voice; a confirmed value is the person's. | One call site per bridge once triage has its own voice. |
+| Every carried value (score-to-prior, answer-to-rating) is a draft the person confirms in Attitudes. Built so, against F-TOP-4 as changed on 2026-12-22; the bridge in triage's own voice replaces it. | Ranking counts a stated prior only from the person, and rating takes only drafts from another mod. | One call site per bridge once triage has its own voice. |
 | A failed load of an older board can prevent retry of a saved pending board after reload. | Rare; the person can make the board again. | A retry that skips the failed board. |
 | A Test top while the board itself cannot be read can show the stored deliberation notice instead of the board grant notice. | Both notices name an action in Attitudes. | Order the notices by cause. |
 
 ## Not designed yet
 
-- The bridge in triage's own voice, `agent:triage/bridge` (F-TOP-4): not designed yet; it needs watane's interaction signatures.
+- The bridge in triage's own voice, `agent:triage/bridge` (F-TOP-4): not designed yet; it needs ranking to count a prior, and rating an assessment, that a granted mod states as an agent. Attitudes already accepts a mod's own voice (its store TECHNICAL), so it does not wait on watane's interaction signatures. Sections 2, 8 and 9.2 and Decisions describe the drafts as built until then.
 - GitHub issues as a source (section 4): not designed yet; the slice that adds the source designs it.

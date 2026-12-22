@@ -14,7 +14,7 @@ concurrency:
   group: provider-wit-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  PIN_ATTITUDES: 5d0e9c0e7a727759ca4734313bd69c35f15686d7
+  PIN_ATTITUDES: 757655e23fa28abe6fc40c56eb0556e10056e652
   PIN_RATING: ce0751392d06db3ef6053db35de805417203c864
   PIN_RANKING: 7b1574fc934147368a53580b3370ff50e9e432a9
   PIN_DELIBERATION: dacc4f3d7884449439240dfa90f1eaaee242a636
@@ -35,8 +35,8 @@ jobs:
         run: python3 triage/scripts/provider_pins.py "$GITHUB_WORKSPACE"
       - name: Install watane-dev
         env:
-          WATANE_VERSION: 0.1.5-rc.10
-          WATANE_SHA256: b93b1cdf8c521e7ba1b594df166792aee1092de5d916478afb4c22547c9d61f6
+          WATANE_VERSION: 0.2.0-rc.3
+          WATANE_SHA256: 6625183e8d7140c969f2e4230b629800149621121528a66e21dac4fe74545c43
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"

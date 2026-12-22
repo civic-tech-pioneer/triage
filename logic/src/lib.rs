@@ -227,12 +227,26 @@ fn board(id: &str) -> Result<Board, String> {
 }
 
 fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
-    let mut list = if let Some(index) = index_in(store)? {
-        if index.iter().any(|entry| entry.id == board.id) {
+    let mut list = if let Some(mut index) = index_in(store)? {
+        if let Some(header) = index.iter_mut().find(|entry| entry.id == board.id) {
+            let next = BoardHeader::from(&board);
+            let changed = header.source != next.source
+                || header.space != next.space
+                || header.scale != next.scale
+                || header.ranking != next.ranking;
+            if changed {
+                *header = next;
+            }
             store.put(
                 &board_key(&board.id),
                 &serde_json::to_vec(&board).map_err(|_| "encode_error")?,
             )?;
+            if changed {
+                store.put(
+                    "board-index",
+                    &serde_json::to_vec(&index).map_err(|_| "encode_error")?,
+                )?;
+            }
             return store.commit();
         }
         index
@@ -439,6 +453,13 @@ fn removed_from_source(item: &Item, active_keys: &[String]) -> bool {
 
 fn visible_item(board: &Board, item: &Item) -> bool {
     !item.key.starts_with("board:") || board.registered.contains(&item.subject)
+}
+
+fn item_on_board(board: &Board, subject: &str) -> bool {
+    board
+        .items
+        .iter()
+        .any(|item| item.subject == subject && !item.gone && visible_item(board, item))
 }
 
 /// A refused board item stays private until both providers have accepted it.
@@ -926,11 +947,14 @@ mod s621_tests {
         };
         assert!(order_entries(&board, &[]).is_empty());
         assert!(!visible_item(&board, &board.items[0]));
+        assert!(!item_on_board(&board, "item:2")); // S623 AC1 F-ITM-7
         let ready = Board {
             registered: vec!["item:2".into()],
             ..board
         };
         assert_eq!(order_entries(&ready, &[])[0].title, "Pending");
+        assert!(item_on_board(&ready, "item:2")); // S623 AC1 F-ITM-7
+        assert!(!item_on_board(&ready, "item:other"));
     }
 
     #[test]
@@ -1685,11 +1709,22 @@ fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pa
         .ok_or_else(|| "no-pair".into())
 }
 
+fn score_change_matches(board: &BoardHeader, scale: &str) -> bool {
+    board.scale == scale
+}
+
+fn order_change_matches(board: &BoardHeader, ranking: &str) -> bool {
+    board.ranking == ranking
+}
+
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
-            for board in boards.into_iter().filter(|board| board.scale == scale) {
+            for board in boards
+                .into_iter()
+                .filter(|board| score_change_matches(board, &scale))
+            {
                 let Ok(current) = self::board(&board.id) else {
                     continue;
                 };
@@ -1703,7 +1738,10 @@ impl changes::Guest for Mod {
 impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
-            for board in boards.into_iter().filter(|board| board.ranking == ranking) {
+            for board in boards
+                .into_iter()
+                .filter(|board| order_change_matches(board, &ranking))
+            {
                 let _ = test_top(&board.id).await;
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
@@ -1764,6 +1802,7 @@ impl api::Guest for Mod {
         comparer_profile: Option<String>,
         deliberation_roles: Vec<String>,
     ) -> Result<String, String> {
+        require_page()?;
         if deliberation_roles
             .iter()
             .any(|role| !deliberation_adapter::ROLES.contains(&role.as_str()))
@@ -1836,11 +1875,7 @@ impl api::Guest for Mod {
         subject: String,
     ) -> Result<Vec<api::RatingDetail>, String> {
         let board = self::board(&board)?;
-        if !board
-            .items
-            .iter()
-            .any(|item| item.subject == subject && !item.gone && visible_item(&board, item))
-        {
+        if !item_on_board(&board, &subject) {
             return Err("item_not_on_board".into());
         }
         let dimensions = rating::get(board.scale.to_owned()).await?.dimensions;
@@ -1868,6 +1903,7 @@ impl api::Guest for Mod {
         Ok(rows)
     }
     async fn reload(board: String, markdown: String) -> Result<(), String> {
+        require_page()?;
         import_entries(&mut self::board(&board)?, &markdown).await
     }
     async fn add_item(
@@ -1915,9 +1951,11 @@ impl api::Guest for Mod {
         Ok(subject)
     }
     async fn continue_import(board: String) -> Result<bool, String> {
+        require_page()?;
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
+            board = self::board(&board.id)?;
         }
         register_board_items(&mut board).await?;
         Ok(board.pending.is_empty())
@@ -2225,11 +2263,7 @@ impl api::Guest for Mod {
     async fn pin(board: String, subject: String, pinned: bool) -> Result<(), String> {
         require_page()?;
         let board = self::board(&board)?;
-        if !board
-            .items
-            .iter()
-            .any(|item| item.subject == subject && !item.gone && visible_item(&board, item))
-        {
+        if !item_on_board(&board, &subject) {
             return Err("item_not_on_board".into());
         }
         ranking::pin(board.ranking, subject, pinned, "draft".into()).await?;
@@ -2563,6 +2597,30 @@ mod s597_storage_tests {
         );
         assert_eq!(store.writes, [board_key("second"), "board-index".into()]);
         assert_eq!(board_in(&mut store, "first").expect("first").space, "first");
+    }
+
+    #[test]
+    fn s623_ac3_f_itm_1_existing_board_refreshes_its_header() {
+        let mut store = MemoryStore::default();
+        update_in(&mut store, sample("first")).expect("first board");
+        store.writes.clear();
+        let mut changed = sample("first");
+        changed.source = "renamed.md".into();
+        changed.scale = "scale:new".into();
+        update_in(&mut store, changed).expect("update board");
+        let headers = board_headers_in(&mut store).expect("headers");
+        assert_eq!(headers[0].source, "renamed.md");
+        assert_eq!(headers[0].scale, "scale:new");
+        assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
+    }
+
+    #[test]
+    fn s623_ac3_f_agt_3_change_filters_reject_other_providers() {
+        let header = BoardHeader::from(&sample("first"));
+        assert!(score_change_matches(&header, "scale:first"));
+        assert!(!score_change_matches(&header, "scale:other"));
+        assert!(order_change_matches(&header, "ranking:first"));
+        assert!(!order_change_matches(&header, "ranking:other"));
     }
 }
 

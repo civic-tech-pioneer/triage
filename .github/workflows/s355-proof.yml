@@ -16,6 +16,10 @@ jobs:
   proof:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [scale, board, proposals, corrections]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,58 +62,75 @@ jobs:
           npx playwright install --with-deps chromium
         working-directory: triage
       - name: AC1 F-RAT-2 F-RNK-2 — 300 items on real programs
+        if: matrix.group == 'scale'
         run: python3 tests/regress_S345_large_board.py 300
         working-directory: triage
       - name: AC1 F-ITM-1 — reload and approve in Chromium
+        if: matrix.group == 'scale'
         run: python3 tests/regress_S355_approval_probe.py
         working-directory: triage
       - name: S538 F-AGT-4 F-RNK-1 — awaited role turns on pinned providers
+        if: matrix.group == 'scale'
         run: python3 tests/regress_S285_slow_agent.py
         working-directory: triage
       - name: S566 F-ITM-2 — concurrent provider calls and two-page import
+        if: matrix.group == 'scale'
         run: python3 tests/regress_S538_concurrent_get.py
         working-directory: triage
       - name: S597 ST14 stack ceiling — page import after 16 populated spaces
+        if: matrix.group == 'board'
         run: python3 tests/regress_S597_import_slope.py
         working-directory: triage
       - name: S613 F-AGT-1 F-TOP-1..4 — top three with scripted Jev
+        if: matrix.group == 'board'
         run: python3 tests/regress_S613_judge.py
         working-directory: triage
       - name: S610 F-OUT-3 — toolset board order and read grant
+        if: matrix.group == 'board'
         run: python3 tests/regress_S610_read_order.py
         working-directory: triage
       - name: S621 F-ITM-7 F-OUT-3 — board-made item survives source reload
+        if: matrix.group == 'board'
         env:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s621
           S621_BROWSER_PROOF: '1'
         run: python3 tests/regress_S621_board_item.py
         working-directory: triage
       - name: S621 F-ITM-7 — move to last while refused item is pending
+        if: matrix.group == 'proposals'
         run: python3 tests/regress_S621_refused_pending.py
         working-directory: triage
       - name: S616 F-ITM-2/3/5/6 — proposals with scripted agent mock
+        if: matrix.group == 'proposals'
         run: python3 proof/S616.py
         working-directory: triage
       - name: S618 F-AGT-2/3 F-TOP-4 — person corrects board on pinned providers
+        if: matrix.group == 'corrections'
         run: python3 proof/S618.py
         working-directory: triage
       - name: S618 F2.1 — confirmed moves place a fresh board
+        if: matrix.group == 'corrections'
         run: python3 tests/regress_S618_fresh_board_move.py
         working-directory: triage
       - name: S620 F-RAT-1/2 F-RNK-1 — effort and score on pinned providers
+        if: matrix.group == 'corrections'
         run: python3 tests/regress_S620_effort.py
         working-directory: triage
       - name: S620 F-RAT-1/2 F-RNK-1 — kept board upgrade on pinned providers
+        if: matrix.group == 'corrections'
         env:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s620
         run: python3 tests/regress_S620_kept.py
         working-directory: triage
       - name: S618 F2.2 — draft notices visible at 375 px
+        if: matrix.group == 'corrections'
         run: python3 tests/regress_S618_notice_in_view_375.py
         working-directory: triage
       - name: S616 F-ITM-6 — old board grant and refused draft regression
+        if: matrix.group == 'proposals'
         run: python3 tests/regress_S616_ungranted_proposal.py
         working-directory: triage
       - name: S616 F-ITM-6 — no agent turn before proposal grant
+        if: matrix.group == 'proposals'
         run: python3 tests/regress_S616_refused_ask_partial.py
         working-directory: triage

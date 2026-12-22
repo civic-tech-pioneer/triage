@@ -314,9 +314,11 @@ describe('triage page', () => {
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
     const links = host.querySelectorAll<HTMLAnchorElement>('a[href="https://example.org/plan.md#L2"]');
-    expect(links.length).toBe(2);
-    expect(links[0].target).toBe('_blank');
-    expect(links[0].rel).toBe('noopener noreferrer');
+    expect(links.length).toBe(3); // overview, order and rating each link to the source
+    for (const link of links) {
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toBe('noopener noreferrer');
+    }
     expect(host.querySelector('.link-back')).toBeNull();
     dispose();
   });

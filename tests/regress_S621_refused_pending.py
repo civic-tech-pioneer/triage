@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from regress_S610_read_order import ROOT, PROVIDERS, approve, command, page
+from regress_S613_judge import confirm
 
 
 def main():
@@ -34,7 +35,7 @@ def main():
         preview = json.loads(command("watane-dev", "serve", "--json", "--dir", str(tmp / "triage"), env=env).splitlines()[-1])["result"]
         try:
             space = "s621-pending"
-            args = {"space": space, "source": "plan.md", "markdown": "## First\n\n## Second\n\n## Third\n",
+            args = {"space": space, "source": "plan.md", "markdown": "".join(f"## Item {n}\n\n" for n in range(31)),
                     "rater-profile": None, "comparer-profile": None, "deliberation-roles": []}
             for _ in range(7):
                 opened = page(preview, "triage", "api.open-board", args)
@@ -44,12 +45,40 @@ def main():
             assert "ok" in opened, opened
             board = opened["ok"]
             approve(preview, space)
+            lens = {"population": "people-first"}
+            first = page(preview, "triage", "api.get", {"board": board, "lens": lens})["ok"]
+            assert first["import-pending"] == 1, first["import-pending"]
+            subjects = [item["subject"] for item in first["items"]]
+            assert len(subjects) == 30, len(subjects)
+            assert page(preview, "triage", "api.prefer", {"board": board, "a": subjects[0],
+                "b": subjects[1], "choice": "a"}) == {"ok": None}
+            confirm(preview, space)
+            for _ in range(7):
+                tested_top = page(preview, "triage", "api.test-top", {"board": board})
+                if "ok" in tested_top:
+                    break
+                assert tested_top == {"err": "not_granted"}, tested_top
+                approve(preview, space)
+            assert "ok" in tested_top, tested_top
+            tested = page(preview, "triage", "api.get", {"board": board, "lens": lens})["ok"]["tested"]
+            assert tested, "test-top should save a question before the import resumes"
             assert "ok" in page(preview, "attitudes", "owner.withdraw", {"space": space, "identity": "local/ranking"})
             assert page(preview, "triage", "api.add-item", {"board": board, "title": "Fix teh login bug", "body": "", "link": ""}) == {"err": "not_granted"}
+            # The next refusal is before the subject can be made at all.
+            assert "ok" in page(preview, "attitudes", "owner.withdraw", {"space": space, "identity": "local/triage"})
+            assert page(preview, "triage", "api.add-item", {"board": board, "title": "Keep the audit log", "body": "", "link": ""}) == {"err": "not_granted"}
             approve(preview, space)
-            shown = [i["subject"] for i in page(preview, "triage", "api.get", {"board": board, "lens": {"population": "people-first"}})["ok"]["items"]]
-            assert len(shown) == 3, shown
-            assert page(preview, "triage", "api.move-item", {"board": board, "subject": shown[1], "before": shown[2], "after": ""}) == {"ok": None}
+            assert page(preview, "triage", "api.continue-import", {"board": board}) == {"ok": True}
+            resumed = page(preview, "triage", "api.get", {"board": board, "lens": lens})["ok"]
+            assert resumed["tested"] == tested, (resumed["tested"], tested)
+            assert resumed["import-pending"] == 0
+            assert len(resumed["items"]) == 32, len(resumed["items"])
+            assert any(item["title"] == "Fix teh login bug" for item in resumed["items"])
+            assert not any(item["title"] == "Keep the audit log" for item in resumed["items"])
+            assert "ok" in page(preview, "triage", "api.add-item", {"board": board, "title": "Keep the audit log", "body": "", "link": ""})
+            shown = [i["subject"] for i in page(preview, "triage", "api.get", {"board": board, "lens": lens})["ok"]["items"]]
+            assert len(shown) == 33, len(shown)
+            assert page(preview, "triage", "api.move-item", {"board": board, "subject": shown[-2], "before": shown[-1], "after": ""}) == {"ok": None}
         finally:
             subprocess.run(["watane-dev", "serve", "--stop", "--json", "--dir", str(tmp / "triage")],
                            env=env, capture_output=True, timeout=30)

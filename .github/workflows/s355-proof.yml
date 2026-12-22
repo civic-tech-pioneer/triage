@@ -4,6 +4,8 @@ name: S355 real programs
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'factory/**'
   push:
     branches: [main]
   workflow_dispatch: {}

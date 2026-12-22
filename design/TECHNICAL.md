@@ -199,6 +199,16 @@ is no longer in the proposals list and enters the order; a declined one is hidde
 Board items expose `proposed` so the page can label accepted agent work when a
 source item has the same title.
 
+**Items made on the board (F-ITM-7).** `add-item` takes a title, optional body
+and optional web link (empty strings mean absent). The page caller must use
+`page` identity. Title and body use the proposal field bounds; a link is at most
+2048 bytes and, when present, is an HTTP or HTTPS address without whitespace or
+control characters. Triage trims the title, creates an `item` subject, and
+saves it under a private `board:` key before calling both Rating and Ranking.
+A refused provider call leaves that subject pending for a retry with the same
+fields. The board view marks it `made-on-board`. Source reconciliation excludes
+these keys, so a reload leaves them active and never writes to the source.
+
 Triage hashes the source and entry's stable id (heading text or issue
 number) into a private key-to-subject map. The first level-one heading before
 any entry is the document title and is skipped; other headings remain entries.
@@ -240,13 +250,16 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-ITM-6
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
 - Page: built from the attitudes UI kit (`../attitudes/design/store/TECHNICAL.md`
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the shared kit's lens switch and the proposals list.
+  Its overview table lists every active item under the board's lens, with place,
+  sureness, quadrant, effort and value ÷ effort score. A board without effort
+  keeps the columns it has. At 375 px the table scrolls sideways.
   A new board saves `people-first` as its population; older boards keep their
   saved population. Drag or the order row's keyboard and move controls send the
   new predecessor and successor to `move-item`; triage checks that they are

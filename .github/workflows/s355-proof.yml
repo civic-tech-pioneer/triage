@@ -72,6 +72,9 @@ jobs:
       - name: S610 F-OUT-3 — toolset board order and read grant
         run: python3 tests/regress_S610_read_order.py
         working-directory: triage
+      - name: S621 F-ITM-7 F-OUT-3 — board-made item survives source reload
+        run: python3 tests/regress_S621_board_item.py
+        working-directory: triage
       - name: S616 F-ITM-2/3/5/6 — proposals with scripted agent mock
         run: python3 proof/S616.py
         working-directory: triage

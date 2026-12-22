@@ -344,7 +344,7 @@ fn reconcile(
     for item in previous {
         if !next.iter().any(|entry| entry.key == item.key) {
             let mut gone = item.clone();
-            if item.key.starts_with("proposal:") {
+            if item.key.starts_with("proposal:") || item.key.starts_with("board:") {
                 next.push(gone);
                 continue;
             }
@@ -432,7 +432,24 @@ where
     Ok(())
 }
 fn removed_from_source(item: &Item, active_keys: &[String]) -> bool {
-    !item.key.starts_with("proposal:") && !active_keys.contains(&item.key)
+    !item.key.starts_with("proposal:")
+        && !item.key.starts_with("board:")
+        && !active_keys.contains(&item.key)
+}
+
+fn validate_board_item(title: &str, body: &str, link: &str) -> Result<String, String> {
+    let encoded = serde_json::to_string(&vec![serde_json::json!({"title": title, "body": body})])
+        .map_err(|_| "invalid_item")?;
+    let parsed = proposals::parse(&encoded).map_err(|_| "invalid_item")?;
+    if link.len() > 2048
+        || (!link.is_empty()
+            && (!(link.starts_with("https://") || link.starts_with("http://"))
+                || link.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+                || link.split("//").nth(1).is_none_or(str::is_empty)))
+    {
+        return Err("invalid_item".into());
+    }
+    Ok(parsed[0].title.clone())
 }
 
 async fn advance_import(board: &mut Board) -> Result<(), String> {
@@ -795,6 +812,82 @@ mod s610_tests {
             rating::BasisFilter::Opinions
         ));
         assert_eq!(ranking_lens(&opinions).basis, "opinions");
+    }
+}
+
+#[cfg(test)]
+mod s621_tests {
+    use super::*;
+
+    #[test]
+    fn ac2_invalid_board_item_fields_are_refused() {
+        assert_eq!(
+            validate_board_item("  ", "", ""),
+            Err("invalid_item".into())
+        );
+        assert_eq!(
+            validate_board_item(&"x".repeat(201), "", ""),
+            Err("invalid_item".into())
+        );
+        assert_eq!(
+            validate_board_item("Ok", &"x".repeat(4097), ""),
+            Err("invalid_item".into())
+        );
+        assert_eq!(
+            validate_board_item("Ok", "", "javascript:alert(1)"),
+            Err("invalid_item".into())
+        );
+        assert_eq!(
+            validate_board_item(" Ok ", "", "https://example.test/x"),
+            Ok("Ok".into())
+        );
+    }
+
+    #[test]
+    fn ac3_reload_keeps_board_made_item_active() {
+        let made = Item {
+            key: "board:item:2".into(),
+            subject: "item:2".into(),
+            title: "Made".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: false,
+        };
+        let next = reconcile(&[made], vec![], |_| Err("unexpected".into())).expect("reconcile");
+        assert!(!next.items[0].gone);
+        assert!(next.removed.is_empty());
+    }
+
+    #[test]
+    fn ac4_read_order_lists_board_made_item() {
+        let board = Board {
+            items: vec![Item {
+                key: "board:item:2".into(),
+                subject: "item:2".into(),
+                title: "Made".into(),
+                body: "".into(),
+                link: "https://example.test".into(),
+                gone: false,
+            }],
+            ..Board::default()
+        };
+        let rows = order_entries(&board, &[("item:2".into(), "sure".into())]);
+        assert_eq!(
+            (
+                rows[0].title.as_str(),
+                rows[0].link.as_str(),
+                rows[0].place,
+                rows[0].sureness.as_str()
+            ),
+            ("Made", "https://example.test", Some(1), "sure")
+        );
+    }
+
+    #[test]
+    fn ac5_older_board_decodes() {
+        let board: Board = serde_json::from_str(r#"{"id":"board:old","source":"old.md","space":"s","scale":"scale:1","ranking":"ranking:1","items":[{"key":"source:a","subject":"item:1","title":"Old","body":"","link":"","gone":false}],"rater_profile":null,"comparer_profile":null}"#).expect("old board");
+        assert_eq!(board.items[0].title, "Old");
+        assert!(!board.items[0].key.starts_with("board:"));
     }
 }
 
@@ -1724,6 +1817,51 @@ impl api::Guest for Mod {
     async fn reload(board: String, markdown: String) -> Result<(), String> {
         import_entries(&mut self::board(&board)?, &markdown).await
     }
+    async fn add_item(
+        board: String,
+        title: String,
+        body: String,
+        link: String,
+    ) -> Result<String, String> {
+        require_page()?;
+        let title = validate_board_item(&title, &body, &link)?;
+        let mut board = self::board(&board)?;
+        let subject = if let Some(item) = board.items.iter().find(|item| {
+            item.key.starts_with("board:")
+                && !board.registered.contains(&item.subject)
+                && item.title == title
+                && item.body == body
+                && item.link == link
+        }) {
+            item.subject.clone()
+        } else {
+            let subject = attitudes::subject(
+                board.space.clone(),
+                ITEM_KIND.into(),
+                title.clone(),
+                body.clone(),
+                vec![],
+            )
+            .await?;
+            board.items.push(Item {
+                key: format!("board:{subject}"),
+                subject: subject.clone(),
+                title,
+                body,
+                link,
+                gone: false,
+            });
+            update(board.clone())?;
+            subject
+        };
+        add_to_providers(&board, std::slice::from_ref(&subject)).await?;
+        board.registered.push(subject.clone());
+        update(board.clone())?;
+        // Registration is complete and durable. A bridge or top-test refusal is advisory;
+        // returning it here would make a retry allocate a duplicate board item.
+        let _ = after_import(&board.id).await;
+        Ok(subject)
+    }
     async fn continue_import(board: String) -> Result<bool, String> {
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
@@ -1903,6 +2041,7 @@ impl api::Guest for Mod {
                     link: item.link,
                     gone: item.gone,
                     proposed: item.key.starts_with("proposal:"),
+                    made_on_board: item.key.starts_with("board:"),
                 })
                 .collect(),
             proposals,

@@ -19,11 +19,12 @@ What triage does, without technology. The terms of
 
 - **F-ITM-1** The person makes a board from a source. Each entry becomes an item with a title, a body and a link back to the source.
   A markdown file's first level-one heading before any entry is its document title and does not become an item. When an entry carries its own web link, that link is its item's link.
-- **F-ITM-2** Reloading the source adds new items and marks removed ones as gone; attitudes on existing items stay.
+- **F-ITM-2** Reloading the source adds new source items and marks removed source items as gone; attitudes on existing items stay.
 - **F-ITM-3** Triage never changes the source.
 - **F-ITM-4** A small export, kept outside the shipped mod, writes a project's target work to a file triage reads: the main-line items of its `factory/PLAN.md`, each linking to its line, and its open issues not labelled upkeep, with title, body, labels and web link. Upkeep issues are left out.
 - **F-ITM-5** An entry's body is bounded and escaped, so no body splits into extra items or changes another item.
 - **F-ITM-6** From a board, the person can ask an agent to propose new work. Each proposal is a new subject with an agent-assisted draft in the person's name. The board shows pending proposals separately and links to Attitudes for the person to confirm or drop each one. Only a confirmed proposal becomes an item in the order and can be rated or compared; a dropped proposal leaves no trace in the order. The agent cannot confirm its own draft or change an existing item.
+- **F-ITM-7** The person can add an item on a board in one step with a title and optional body and link. It is marked as made on the board, exists only on that board, joins rating and ranking, and survives a reload of the source. Invalid or oversized fields are refused before creating an item; provider refusals can be retried with the same item.
 
 ### 2.2 Rating and ranking (serves V1, V4)
 
@@ -53,6 +54,7 @@ What triage does, without technology. The terms of
 ### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
+- **F-OUT-2** One overview shows every active item under the board's lens, with its place, sureness, quadrant, effort and value ÷ effort score. An older board without effort keeps its own columns.
 - **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing.
 
 ## 3. Journeys

@@ -86,3 +86,39 @@ it('s623_ac3_f_itm_7_invalid_item_message_names_character_and_byte_limits', asyn
   expect(form(page.host).querySelector('[role="alert"]')?.textContent).toMatch(/4,096 characters.*8,192 UTF-8 bytes/);
   page.dispose();
 });
+
+it('regress_S623_click_on_return_is_kept', async () => {
+  const page = mount(async (name) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return { ok: view('a') };
+    return { ok: 'new' };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  window.dispatchEvent(new Event('focus'));          // mousedown into the window
+  form(page.host).querySelector('button')!.click();   // then the click
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(page.call.mock.calls.some(([name]) => name === 'api.add-item')).toBe(true);
+  page.dispose();
+});
+
+it('regress_S623_add_refused_before_stored_joins_on_return', async () => {
+  let granted = false; let stored = false;
+  const page = mount(async (name) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.add-item') { if (!granted) return { err: 'not_granted' }; stored = true; return { ok: 'new' }; }
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return { ok: view('a', stored ? [{ subject: 'new', title: 'New work', body: '', link: '', gone: false, 'made-on-board': true }] : []) };
+    return { ok: null };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).querySelector('[role="alert"]')?.textContent).toContain('access is back'));
+  granted = true; window.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() => expect(page.host.querySelector('[aria-label="Item overview"]')?.textContent).toContain('New work'), { timeout: 3000 });
+  expect(form(page.host).querySelector('[role="alert"]')).toBeNull();
+  page.dispose();
+});

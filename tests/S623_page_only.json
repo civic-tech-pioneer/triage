@@ -302,6 +302,19 @@
       }
     },
     {
+      "call": "api.add-dimension",
+      "caller": "consumer",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "name": "evil",
+        "direction": "value",
+        "weight": 10000
+      },
+      "returns": {
+        "err": "caller_not_page"
+      }
+    },
+    {
       "call": "api.get",
       "args": {
         "board": "board:7785a7ea461677a6",

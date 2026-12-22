@@ -1,12 +1,15 @@
 # Design change log
 
-## 2026-12-22: carried agent values count without a confirm
+## 2026-12-22: agents' values and the person's own actions count without a confirm
 
-The human (Merlijn, in the project thread, on a voice call): "why should agent evaluation be a draft state? It's just what the agent thinks, and that's fine. And it's better than nothing. So there's no need for a draft state in my view."
+The human (Merlijn, in the project thread, on a voice call; "bot" is most likely "mod"): "a bot is in essence just a small application. You don't need a kind of generalized principle that is enforced across all bots that it has to prove that it is my voice. That could be a later addition, maybe, um, but for the most part, every mod should just offer an API or tool API so that um, mods can interact with each other. They can integrate, and it is to a human being evaluate whether a particular integration is or not." And: "so the general notion of voice is not necessary." And, earlier the same call: "why should agent evaluation be a draft state? It's just what the agent thinks, and that's fine."
 
-- F-TOP-4 changed: a carried value counts at once in triage's own agent voice; it was a draft the person confirmed (D-SBR, a deputy's interim decision of 2026-12-02). The Later line that promised this is removed.
-- TECHNICAL Decisions and Not designed yet: what blocks it is ranking and rating refusing another mod's stated value, not interaction signatures. The design is the slice's.
-- Unchanged: the person's own drags, pins and scores (F-AGT-2) and agents' proposed items (F-ITM-6) stay drafts; these words do not cover them.
+- F-TOP-4 changed (must, said): a carried value counts at once in triage's own agent voice; it was a draft the person confirmed (D-SBR, a deputy's interim decision).
+- F-AGT-2 changed (must, said): the person's drags, pins and scores count at once. Inferred: triage states as the person only what the person does on its page, which its page-only calls already hold to.
+- FUNCTIONAL Later: the line that promised triage's own voice removed.
+- unchanged: agents' proposed items stay drafts (F-ITM-6). The human's words do not name them.
+- deferred: F-TOP-4 and F-AGT-2 in TECHNICAL, Not designed yet.
+- split check: none (no requirement moved).
 
 ## 2026-12-14: VISION follows the template (proposal)
 

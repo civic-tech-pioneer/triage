@@ -127,13 +127,14 @@ Realises: F-AGT-3
 the board, each item's priority normalized to [0, 1] by its own capability
 (rating's per-mille priority is divided by 1000; ranking's maximum 10000
 is divided by 10000), emitted as per-mille. F-AGT-3's rows come first: rating's
-splits and divergences, ranking's close pairs and deliberation's cruxes, ordered by
+splits and divergences, ranking's close pairs when offered and deliberation's cruxes, ordered by
 priority; the coverage rows (rating's `rate`, ranking's `cover`) follow, by priority.
 Ties are broken by item position in the order. Triage reads ranking's ordinary
-coverage and close-pair rows with taker `triage`; the board does not read or
-show ranking's personal review questions. Ranking offers
-close pairs only once each item has two of the person's own comparisons, so until
-then its rows are all `cover`. A rating row's reason starts with
+coverage rows with taker `triage`; the board does not read or
+show ranking's personal review questions. The pinned ranking counts a taker's
+own comparisons for coverage. Triage does not compare in the `triage` voice, so
+its `next-pairs` rows remain `cover` and no close-pair rows reach this board.
+A rating row's reason starts with
 its dimension's name (`importance: …`), so one item's rows per dimension differ.
 Rating's rows for "holds up" are left out: the deliberation stands for that
 dimension. Deliberation's part is each tested item's cruxes (C4 `cruxes`,
@@ -212,8 +213,10 @@ same fields returns its original subject,
 including after a continuation completes its registration. Only registered
 items are marked `made-on-board` in the board view. Source reconciliation excludes
 these keys, so a reload leaves them active and never writes to the source.
-A refused item is added once access returns, also when the person retries with
-edited fields. `continue-import` returns the first error. A provider that keeps refusing
+A refused item is added once access returns when the person returns to the page,
+also when the person retries with edited fields. The page keeps the refusal notice
+until a read shows the registered item, then shows Added. `continue-import` returns
+the first error. A provider that keeps refusing
 one pending item can still stop later `add-item` calls on that board.
 
 Triage hashes the source and entry's stable id (heading text or issue
@@ -449,7 +452,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
    (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
    `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`).
-   `add-item`, `rate`, `prefer`, `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
+   `add-item`, `reload`, `open-board`, `continue-import`, `rate`, `prefer`,
+   `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
    require `watane:host/caller.identity` to be `page` before reading the board
    or drafting. Internal score-to-prior and answer-to-rating bridges keep
    working from imports and change events through internal functions; they
@@ -481,6 +485,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
    Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.
    Not protected: a write grant without a read grant leaves a confirmed proposal appearing pending.
+   Not protected: a partial grant can spend a proposer turn before a later step refuses;
+   retrying the request can spend another turn (S616 R3.1).
    Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.

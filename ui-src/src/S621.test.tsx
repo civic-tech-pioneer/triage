@@ -19,16 +19,18 @@ const board: Board = {
   'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 };
 
-function mount(initial = board, addResult: { ok: string } | { err: string } = { ok: 'new' }) {
+function mount(initial = board, addResult: { ok: string } | { err: string } = { ok: 'new' }, refreshFailsAfterAdd = false) {
   let view = initial;
+  let added = false;
   localStorage.setItem('triage-board', 'b');
   const call = vi.fn(async (name: string, _args?: unknown) => {
     if (name === 'api.list-boards') return { ok: [{ id: 'b', source: 'plan.md', space: 's' }] };
     if (name === 'api.continue-import') return { ok: true };
     if (name === 'api.add-item') {
-      if ('ok' in addResult) view = { ...view, items: [...view.items, { subject: addResult.ok, title: 'New item', body: 'Details', link: 'https://example.com/new', gone: false, 'made-on-board': true }] };
+      if ('ok' in addResult) { added = true; view = { ...view, items: [...view.items, { subject: addResult.ok, title: 'New item', body: 'Details', link: 'https://example.com/new', gone: false, 'made-on-board': true }] }; }
       return addResult;
     }
+    if (name === 'api.get' && added && refreshFailsAfterAdd) return { err: 'conflict' };
     return { ok: view };
   });
   window.watane = { call, on: vi.fn() };
@@ -67,6 +69,20 @@ it('ac2_rejects_empty_title_and_preserves_fields_with_actionable_failure', async
   type(title, 'Retry me'); form.querySelector('button')!.click();
   await vi.waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toContain('Attitudes'));
   expect([title.value, body.value, link.value]).toEqual(['Retry me', 'Keep body', 'https://example.com']);
+  page.dispose();
+});
+
+it('r1_2_refresh_failure_after_add_is_a_read_error_without_a_second_add', async () => {
+  const page = mount(board, { ok: 'new' }, true);
+  await vi.waitFor(() => expect(page.host.querySelector('section[aria-label="Add item"]')).not.toBeNull());
+  const form = page.host.querySelector('section[aria-label="Add item"]')!;
+  const title = form.querySelector('input') as HTMLInputElement;
+  type(title, 'New item');
+  form.querySelector('button')!.click();
+  await vi.waitFor(() => expect(title.value).toBe(''));
+  await vi.waitFor(() => expect(page.host.querySelector('[role="alert"]')?.textContent).toContain('The board is busy'));
+  expect(form.querySelector('[role="alert"]')).toBeNull();
+  expect(page.call.mock.calls.filter(([name]) => name === 'api.add-item')).toHaveLength(1);
   page.dispose();
 });
 

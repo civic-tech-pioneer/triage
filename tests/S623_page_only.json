@@ -331,15 +331,6 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Alpha"
-            },
-            {
-              "body": "Board body",
-              "gone": false,
-              "link": "https://example.test/work",
-              "made-on-board": true,
-              "proposed": false,
-              "subject": "item:1",
-              "title": "Board work"
             }
           ],
           "order": [

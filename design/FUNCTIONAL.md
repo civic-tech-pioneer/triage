@@ -38,10 +38,11 @@ What triage does, without technology. The terms of
 - **F-TOP-1** When the top changes, triage opens a deliberation on each new top item, with the question "is this among the most important work now?".
 - **F-TOP-2** A deliberation's answer enters the order as a rating on the dimension "holds up". An item the deliberation doubts can drop out of the top, and the item that enters gets its own deliberation.
 - **F-TOP-3** An item leaving the top keeps its deliberation and its history.
-- **F-TOP-4** Every value triage carries from one capability to another is
-  labelled with where it came from, so the person can open it in that
-  capability's page. Every carried value (score-to-prior and answer-to-rating)
-  is a draft the person confirms in Attitudes, and it counts once confirmed.
+- **F-TOP-4** Every value triage carries from one capability to another (score to prior, answer
+  to "holds up") counts at once, with no confirmation. It is labelled as triage's own agent voice,
+  never the person's, and names where it came from, so the person can open it in that capability's
+  page. A lens of people only leaves it out. What the person states on the same item outranks it
+  (F-AGT-2).
 
 ### 2.4 People and agents (serves V2)
 
@@ -72,6 +73,5 @@ gets its own deliberation. Alice copies the order into the plan.
 
 ## 4. Later
 
-- Triage states carried values in its own agent voice, once watane lets a mod state in its own voice, instead of drafting them for the person (F-TOP-4).
 - Items from GitHub issues.
 - A team triages one shared space.

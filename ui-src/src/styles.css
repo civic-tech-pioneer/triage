@@ -19,6 +19,15 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .proposals { padding-left: 1.5rem; }
 .proposals li { margin-top: 1rem; overflow-wrap: anywhere; }
 .proposals small { display: block; margin-bottom: .3rem; }
+.add-item label { vertical-align: top; }
+.add-item input { min-width: 13rem; }
+.add-item textarea { min-width: 15rem; }
+.overview .kit-table-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
+.overview table { min-width: 42rem; width: 100%; border-collapse: collapse; }
+.overview th, .overview td { padding: .65rem .8rem; text-align: left; border-bottom: 1px solid var(--kit-border); white-space: nowrap; }
+.overview th:first-child, .overview td:first-child { min-width: 12rem; }
+.overview td .tag { margin-left: 0; }
+.overview td small { display: block; color: var(--kit-muted); }
 .toolbar { display: flex; justify-content: space-between; align-items: end; margin: 1.5rem 0; gap: 1rem; }
 .toolbar label { display: flex; flex-direction: column; gap: .3rem; }
 .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; }

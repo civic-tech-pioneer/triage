@@ -1717,6 +1717,10 @@ fn order_change_matches(board: &BoardHeader, ranking: &str) -> bool {
     board.ranking == ranking
 }
 
+fn deliberation_change_matches(board: &Board, space: &str, question: &str) -> bool {
+    board.space == space && board.questions.values().any(|asked| asked == question)
+}
+
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
@@ -1756,15 +1760,15 @@ impl deliberation_changes::Guest for Mod {
                 let Ok(mut board) = self::board(&header.id) else {
                     continue;
                 };
+                if !deliberation_change_matches(&board, &space, &question) {
+                    continue;
+                }
                 let tested: Vec<_> = board
                     .questions
                     .iter()
                     .filter(|(_, asked)| **asked == question)
                     .map(|(subject, _)| subject.clone())
                     .collect();
-                if tested.is_empty() {
-                    continue;
-                }
                 let mut issue = None;
                 for subject in tested {
                     if let Err(error) = bridge_answer(&mut board, &subject).await {
@@ -2621,6 +2625,15 @@ mod s597_storage_tests {
         assert!(!score_change_matches(&header, "scale:other"));
         assert!(order_change_matches(&header, "ranking:first"));
         assert!(!order_change_matches(&header, "ranking:other"));
+        let mut board = sample("first");
+        board.questions.insert("item:1".into(), "question:1".into());
+        assert!(deliberation_change_matches(&board, "first", "question:1"));
+        assert!(!deliberation_change_matches(&board, "other", "question:1"));
+        assert!(!deliberation_change_matches(
+            &board,
+            "first",
+            "question:other"
+        ));
     }
 }
 

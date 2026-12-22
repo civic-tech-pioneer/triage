@@ -581,11 +581,7 @@ async fn after_import(id: &str) -> Result<(), String> {
 async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
     let mut board = self::board(id)?;
     for row in rating::scores(board.scale.to_owned(), rating_lens(lens)).await? {
-        if !board
-            .items
-            .iter()
-            .any(|item| item.subject == row.subject && !item.gone && visible_item(&board, item))
-        {
+        if !item_on_board(&board, &row.subject) {
             continue;
         }
         if let Some(score) = row.score {
@@ -1068,11 +1064,7 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
             .await?
             .into_iter()
             .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
-            .filter(|row| {
-                board.items.iter().any(|item| {
-                    item.subject == row.subject && !item.gone && visible_item(board, item)
-                })
-            })
+            .filter(|row| item_on_board(board, &row.subject))
             .map(|row| row.subject)
             .collect(),
     )

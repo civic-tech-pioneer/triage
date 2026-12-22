@@ -6,23 +6,27 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S623: refused adds finish by themselves, and only the page changes a board's items (upkeep)
-Upkeep (core). Sketched 2026-12-22 by Deputy Scissors, without a spec-check (each item is its issue's own check). Builder Codex, reviewer Claude. The adversary runs: outcome 2 changes who may call (design/TECHNICAL.md 9). The one upkeep slice after the main-line slices S616, S618, S620 and S621.
+### S624: an import on a built-up app is measured again, on the fixed stack (Initiative part: collective-stack / P38)
+Main line (story ST14, rank 8). Sketched 2026-12-22 by Deputy Scissors. Builder Codex, reviewer Claude. No spec-check (it changes one measured line of TECHNICAL 6). The adversary does not run unless the diff touches a file design/TECHNICAL.md 9 names.
+[Ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md), part P38, verbatim: "re-run the ST14 demo and the S597 slow proof once P35 and P36 merge (re-pin providers); the story is done when the built-up import is near the fresh time, else what remains goes back here". Builds on P35 (attitudes S622, done) and P36 (rating S609, done and already pinned).
+Story and demo: Alice imports a 30-item backlog into triage on an app she has used for weeks (16 or more spaces with boards and imports), and it finishes about as fast as on a fresh app.
+Before: CI measured 3.9 s fresh and 22.8 s after 16 spaces (S597).
 
-Outcomes, each the check of its issue:
-1. #196: after a refused add, once access is back and the person returns to the page, the item joins the board without another click and the notice goes only then (F-ITM-7); `continue-import` never saves an older board over what the import just saved; one helper with a unit test holds the "is this item on the board" check.
-2. #187: `reload`, `open-board` on an existing board, and `continue-import` answer only triage's own page, as `rate`, `pin` and `move-item` do; another mod is refused and nothing changes. TECHNICAL 4 and 9 say so.
-3. #189: what TECHNICAL 3 says about close pairs is what the pinned ranking does. Correct the text; change the reading only if a call that counts the person's comparisons already exists. The board still shows no ranking review questions (the human, 2026-12-21).
-4. #155, #153, #180: the board index keeps its header in step with the board; the change handlers' filters have negative tests; the accepted risk of S616 R3.1 is recorded in TECHNICAL 9.5.
-5. #158: the real-program proofs do not run on a pull request that changes only `factory/`; they still run on every other pull request and on main.
-6. #197: the "Added" status clears on a board switch and when the title is edited; the text about limits names the limits the logic checks.
+Outcomes:
+1. triage's gate, drift check and proofs run on watane 0.2.0 (`v0.2.0` if that release is public when the slice starts, else `v0.2.0-rc.3`, and the PR says which) with attitudes pinned at 757655e23fa28abe6fc40c56eb0556e10056e652; the WIT copies under `wit/deps/` match the pins. Attitudes needs watane 0.2.0-rc.3 or later. The other provider pins move only if this one needs it.
+2. The S597 slow proof runs on CI on that set, and the PR gives both times (fresh, after 16 spaces) from three CI runs of that one job, with the seconds spent in `open-board`.
+3. The kept proof guards the result: if the built-up import takes at most 1.5 times the fresh one in all three runs, it asserts at most 2 times the fresh time in place of the 60 s ceiling. If not, the ceiling drops to twice the slowest measured time, and the PR names the provider calls whose cost still grows, measured the way the S607 write-up did (triage#161), with no fix.
+4. TECHNICAL 6 states the new numbers, the watane version they were measured on, and what still grows; it no longer cites attitudes#199 as open.
+5. Every other proof and a board kept from before this slice still pass on the new set.
 
-- Touches: `logic/src/`, `ui-src/`, `ui/`, `tests/`, `.github/workflows/s355-proof.yml`, `design/TECHNICAL.md`.
-- Constraints: a board made before this slice opens unchanged, with the same id. No provider pin moves (collective-stack P38 moves them next). Design: no new element; only when the existing notice and status show or clear. Leaves out #177 (the board id collision needs a migration of its own).
+- Touches: `.github/workflows/`, `wit/deps/`, `tests/regress_S597_import_slope.py`, `design/TECHNICAL.md` 6, and test fixtures that name a pinned version. No product code unless the 0.2.0 move needs it; if it needs more than a few lines, stop and report BLOCKED with the evidence.
+- Constraints: fakes only (no real Claude, Jev or key). On `v0.2.0-rc.3` a large host read is still slow (the fix, watane S612, is only in `v0.2.0`): say so beside the numbers.
 
 ## Done
 
 ## Deputy decisions
+- 2026-12-22 (Deputy Scissors) S623 merged on r3 approve (r1 3/9, r2 1/8, r3 0/4; adversary HELD r1 and r2; user-sim REJECTED r1 (2) and r2 (1), ACCEPTED r3). Added on review: `add-dimension` is page-only. `open-board` refuses every caller but the page, also for a new board: no spec promises another caller. Accepted until #202: R3.1 (the return's import batches can overlap one started by hand; nothing is doubled), R3.2 (a stale "busy" line after an automatic add). F-AGT-3's "a close pair" is never offered (TECHNICAL 7): asked the human whether to keep the promise. Undo: #202, or one check each.
+- 2026-12-22 (Deputy Scissors, rung 1) S624's bar for "about as fast": at most 1.5 times the fresh import, guarded at 2 times. Undo: the human sets another tolerance in the ledger's ST14.
 - 2026-12-22 (Deputy Scissors) S621 merged on r3 approve (r1 0/8, r2 0/6, r3 0/4; adversary HELD; user-sim REJECTED 1 in r3 = P3.1, graded polish: nothing is lost and the item joins on the next open). Accepted R1.3 (TECHNICAL 9.1), R2.2 and the rest of R2.3 (TECHNICAL 4), and R3.1 until #196 lands (a `continue-import` that finishes the import and registers a pending item can drop what the import's top test saved; three rare events, the next test-top redoes it). The proof job hit its 60 minute limit, so it is now four parallel groups with the same 17 proofs. Undo: #196.
 - 2026-12-22 (Deputy Paper, rung 1) S621 = T7a and T7b in one slice (one story, one capability); no own spec-check (requirements from the agreed ledger lines); T7a's requirement is F-ITM-7, since F-ITM-4 is the export. Design given as references (proposals card, S620 pills, the kit), not a new mockup. Undo: split, or a design slice first.
 - 2026-12-22 (Deputy Paper) S620 merged on r1 approve (0/5; adversary not run: diff leaves TECHNICAL 9 untouched, checked; user-sim ACCEPTED). Accepted R1.1 (the page tells an effort board by a dimension named `effort`; a kept board with a VALUE dimension the person named "effort" mislabels its pills, numbers right; record under F-RAT-2 known limits). P1.5: "holds up" stays a VALUE dimension (TECHNICAL 2), so on tested items it enters value ÷ effort; the ledger story says "value (importance and urgency)": spec as written holds, told the human. deputy compares done from the review's served 375/1280 light/dark comparison (described, the routine could not attach images); P1.4 (kept boards keep the plain row) is just as good for now, in #192. Polish #192. Undo: cheap.

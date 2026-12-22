@@ -123,7 +123,7 @@ export default function App() {
   const shownTarget = () => board()?.space === space() && board()?.source === sourceLabel();
   const item$ = (subject: string) => board()?.items.find(entry => entry.subject === subject);
   const lens = () => ({ population: population(), basis: basis() });
-  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
+  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => {
@@ -133,6 +133,9 @@ export default function App() {
         pendingAdd = null;
         setAddError('');
         setAddSuccess(`Added “${title}”.`);
+        if (newTitle().trim() === title && newBody() === body && newLink().trim() === link) {
+          setNewTitle(''); setNewBody(''); setNewLink('');
+        }
       }
     } else if (!pendingAdd) setAddError('');
   });
@@ -151,20 +154,27 @@ export default function App() {
   };
   const mayReuseProposalTurn = (code: string) => code === 'not_granted' || code === 'conflict';
   const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setOrderNotice(null); setRatingNotice(null); setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
+  const importBatches = async (id: string, active: () => boolean): Promise<boolean> => {
+    for (let attempts = 0; attempts < 1024; attempts++) {
+      if (!active()) return false;
+      try {
+        const complete = await call<boolean>('continue-import', { board: id });
+        if (!active()) return false;
+        if (complete === true) return true;
+      } catch (reason) {
+        if (!active()) return false;
+        if (!isConflict(reason)) throw reason;
+        // A failed state commit drops its transaction; retry from the latest board state once.
+        const complete = await call<boolean>('continue-import', { board: id });
+        if (!active()) return false;
+        if (complete === true) return true;
+      }
+    }
+    throw new Error('Import is incomplete. Reload this page to continue it.');
+  };
   const finishImport = async (id = boardId()) => {
     setImporting(true);
-    try {
-      for (let attempts = 0; attempts < 1024; attempts++) {
-        try { if (await call<boolean>('continue-import', { board: id }) === true) return; }
-        catch (reason) {
-          if (!isConflict(reason)) throw reason;
-          // A failed state commit drops its transaction; retry from the latest board state once.
-          if (await call<boolean>('continue-import', { board: id }) === true) return;
-        }
-
-      }
-      throw new Error('Import is incomplete. Reload this page to continue it.');
-    }
+    try { await importBatches(id, () => true); }
     finally { setImporting(false); }
   };
   const openRequested = async (args: OpenArgs, retry = false) => {
@@ -277,20 +287,22 @@ export default function App() {
     catch { throw new Error(CLIPBOARD_REFUSED); }
   });
   // A refused Create board waits for the approvals in Attitudes, then tries again when the person returns.
-  const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); const args = pendingOpen; if (args) void run(() => openRequested(args, true)); } };
+  const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); const args = pendingOpen; if (args) { void run(() => openRequested(args, true)); return true; } } return false; };
   const comeBack = () => {
     if (document.visibilityState === 'hidden') { returned = false; return; }
     if (returned) return;
-    returned = true;
-    retryAfterGrant();
+    const retriedOpen = retryAfterGrant();
     if (!boardId() || busy() || importing() || (!pendingAdd && !error().includes('not_granted'))) {
+      if (retriedOpen || (boardId() && !busy() && !importing())) returned = true;
       scheduleEventRefresh();
       return;
     }
+    returned = true;
     const id = boardId();
-    void call<boolean>('continue-import', { board: id }).then(async () => {
-      if (boardId() === id) {
+    void importBatches(id, () => boardId() === id && !disposed).then(async completed => {
+      if (completed && boardId() === id) {
         await refresh(id);
+        if (boardId() !== id) return;
         const kept = pendingAdd;
         if (kept && kept.board === id) {
           await call<string>('add-item', kept);
@@ -299,8 +311,8 @@ export default function App() {
         if (error().includes('not_granted')) { errorOrigin = null; setError(''); }
       }
     }).catch(reason => {
-      if (failureCode(reason) === 'not_granted') returned = false;
-      else if (errorOrigin !== 'action') {
+      returned = false;
+      if (failureCode(reason) !== 'not_granted' && errorOrigin !== 'action') {
         errorOrigin = 'refresh'; setError(errorMessage(reason));
       }
     });

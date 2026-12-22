@@ -46,6 +46,8 @@ it('s623_ac1_f_itm_7_refused_add_finishes_on_return_and_notice_goes_only_after_v
   await vi.waitFor(() => expect(page.host.querySelector('[aria-label="Item overview"]')?.textContent).toContain('New work'));
   expect(form(page.host).querySelector('[role="alert"]')).toBeNull();
   expect(form(page.host).textContent).toContain('Added “New work”.');
+  expect((form(page.host).querySelector('input') as HTMLInputElement).value).toBe('');
+  expect((form(page.host).querySelector('textarea') as HTMLTextAreaElement).value).toBe('');
   page.dispose();
 });
 

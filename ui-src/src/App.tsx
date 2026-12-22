@@ -108,6 +108,7 @@ export default function App() {
   let errorOrigin: 'action' | 'refresh' | null = null;
   const failedTestTop = { current: false as false | 'err' | 'host' };
   let eventRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let returned = false;
   let disposed = false;
   const siblingUrl = (host: string) => { const url = new URL(window.location.href); url.hostname = url.hostname.replace(/^[^.]+/, host); url.pathname = '/'; url.search = ''; url.hash = ''; return url.toString(); };
   const attitudesUrl = () => siblingUrl('attitudes');
@@ -278,21 +279,33 @@ export default function App() {
   // A refused Create board waits for the approvals in Attitudes, then tries again when the person returns.
   const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); const args = pendingOpen; if (args) void run(() => openRequested(args, true)); } };
   const comeBack = () => {
+    if (document.visibilityState === 'hidden') { returned = false; return; }
+    if (returned) return;
+    returned = true;
     retryAfterGrant();
-    if (!boardId() || document.visibilityState === 'hidden' || busy() || importing()) return;
+    if (!boardId() || busy() || importing() || (!pendingAdd && !error().includes('not_granted'))) {
+      scheduleEventRefresh();
+      return;
+    }
     const id = boardId();
-    setBusy(true);
-    void finishImport(id).then(async () => {
+    void call<boolean>('continue-import', { board: id }).then(async () => {
       if (boardId() === id) {
         await refresh(id);
+        const kept = pendingAdd;
+        if (kept && kept.board === id) {
+          await call<string>('add-item', kept);
+          if (boardId() === id) await refresh(id);
+        }
         if (error().includes('not_granted')) { errorOrigin = null; setError(''); }
       }
     }).catch(reason => {
-      if (failureCode(reason) !== 'not_granted' && errorOrigin !== 'action') {
+      if (failureCode(reason) === 'not_granted') returned = false;
+      else if (errorOrigin !== 'action') {
         errorOrigin = 'refresh'; setError(errorMessage(reason));
       }
-    }).finally(() => setBusy(false));
+    });
   };
+  const leftPage = () => { returned = false; };
   const scheduleEventRefresh = () => {
     if (disposed || eventRefreshTimer !== undefined) return;
     eventRefreshTimer = setTimeout(() => {
@@ -312,6 +325,7 @@ export default function App() {
   const switchBoard = (id: string) => { if (!busy()) void run(async () => { setProposalKey(''); pendingAdd = null; setAddError(''); setAddSuccess(''); showBoard(id); await finishImport(id); await refresh(id); }); };
   onMount(() => {
     window.addEventListener('focus', comeBack);
+    window.addEventListener('blur', leftPage);
     document.addEventListener('visibilitychange', comeBack);
     window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) scheduleEventRefresh(); });
     // A reload is the person coming back: a kept Create board is tried again once the old board is shown.
@@ -319,7 +333,7 @@ export default function App() {
     // a kept board stays shown, else the newest; the Board choice switches between them.
     void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
-  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
+  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone) ?? [];
   const overviewItems = () => {
     const active = activeItems();
@@ -331,20 +345,22 @@ export default function App() {
   const addItem = async () => {
     const title = newTitle().trim();
     if (!title || busy()) return;
+    const body = newBody();
+    const link = newLink().trim();
     setBusy(true);
     setAddError('');
     setAddSuccess('');
     setError('');
     let added = false;
     try {
-      await call<string>('add-item', { board: boardId(), title, body: newBody(), link: newLink().trim() });
+      await call<string>('add-item', { board: boardId(), title, body, link });
       setNewTitle(''); setNewBody(''); setNewLink('');
       pendingAdd = null;
       setAddSuccess(`Added “${title}”.`);
       added = true;
     } catch (reason) {
       const code = failureCode(reason);
-      if (code === 'not_granted') pendingAdd = { board: boardId(), title, body: newBody(), link: newLink().trim() };
+      if (code === 'not_granted') pendingAdd = { board: boardId(), title, body, link };
       setAddError(code === 'not_granted'
         ? 'Approve triage, rating and ranking for this space in Attitudes. Triage will add this item when access is back.'
         : code === 'invalid_item'
@@ -421,7 +437,7 @@ export default function App() {
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>
     <section class="panel" aria-label="Source"><h2>Source</h2><Show when={boards().length > 1}><label>Board <select value={boardId()} disabled={busy()} onChange={event => void switchBoard(event.currentTarget.value)}><For each={boards()}>{known => <option value={known.id}>{known.source} ({known.space})</option>}</For></select></label></Show><p class="hint">Approve triage, rating and ranking access in <a href={attitudesUrl()}>Attitudes</a> when prompted.</p><label>Space <input value={space()} onInput={event => setSpace(event.currentTarget.value)} /></label><label>Source file <input ref={fileInput} type="file" accept=".md,.json,text/markdown,text/plain,application/json" onChange={event => { const picked = event.currentTarget.files?.[0] ?? null; setFile(picked); if (picked && !sourceLabel()) setSourceLabel(picked.name); }} /></label><label>Source label <input value={sourceLabel()} onInput={event => setSourceLabel(event.currentTarget.value)} placeholder="factory/PLAN.md" /></label><p class="hint">Choose a markdown or exported target-work file. Give a markdown file's web address as the label to make each item link back to it.</p><label><input type="checkbox" checked={shownTarget() ? board()!['deliberation-roles'].includes('proposer') : proposer()} disabled={shownTarget()} onChange={event => setProposer(event.currentTarget.checked)} /> Proposer explores</label><label><input type="checkbox" checked={shownTarget() ? board()!['deliberation-roles'].includes('judge') : judge()} disabled={shownTarget()} onChange={event => setJudge(event.currentTarget.checked)} /> Judge (Jev) weighs</label><label>Rater profile (optional) <input value={rater()} onInput={event => setRater(event.currentTarget.value)} /></label><label>Comparer profile (optional) <input value={comparer()} onInput={event => setComparer(event.currentTarget.value)} /></label><button disabled={busy() || importing()} onClick={importFile}>{board() ? 'Open or reload file' : 'Create board'}</button><p class="hint">The Judge choice is saved when a new board is created. The Proposer choice works the same way. Rank items or use Test the top to open its questions. Deliberation then declares judge-claim and judge-edge. Enable both roles for this space in <a href={attitudesSpaceUrl()}>Attitudes</a>. Jev will weigh the questions when the roles are on; no further click is needed.</p><Show when={importing()}><p role="status" class="hint">Importing… Processing the source.</p></Show><Show when={board()}>{current => <p>Board from <strong>{current().source}</strong>. The source file stays on your device.</p>}</Show></section>
-    <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show><Show when={retryRead()}><button disabled={busy()} onClick={() => void run(async () => { await finishImport(); await refresh(); })}>Refresh board</button></Show></p>}</Show>
+    <Show when={error() && (!board()?.['test-issue'] || failedTestTop.current !== 'err') && !(pendingAdd && addError() && error().includes('not_granted')) ? error() : ''}>{message => <p role="alert" class="error"><Show when={message().includes('not_granted')} fallback={message()}><Show when={grantWait()} fallback={<>Access not granted yet. Approve triage, rating, ranking and deliberation in <a href={attitudesUrl()}>Attitudes</a>, then try again.</>}>{waiting => <>Approve triage, rating and ranking for space “{waiting()}” in <a href={attitudesUrl()}>Attitudes</a><Show when={openKept()} fallback={<>, then come back to this page without reloading it: this browser could not keep the request, so a reload loses it.</>}>. The board is made when you come back to this page.</Show></>}</Show></Show><Show when={retryRead()}><button disabled={busy()} onClick={() => void run(async () => { await finishImport(); await refresh(); })}>Refresh board</button></Show></p>}</Show>
     <Show when={board()}>{current => <>
       <nav class="toolbar"><LensSwitch voices={population()} basis={basis()} onChange={chosen => { setPopulation(chosen.voices); setBasis(chosen.basis); lensInFlight = true; void run(async () => { try { await call<null>('set-lens', { board: boardId(), lens: lens() }); } finally { lensInFlight = false; await refresh(); } }); }} /><button disabled={busy()} onClick={copy}>Copy linked order</button></nav>
       <Show when={progress()}><p role="status" class="hint">{progress()}</p></Show>
@@ -430,8 +446,8 @@ export default function App() {
         <p class="hint">Add work directly to this board. It stays here when you reload the source.</p>
         <form noValidate onSubmit={event => { event.preventDefault(); void addItem(); }}>
           <label>Title <input value={newTitle()} maxLength={200} required onInput={event => { setNewTitle(event.currentTarget.value); setAddSuccess(''); }} /></label>
-          <label>Body (optional) <textarea value={newBody()} onInput={event => setNewBody(event.currentTarget.value)} /></label>
-          <label>Link (optional) <input type="url" value={newLink()} onInput={event => setNewLink(event.currentTarget.value)} /></label>
+          <label>Body (optional) <textarea value={newBody()} onInput={event => { setNewBody(event.currentTarget.value); setAddSuccess(''); }} /></label>
+          <label>Link (optional) <input type="url" value={newLink()} onInput={event => { setNewLink(event.currentTarget.value); setAddSuccess(''); }} /></label>
           <button type="submit" disabled={busy() || !newTitle().trim()}>Add item</button>
         </form>
         <Show when={addError()}>{message => <p role="alert" class="error">{message()}</p>}</Show>

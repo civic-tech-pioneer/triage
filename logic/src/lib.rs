@@ -127,7 +127,7 @@ fn require_page() -> Result<(), String> {
         Err("caller_not_page".into())
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct BoardHeader {
     id: String,
     source: String,
@@ -230,10 +230,7 @@ fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
     let mut list = if let Some(mut index) = index_in(store)? {
         if let Some(header) = index.iter_mut().find(|entry| entry.id == board.id) {
             let next = BoardHeader::from(&board);
-            let changed = header.source != next.source
-                || header.space != next.space
-                || header.scale != next.scale
-                || header.ranking != next.ranking;
+            let changed = *header != next;
             if changed {
                 *header = next;
             }
@@ -472,8 +469,11 @@ async fn register_board_items(board: &mut Board) -> Result<(), String> {
         .collect();
     for subject in pending {
         add_to_providers(board, std::slice::from_ref(&subject)).await?;
-        board.registered.push(subject);
-        update(board.clone())?;
+        *board = self::board(&board.id)?;
+        if !board.registered.contains(&subject) {
+            board.registered.push(subject);
+            update(board.clone())?;
+        }
     }
     Ok(())
 }
@@ -1701,26 +1701,11 @@ fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pa
         .ok_or_else(|| "no-pair".into())
 }
 
-fn score_change_matches(board: &BoardHeader, scale: &str) -> bool {
-    board.scale == scale
-}
-
-fn order_change_matches(board: &BoardHeader, ranking: &str) -> bool {
-    board.ranking == ranking
-}
-
-fn deliberation_change_matches(board: &Board, space: &str, question: &str) -> bool {
-    board.space == space && board.questions.values().any(|asked| asked == question)
-}
-
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
-            for board in boards
-                .into_iter()
-                .filter(|board| score_change_matches(board, &scale))
-            {
+            for board in boards.into_iter().filter(|board| board.scale == scale) {
                 let Ok(current) = self::board(&board.id) else {
                     continue;
                 };
@@ -1734,10 +1719,7 @@ impl changes::Guest for Mod {
 impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
-            for board in boards
-                .into_iter()
-                .filter(|board| order_change_matches(board, &ranking))
-            {
+            for board in boards.into_iter().filter(|board| board.ranking == ranking) {
                 let _ = test_top(&board.id).await;
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
@@ -1752,7 +1734,7 @@ impl deliberation_changes::Guest for Mod {
                 let Ok(mut board) = self::board(&header.id) else {
                     continue;
                 };
-                if !deliberation_change_matches(&board, &space, &question) {
+                if board.space != space {
                     continue;
                 }
                 let tested: Vec<_> = board
@@ -1761,6 +1743,9 @@ impl deliberation_changes::Guest for Mod {
                     .filter(|(_, asked)| **asked == question)
                     .map(|(subject, _)| subject.clone())
                     .collect();
+                if tested.is_empty() {
+                    continue;
+                }
                 let mut issue = None;
                 for subject in tested {
                     if let Err(error) = bridge_answer(&mut board, &subject).await {
@@ -2271,6 +2256,7 @@ impl api::Guest for Mod {
         direction: String,
         weight: u32,
     ) -> Result<String, String> {
+        require_page()?;
         let board = self::board(&board)?;
         let direction = match direction.as_str() {
             "value" => rating::Direction::Value,
@@ -2608,24 +2594,15 @@ mod s597_storage_tests {
         assert_eq!(headers[0].source, "renamed.md");
         assert_eq!(headers[0].scale, "scale:new");
         assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
-    }
-
-    #[test]
-    fn s623_ac3_f_agt_3_change_filters_reject_other_providers() {
-        let header = BoardHeader::from(&sample("first"));
-        assert!(score_change_matches(&header, "scale:first"));
-        assert!(!score_change_matches(&header, "scale:other"));
-        assert!(order_change_matches(&header, "ranking:first"));
-        assert!(!order_change_matches(&header, "ranking:other"));
-        let mut board = sample("first");
-        board.questions.insert("item:1".into(), "question:1".into());
-        assert!(deliberation_change_matches(&board, "first", "question:1"));
-        assert!(!deliberation_change_matches(&board, "other", "question:1"));
-        assert!(!deliberation_change_matches(
-            &board,
-            "first",
-            "question:other"
-        ));
+        store.writes.clear();
+        let mut changed = sample("first");
+        changed.space = "new-space".into();
+        changed.ranking = "ranking:new".into();
+        update_in(&mut store, changed).expect("update other header fields");
+        let headers = board_headers_in(&mut store).expect("headers");
+        assert_eq!(headers[0].space, "new-space");
+        assert_eq!(headers[0].ranking, "ranking:new");
+        assert_eq!(store.writes, [board_key("first"), "board-index".into()]);
     }
 }
 

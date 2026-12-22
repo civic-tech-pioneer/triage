@@ -38,6 +38,7 @@ it('s623_ac1_f_itm_7_refused_add_finishes_on_return_and_notice_goes_only_after_v
   type(form(page.host).querySelector('textarea') as unknown as HTMLInputElement, 'Details');
   form(page.host).querySelector('button')!.click();
   await vi.waitFor(() => expect(form(page.host).querySelector('[role="alert"]')?.textContent).toContain('access is back'));
+  expect(page.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
   page.changed({ type: 'event', function: 'board-changed' });
   await new Promise(resolve => setTimeout(resolve, 100));
   expect(form(page.host).querySelector('[role="alert"]')).not.toBeNull();
@@ -64,6 +65,13 @@ it('s623_ac2_f_itm_7_added_status_clears_on_board_switch_and_title_edit', async 
   expect(form(page.host).textContent).not.toContain('Added “First”.');
   form(page.host).querySelector('button')!.click();
   await vi.waitFor(() => expect(form(page.host).textContent).toContain('Added “Second”.'));
+  type(form(page.host).querySelector('textarea') as unknown as HTMLInputElement, 'A body');
+  expect(form(page.host).textContent).not.toContain('Added “Second”.');
+  type(title, 'Second');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).textContent).toContain('Added “Second”.'));
+  type(form(page.host).querySelector('input[type="url"]')!, 'https://example.test');
+  expect(form(page.host).textContent).not.toContain('Added “Second”.');
   const choice = page.host.querySelector('section[aria-label="Source"] select')! as HTMLSelectElement;
   choice.value = 'b'; choice.dispatchEvent(new Event('change', { bubbles: true }));
   await vi.waitFor(() => expect(choice.value).toBe('b'));
@@ -101,6 +109,46 @@ it('regress_S623_click_on_return_is_kept', async () => {
   form(page.host).querySelector('button')!.click();   // then the click
   await new Promise(resolve => setTimeout(resolve, 100));
   expect(page.call.mock.calls.some(([name]) => name === 'api.add-item')).toBe(true);
+  page.dispose();
+});
+
+it('s623_r1_return_without_pending_uses_one_refresh_and_keeps_controls_ready', async () => {
+  const page = mount(async (name) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.get') return { ok: view('a') };
+    return { ok: true };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  await vi.waitFor(() => expect(form(page.host).querySelector('button')!.hasAttribute('disabled')).toBe(false));
+  const reads = page.call.mock.calls.filter(([name]) => name === 'api.get').length;
+  window.dispatchEvent(new Event('blur'));
+  window.dispatchEvent(new Event('focus'));
+  window.dispatchEvent(new Event('focus'));
+  expect(form(page.host).querySelector('button')!.hasAttribute('disabled')).toBe(false);
+  expect(page.host.textContent).not.toContain('Importing…');
+  await vi.waitFor(() => expect(page.call.mock.calls.filter(([name]) => name === 'api.get')).toHaveLength(reads + 1));
+  expect(page.call.mock.calls.filter(([name]) => name === 'api.continue-import')).toHaveLength(1);
+  page.dispose();
+});
+
+it('s623_r1_second_refusal_keeps_the_form_notice', async () => {
+  let adds = 0;
+  const page = mount(async (name) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.get') return { ok: view('a') };
+    if (name === 'api.add-item') { adds++; return { err: 'not_granted' }; }
+    return { ok: true };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).querySelector('[role="alert"]')).not.toBeNull());
+  window.dispatchEvent(new Event('blur'));
+  window.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() => expect(adds).toBe(2));
+  expect(form(page.host).querySelector('[role="alert"]')?.textContent).toContain('access is back');
+  expect(page.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
   page.dispose();
 });
 

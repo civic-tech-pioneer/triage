@@ -200,6 +200,9 @@ is no longer in the proposals list and enters the order; a declined one is hidde
 Board items expose `proposed` so the page can label accepted agent work when a
 source item has the same title.
 
+Only triage's page may call `open-board`, `reload`, or `continue-import` to
+change a board's items.
+
 **Items made on the board (F-ITM-7).** `add-item` takes a title, optional body
 and optional web link (empty strings mean absent). The page caller must use
 `page` identity. Title and body use the proposal field bounds; a link is at most
@@ -254,7 +257,8 @@ from importance and urgency under the same lens.
 Private state keeps an ordered `board-index` of board ids, spaces, sources and provider ids,
 and a `board-state:<id>` value for each board. The first write on a home with the legacy
 `boards` array copies its boards to these keys in one commit; the old array remains as a
-backup. Later changes to one board commit only that board's key; adding a board also extends
+backup. Later changes to one board commit only that board's key unless its header changes;
+a changed header rewrites its index entry in the same commit, and adding a board extends
 the index. Provider change handlers use the index to find matching boards before reading
 their state, so an import in one space does not repeatedly read or rewrite other boards.
 
@@ -359,6 +363,13 @@ Known limit: after 16 spaces CI measured 22.8 s built-up versus 3.9 s fresh; cos
 
 Realises: F-AGT-2, F-AGT-4, F-TOP-1, F-ITM-1
 
+- **Ranking close pairs on the board (#189).** The pinned ranking counts a taker's
+  own comparisons for coverage. Triage uses taker `triage` and makes no comparisons
+  in that voice, so its worklist offers only ranking `cover` rows. The board does
+  not show ranking's personal review questions. F-AGT-3's close-pair outcome waits
+  for a provider call that can count the person's comparisons without exposing
+  those questions to another mod.
+
 - **Sessions can block another board.** The session limit belongs to the
   participant across boards and mods. Live turns on board A, or in other mods, can fill it; a
   run on board B then receives `session-limit`, even though B starts its own
@@ -453,7 +464,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
    `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`).
    `add-item`, `reload`, `open-board`, `continue-import`, `rate`, `prefer`,
-   `move-item`, `pin`, `set-lens`, `bridge`, and `test-top`
+   `move-item`, `pin`, `add-dimension`, `set-lens`, `bridge`, and `test-top`
    require `watane:host/caller.identity` to be `page` before reading the board
    or drafting. Internal score-to-prior and answer-to-rating bridges keep
    working from imports and change events through internal functions; they
@@ -485,8 +496,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
    Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.
    Not protected: a write grant without a read grant leaves a confirmed proposal appearing pending.
-   Not protected: a partial grant can spend a proposer turn before a later step refuses;
-   retrying the request can spend another turn (S616 R3.1).
+   Not protected: a partial grant (proposal write or item read withheld) passes the
+   pre-turn check; the turn is spent and one row waits as `not-sent` until the grant
+   is complete (S616 R3.1, #180).
    Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.

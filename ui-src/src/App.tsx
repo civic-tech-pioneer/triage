@@ -78,6 +78,7 @@ export default function App() {
   const [newLink, setNewLink] = createSignal('');
   const [addError, setAddError] = createSignal('');
   const [addSuccess, setAddSuccess] = createSignal('');
+  let pendingAdd: { board: string; title: string; body: string; link: string } | null = null;
   const [compareA, setCompareA] = createSignal('');
   const [compareB, setCompareB] = createSignal('');
   const [openDetail, setOpenDetail] = createSignal('');
@@ -124,7 +125,16 @@ export default function App() {
   const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
-  const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => { setAddError(''); });
+  const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => {
+    if (pendingAdd && pendingAdd.board === id) {
+      const { title, body, link } = pendingAdd;
+      if (board()?.id === id && board()?.items.some(item => item['made-on-board'] && !item.gone && item.title === title && item.body === body && item.link === link)) {
+        pendingAdd = null;
+        setAddError('');
+        setAddSuccess(`Added “${title}”.`);
+      }
+    } else if (!pendingAdd) setAddError('');
+  });
   const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return isConflict(reason) ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
   const proposalError = (reason: unknown) => {
     const code = failureCode(reason);
@@ -161,6 +171,7 @@ export default function App() {
     try { id = await call<string>('open-board', args); setGrantWait(null); pendingOpen = null; keepOpen(null); }
     catch (reason) { if (String(reason).includes('not_granted')) { pendingOpen = args; setGrantWait(args.space); setOpenKept(keepOpen(args)); } else { pendingOpen = null; keepOpen(null); } throw reason; }
     setBoardId(id); localStorage.setItem('triage-board', id);
+    pendingAdd = null; setAddError(''); setAddSuccess('');
     if (!boards().some(known => known.id === id)) setBoards([...boards(), { id, space: args.space, source: args.source }]);
     await finishImport(id);
     await refresh(id);
@@ -266,9 +277,22 @@ export default function App() {
   });
   // A refused Create board waits for the approvals in Attitudes, then tries again when the person returns.
   const retryAfterGrant = () => { if (grantWait() !== null && !busy() && !importing() && document.visibilityState !== 'hidden') { setGrantWait(null); const args = pendingOpen; if (args) void run(() => openRequested(args, true)); } };
-  // A board grant notice is checked again when the person comes back from Attitudes: no event tells the page.
-  const recheckGrant = () => { if (grantWait() === null && error().includes('not_granted') && boardId() && !busy() && !importing() && document.visibilityState !== 'hidden') void run(() => refresh()); };
-  const comeBack = () => { retryAfterGrant(); recheckGrant(); if (boardId() && document.visibilityState !== 'hidden') scheduleEventRefresh(); };
+  const comeBack = () => {
+    retryAfterGrant();
+    if (!boardId() || document.visibilityState === 'hidden' || busy() || importing()) return;
+    const id = boardId();
+    setBusy(true);
+    void finishImport(id).then(async () => {
+      if (boardId() === id) {
+        await refresh(id);
+        if (error().includes('not_granted')) { errorOrigin = null; setError(''); }
+      }
+    }).catch(reason => {
+      if (failureCode(reason) !== 'not_granted' && errorOrigin !== 'action') {
+        errorOrigin = 'refresh'; setError(errorMessage(reason));
+      }
+    }).finally(() => setBusy(false));
+  };
   const scheduleEventRefresh = () => {
     if (disposed || eventRefreshTimer !== undefined) return;
     eventRefreshTimer = setTimeout(() => {
@@ -285,7 +309,7 @@ export default function App() {
     const newest = known[known.length - 1];
     if (newest && !boardId()) showBoard(newest.id);
   };
-  const switchBoard = (id: string) => { if (!busy()) void run(async () => { setProposalKey(''); showBoard(id); await finishImport(id); await refresh(id); }); };
+  const switchBoard = (id: string) => { if (!busy()) void run(async () => { setProposalKey(''); pendingAdd = null; setAddError(''); setAddSuccess(''); showBoard(id); await finishImport(id); await refresh(id); }); };
   onMount(() => {
     window.addEventListener('focus', comeBack);
     document.addEventListener('visibilitychange', comeBack);
@@ -315,14 +339,16 @@ export default function App() {
     try {
       await call<string>('add-item', { board: boardId(), title, body: newBody(), link: newLink().trim() });
       setNewTitle(''); setNewBody(''); setNewLink('');
+      pendingAdd = null;
       setAddSuccess(`Added “${title}”.`);
       added = true;
     } catch (reason) {
       const code = failureCode(reason);
+      if (code === 'not_granted') pendingAdd = { board: boardId(), title, body: newBody(), link: newLink().trim() };
       setAddError(code === 'not_granted'
         ? 'Approve triage, rating and ranking for this space in Attitudes. Triage will add this item when access is back.'
         : code === 'invalid_item'
-          ? 'Check the item: enter a title of up to 200 characters, a body of up to 8,192 UTF-8 bytes, and an optional link starting with http:// or https:// (up to 2,048 UTF-8 bytes, with no spaces).'
+          ? 'Check the item: enter a title of up to 200 characters without control or invisible characters, a body of up to 4,096 characters and 8,192 UTF-8 bytes, and an optional link starting with http:// or https:// (up to 2,048 UTF-8 bytes, with no whitespace or control characters).'
           : errorMessage(reason));
     } finally { setBusy(false); }
     if (added) await run(refresh);
@@ -403,7 +429,7 @@ export default function App() {
         <h2>Add item</h2>
         <p class="hint">Add work directly to this board. It stays here when you reload the source.</p>
         <form noValidate onSubmit={event => { event.preventDefault(); void addItem(); }}>
-          <label>Title <input value={newTitle()} maxLength={200} required onInput={event => setNewTitle(event.currentTarget.value)} /></label>
+          <label>Title <input value={newTitle()} maxLength={200} required onInput={event => { setNewTitle(event.currentTarget.value); setAddSuccess(''); }} /></label>
           <label>Body (optional) <textarea value={newBody()} onInput={event => setNewBody(event.currentTarget.value)} /></label>
           <label>Link (optional) <input type="url" value={newLink()} onInput={event => setNewLink(event.currentTarget.value)} /></label>
           <button type="submit" disabled={busy() || !newTitle().trim()}>Add item</button>

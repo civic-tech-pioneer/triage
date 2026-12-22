@@ -1,0 +1,88 @@
+/** S623 upkeep of board item recovery and notices; design/TECHNICAL.md sections 4 and 5. */
+import { render } from 'solid-js/web';
+import { afterEach, expect, it, vi } from 'vitest';
+import App, { type Board } from './App';
+
+const view = (id: string, items: Board['items'] = []): Board => ({
+  id, source: `${id}.md`, space: 's', scale: 'scale', ranking: 'ranking', items,
+  dimensions: [], ratings: [], order: [], work: [], 'rater-profile': null,
+  'comparer-profile': null, population: 'people-first', 'import-pending': 0,
+  tested: [], 'test-issue': null, 'deliberation-roles': [],
+});
+const boards = [{ id: 'a', source: 'a.md', space: 's' }, { id: 'b', source: 'b.md', space: 's' }];
+const type = (input: HTMLInputElement, value: string) => {
+  input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const mount = (handler: (name: string, args: Record<string, unknown>) => Promise<{ ok: unknown } | { err: string }>) => {
+  localStorage.setItem('triage-board', 'a');
+  const call = vi.fn(handler);
+  let changed: (event: unknown) => void = () => {};
+  window.watane = { call, on: vi.fn((listener: (event: unknown) => void) => { changed = listener; }) } as unknown as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  return { host, call, changed: (event: unknown) => changed(event), dispose: render(() => <App />, host) };
+};
+const form = (host: HTMLElement) => host.querySelector('section[aria-label="Add item"]')!;
+afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
+
+it('s623_ac1_f_itm_7_refused_add_finishes_on_return_and_notice_goes_only_after_visible', async () => {
+  let pending = false; let granted = false; let registered = false;
+  const page = mount(async (name) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.add-item') { pending = true; return { err: 'not_granted' }; }
+    if (name === 'api.continue-import') { if (pending && !granted) return { err: 'not_granted' }; if (pending) registered = true; return { ok: true }; }
+    if (name === 'api.get') return { ok: view('a', registered ? [{ subject: 'new', title: 'New work', body: 'Details', link: '', gone: false, 'made-on-board': true }] : []) };
+    return { ok: null };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  type(form(page.host).querySelector('textarea') as unknown as HTMLInputElement, 'Details');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).querySelector('[role="alert"]')?.textContent).toContain('access is back'));
+  page.changed({ type: 'event', function: 'board-changed' });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  expect(form(page.host).querySelector('[role="alert"]')).not.toBeNull();
+  granted = true; window.dispatchEvent(new Event('focus'));
+  await vi.waitFor(() => expect(page.host.querySelector('[aria-label="Item overview"]')?.textContent).toContain('New work'));
+  expect(form(page.host).querySelector('[role="alert"]')).toBeNull();
+  expect(form(page.host).textContent).toContain('Added “New work”.');
+  page.dispose();
+});
+
+it('s623_ac2_f_itm_7_added_status_clears_on_board_switch_and_title_edit', async () => {
+  const page = mount(async (name, args) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.add-item') return { ok: 'new' };
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return { ok: view(String(args.board)) };
+    return { ok: null };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  const title = form(page.host).querySelector('input')!;
+  type(title, 'First'); form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).textContent).toContain('Added “First”.'));
+  type(title, 'Second');
+  expect(form(page.host).textContent).not.toContain('Added “First”.');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).textContent).toContain('Added “Second”.'));
+  const choice = page.host.querySelector('section[aria-label="Source"] select')! as HTMLSelectElement;
+  choice.value = 'b'; choice.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(choice.value).toBe('b'));
+  expect(form(page.host).textContent).not.toContain('Added “Second”.');
+  page.dispose();
+});
+
+it('s623_ac3_f_itm_7_invalid_item_message_names_character_and_byte_limits', async () => {
+  const page = mount(async (name, args) => {
+    if (name === 'api.list-boards') return { ok: boards };
+    if (name === 'api.add-item') return { err: 'invalid_item' };
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return { ok: view(String(args.board)) };
+    return { ok: null };
+  });
+  await vi.waitFor(() => expect(form(page.host)).not.toBeNull());
+  type(form(page.host).querySelector('input')!, 'New work');
+  form(page.host).querySelector('button')!.click();
+  await vi.waitFor(() => expect(form(page.host).querySelector('[role="alert"]')).not.toBeNull());
+  expect(form(page.host).querySelector('[role="alert"]')?.textContent).toMatch(/4,096 characters.*8,192 UTF-8 bytes/);
+  page.dispose();
+});

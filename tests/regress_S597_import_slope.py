@@ -2,7 +2,7 @@
 
 Slow: real provider builds, stored spaces and Chromium's page import are needed to
 exercise the changed-event and read costs that a contract fake cannot show.
-The accepted cross-space growth is tracked in attitudes#199.
+The host and Attitudes pins are held by provider-wit.yml and factory-ci.yml.
 """
 import json
 import os
@@ -127,12 +127,14 @@ def page_import(preview, env, space):
         times.append(row['seconds'])
     print('S597 page calls:', ' '.join(f'{name}={len(times)}x/{sum(times):.2f}s/max{max(times):.2f}s'
           for name, times in grouped.items()), flush=True)
+    open_board = grouped.get('api.open-board')
+    assert open_board and len(open_board) == 1, ('ST14: missing open-board timing', grouped)
     boards = ok(preview, 'triage', 'api.list-boards', {})
     identity = next(row['id'] for row in boards if row['source'] == source and row['space'] == space)
     view = ok(preview, 'triage', 'api.get', {'board': identity, 'lens': {'population': 'both'}})
     assert len([item for item in view['items'] if not item['gone']]) == 30, (
         'F-ITM-1: page import registered all items', space)
-    return measured['seconds']
+    return measured['seconds'], open_board[0]
 
 
 def main():
@@ -145,21 +147,23 @@ def main():
         preview = serve(tmp, env)
         try:
             board(preview, 's597-fresh', 's597-fresh-seed.md', 1)
-            fresh = page_import(preview, env, 's597-fresh')
-            print(f'S597 F-ITM-1: fresh 30-item page import {fresh:.2f}s', flush=True)
+            fresh, fresh_open_board = page_import(preview, env, 's597-fresh')
+            print(f'S624 F-ITM-1: fresh 30-item page import {fresh:.2f}s; '
+                  f'open-board {fresh_open_board:.2f}s', flush=True)
             for n in range(1, spaces + 1):
                 space = f's597-other-{n}'
                 board(preview, space, f'{space}-thirty.md', 30)
                 board(preview, space, f'{space}-ten.md', 10)
                 print(f'S597: populated {n}/{spaces} other spaces', flush=True)
             board(preview, 's597-built', 's597-built-seed.md', 1)
-            built = page_import(preview, env, 's597-built')
-            ceiling = 60.0  # ST14 stack import ceiling (ranking TECHNICAL 8; attitudes#199).
-            print(f'S597 ST14: fresh {fresh:.2f}s; after {spaces} spaces {built:.2f}s; '
-                  f'stack ceiling {ceiling:.0f}s (attitudes#199)', flush=True)
+            built, built_open_board = page_import(preview, env, 's597-built')
+            ceiling = 60.0  # Replaced after three S624 CI measurements.
+            print(f'S624 ST14: fresh {fresh:.2f}s (open-board {fresh_open_board:.2f}s); '
+                  f'after {spaces} spaces {built:.2f}s (open-board {built_open_board:.2f}s); '
+                  f'ratio {built / fresh:.2f}x; ceiling {ceiling:.0f}s', flush=True)
             assert built <= ceiling, (
                 f'ST14 stack import {built:.2f}s exceeded {ceiling:.0f}s ceiling '
-                f'after {spaces} spaces (attitudes#199)')
+                f'after {spaces} spaces')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
                            env=env, capture_output=True)

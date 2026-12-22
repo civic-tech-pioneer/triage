@@ -492,6 +492,20 @@
           }
         }
       ]
+    },
+    {
+      "deliver": "changes.scores-changed",
+      "args": {
+        "scale": "scale:other"
+      },
+      "emits": []
+    },
+    {
+      "deliver": "changes.order-changed",
+      "args": {
+        "ranking": "ranking:other"
+      },
+      "emits": []
     }
   ]
 }

@@ -429,6 +429,14 @@
           }
         }
       ]
+    },
+    {
+      "deliver": "changes.changed",
+      "args": {
+        "space": "other",
+        "question": "deliberation.question:1"
+      },
+      "emits": []
     }
   ]
 }

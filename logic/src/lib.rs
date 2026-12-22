@@ -437,6 +437,26 @@ fn removed_from_source(item: &Item, active_keys: &[String]) -> bool {
         && !active_keys.contains(&item.key)
 }
 
+fn visible_item(board: &Board, item: &Item) -> bool {
+    !item.key.starts_with("board:") || board.registered.contains(&item.subject)
+}
+
+/// A refused board item stays private until both providers have accepted it.
+async fn register_board_items(board: &mut Board) -> Result<(), String> {
+    let pending: Vec<_> = board
+        .items
+        .iter()
+        .filter(|item| item.key.starts_with("board:") && !board.registered.contains(&item.subject))
+        .map(|item| item.subject.clone())
+        .collect();
+    for subject in pending {
+        add_to_providers(board, std::slice::from_ref(&subject)).await?;
+        board.registered.push(subject);
+        update(board.clone())?;
+    }
+    Ok(())
+}
+
 fn validate_board_item(title: &str, body: &str, link: &str) -> Result<String, String> {
     let encoded = serde_json::to_string(&vec![serde_json::json!({"title": title, "body": body})])
         .map_err(|_| "invalid_item")?;
@@ -869,6 +889,7 @@ mod s621_tests {
                 link: "https://example.test".into(),
                 gone: false,
             }],
+            registered: vec!["item:2".into()],
             ..Board::default()
         };
         let rows = order_entries(&board, &[("item:2".into(), "sure".into())]);
@@ -884,6 +905,28 @@ mod s621_tests {
     }
 
     #[test]
+    fn r1_1_refused_board_item_is_hidden_until_registered() {
+        let board = Board {
+            items: vec![Item {
+                key: "board:item:2".into(),
+                subject: "item:2".into(),
+                title: "Pending".into(),
+                body: "".into(),
+                link: "".into(),
+                gone: false,
+            }],
+            ..Board::default()
+        };
+        assert!(order_entries(&board, &[]).is_empty());
+        assert!(!visible_item(&board, &board.items[0]));
+        let ready = Board {
+            registered: vec!["item:2".into()],
+            ..board
+        };
+        assert_eq!(order_entries(&ready, &[])[0].title, "Pending");
+    }
+
+    #[test]
     fn ac5_older_board_decodes() {
         let board: Board = serde_json::from_str(r#"{"id":"board:old","source":"old.md","space":"s","scale":"scale:1","ranking":"ranking:1","items":[{"key":"source:a","subject":"item:1","title":"Old","body":"","link":"","gone":false}],"rater_profile":null,"comparer_profile":null}"#).expect("old board");
         assert_eq!(board.items[0].title, "Old");
@@ -896,7 +939,7 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
     let active: BTreeMap<_, _> = board
         .items
         .iter()
-        .filter(|item| !item.gone)
+        .filter(|item| !item.gone && visible_item(board, item))
         .map(|item| (item.subject.as_str(), item))
         .collect();
     let mut seen = BTreeSet::new();
@@ -917,7 +960,11 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
             });
         }
     }
-    for item in board.items.iter().filter(|item| !item.gone) {
+    for item in board
+        .items
+        .iter()
+        .filter(|item| !item.gone && visible_item(board, item))
+    {
         if !seen.contains(item.subject.as_str()) {
             entries.push(api::OrderEntry {
                 title: item.title.clone(),
@@ -1826,44 +1873,44 @@ impl api::Guest for Mod {
         require_page()?;
         let title = validate_board_item(&title, &body, &link)?;
         let mut board = self::board(&board)?;
-        let subject = if let Some(item) = board.items.iter().find(|item| {
-            item.key.starts_with("board:")
-                && !board.registered.contains(&item.subject)
-                && item.title == title
-                && item.body == body
-                && item.link == link
-        }) {
-            item.subject.clone()
-        } else {
-            let subject = attitudes::subject(
-                board.space.clone(),
-                ITEM_KIND.into(),
-                title.clone(),
-                body.clone(),
-                vec![],
-            )
-            .await?;
-            board.items.push(Item {
-                key: format!("board:{subject}"),
-                subject: subject.clone(),
-                title,
-                body,
-                link,
-                gone: false,
-            });
-            update(board.clone())?;
-            subject
-        };
-        add_to_providers(&board, std::slice::from_ref(&subject)).await?;
-        board.registered.push(subject.clone());
+        let retry = board
+            .items
+            .iter()
+            .find(|item| {
+                item.key.starts_with("board:")
+                    && item.title == title
+                    && item.body == body
+                    && item.link == link
+            })
+            .map(|item| item.subject.clone());
+        register_board_items(&mut board).await?;
+        if let Some(subject) = retry {
+            return Ok(subject);
+        }
+        let subject = attitudes::subject(
+            board.space.clone(),
+            ITEM_KIND.into(),
+            title.clone(),
+            body.clone(),
+            vec![],
+        )
+        .await?;
+        board.items.push(Item {
+            key: format!("board:{subject}"),
+            subject: subject.clone(),
+            title,
+            body,
+            link,
+            gone: false,
+        });
         update(board.clone())?;
-        // Registration is complete and durable. A bridge or top-test refusal is advisory;
-        // returning it here would make a retry allocate a duplicate board item.
-        let _ = after_import(&board.id).await;
+        register_board_items(&mut board).await?;
+        // A newly unplaced item has no score or top to bridge yet.
         Ok(subject)
     }
     async fn continue_import(board: String) -> Result<bool, String> {
         let mut board = self::board(&board)?;
+        register_board_items(&mut board).await?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
         }
@@ -1943,6 +1990,12 @@ impl api::Guest for Mod {
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let (board, proposals) = sync_proposals(self::board(&board)?).await?;
+        let pending_board: BTreeSet<_> = board
+            .items
+            .iter()
+            .filter(|item| item.key.starts_with("board:") && !visible_item(&board, item))
+            .map(|item| item.subject.clone())
+            .collect();
         let dimensions: Vec<_> = rating::get(board.scale.to_owned())
             .await?
             .dimensions
@@ -1959,6 +2012,7 @@ impl api::Guest for Mod {
         let ratings = rating::scores(board.scale.to_owned(), rating_lens(&lens))
             .await?
             .into_iter()
+            .filter(|row| !pending_board.contains(&row.subject))
             .map(|row| api::Rating {
                 subject: row.subject,
                 score: row.score,
@@ -1971,7 +2025,10 @@ impl api::Guest for Mod {
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
                 .into_iter()
-                .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
+                .filter(|row| {
+                    !pending_board.contains(&row.subject)
+                        && placed(row.fused_milli, &row.certainty, &row.places, &lens)
+                })
                 .collect();
         let places: BTreeMap<_, _> = order_rows
             .iter()
@@ -1999,7 +2056,11 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens, &places, &names).await?;
+        let work = merged_work(&board, &lens, &places, &names)
+            .await?
+            .into_iter()
+            .filter(|row| !pending_board.contains(&row.subject))
+            .collect();
         let judge_board = board.deliberation_roles.iter().any(|role| role == "judge");
         // Waiting is advisory: a failed C4 read must not hide the rest of the board.
         let roots = if judge_board && !board.questions.is_empty() {
@@ -2034,6 +2095,9 @@ impl api::Guest for Mod {
             items: board
                 .items
                 .into_iter()
+                .filter(|item| {
+                    !item.key.starts_with("board:") || !pending_board.contains(&item.subject)
+                })
                 .map(|item| api::Item {
                     subject: item.subject,
                     title: item.title,

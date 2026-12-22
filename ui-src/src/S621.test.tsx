@@ -72,6 +72,31 @@ it('ac2_rejects_empty_title_and_preserves_fields_with_actionable_failure', async
   page.dispose();
 });
 
+it('r1_p1_3_explains_invalid_fields_and_busy_adds', async () => {
+  for (const [failure, expected] of [['invalid_item', 'up to 200 characters'], ['conflict', 'The board is busy']]) {
+    const page = mount(board, { err: failure });
+    await vi.waitFor(() => expect(page.host.querySelector('section[aria-label="Add item"]')).not.toBeNull());
+    const form = page.host.querySelector('section[aria-label="Add item"]')!;
+    type(form.querySelector('input') as HTMLInputElement, 'A title');
+    form.querySelector('button')!.click();
+    await vi.waitFor(() => expect(form.querySelector('[role="alert"]')?.textContent).toContain(expected));
+    if (failure === 'invalid_item') expect(form.querySelector('[role="alert"]')?.textContent).toContain('http:// or https://');
+    page.dispose(); page.host.remove();
+  }
+});
+
+it('r1_p1_6_title_form_submits_with_enter_semantics_and_bounds_input', async () => {
+  const page = mount();
+  await vi.waitFor(() => expect(page.host.querySelector('section[aria-label="Add item"] form')).not.toBeNull());
+  const form = page.host.querySelector('section[aria-label="Add item"] form') as HTMLFormElement;
+  const title = form.querySelector('input') as HTMLInputElement;
+  expect(title.maxLength).toBe(200);
+  type(title, 'New item');
+  form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() => expect(page.call.mock.calls.filter(([name]) => name === 'api.add-item')).toHaveLength(1));
+  page.dispose();
+});
+
 it('r1_2_refresh_failure_after_add_is_a_read_error_without_a_second_add', async () => {
   const page = mount(board, { ok: 'new' }, true);
   await vi.waitFor(() => expect(page.host.querySelector('section[aria-label="Add item"]')).not.toBeNull());
@@ -94,6 +119,8 @@ it('ac3_overview_has_every_active_item_once_with_current_lens_values', async () 
   expect(rows[0].textContent).toMatch(/Alpha.*1.*sure.*do.*2\.0.*3\.0/);
   expect(rows[1].textContent).toMatch(/Beta.*not placed yet.*Unrated.*—/);
   expect(page.host.querySelector('[aria-label="Item overview"]')?.textContent).not.toContain('Gone');
+  expect(rows[0].querySelectorAll('.tag')).toHaveLength(3); // quadrant, effort and score pills
+  expect(rows[1].querySelector('td:nth-child(3) .tag')?.textContent).toBe('not placed yet');
   page.dispose();
 });
 
@@ -108,8 +135,9 @@ it('ac4_older_board_uses_saved_columns_and_scrollable_table_without_status', asy
   expect(overview.querySelector('thead')?.textContent).not.toMatch(/Effort|Status/);
   expect(overview.querySelector('tbody')?.textContent).toContain('6.0');
   const css = readFileSync('src/styles.css', 'utf8');
-  expect(css).toMatch(/\.overview \.kit-table-scroll\s*\{[^}]*overflow-x:\s*auto/);
+  expect(css).toMatch(/\.overview-scroll\s*\{[^}]*border:\s*0/);
   expect(css).toMatch(/\.overview table\s*\{[^}]*min-width:\s*42rem/);
-  expect(css).toMatch(/\.overview th, \.overview td\s*\{[^}]*white-space:\s*nowrap/);
+  expect(css).toMatch(/\.overview th:first-child, \.overview td:first-child\s*\{[^}]*min-width:\s*12rem;[^}]*white-space:\s*normal/);
+  expect(css).toMatch(/\.overview td:not\(:first-child\)\s*\{[^}]*white-space:\s*nowrap/);
   page.dispose();
 });

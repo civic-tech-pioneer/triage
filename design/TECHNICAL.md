@@ -353,22 +353,16 @@ copies, and without `--write` checks them, failing with the name of each provide
 drifted. CI runs the 300-item board (import, load under both lenses, refresh after
 a confirmed rating) against the pinned provider set. The S613 proof runs Deliberation with the pinned System One scripted fake, checks space-scoped judge grants and the confirmed answer-to-rating bridge, and never needs a Jev key.
 
-The kept ST14 slow proof uses one served host: a fresh 30-item page import,
-then sixteen other spaces each with a 30-item board and a 10-item board,
-then another 30-item page import in a new space. It prints both times and
-guards the built-up import against a 16.5 s ceiling, twice the slowest of three
-CI measurements on watane v0.2.0-rc.3 and the fixed Attitudes pin
-`757655e23fa28abe6fc40c56eb0556e10056e652` (S624, proof board job).
-Fresh → after 16 spaces was 3.73 → 6.94 s (`open-board` 3.14 → 5.72 s),
-2.85 → 8.25 s (`open-board` 2.22 → 6.85 s), and 1.84 → 5.16 s
-(`open-board` 1.41 → 4.24 s). All three exceed the 1.5× story target;
-the 16.5 s guard replaces the former 60 s stack ceiling. On this pin,
-an S607-style isolated call probe measured `ranking.add` at 0.96 → 2.46 s
-and `rating.add` at 1.28 → 1.76 s from fresh to 16 spaces, inside
-`open-board` at 3.07 → 5.84 s. Those provider calls still grow with
-other spaces. The instrumented probe caused extra page reads, so its page
-total is not used as a CI import measurement. The watane v0.2.0-rc.3 host
-still has the large-read cost fixed only in v0.2.0 (watane S612).
+The kept ST14 slow proof compares a fresh 30-item page import with one after
+16 spaces holding 30-item and 10-item boards. It reports both times and the
+`open-board` share, and guards the built-up import at 4.7 s: twice the slowest
+of three CI runs on watane v0.2.0 with the fixed provider pins. CI measured
+fresh → after 16 spaces at 0.58 → 0.83 s (`open-board` 0.42 → 0.63 s),
+0.94 → 1.34 s (0.71 → 1.08 s), and 1.36 → 2.35 s (0.92 → 2.06 s).
+Two of three runs met the 1.5× ST14 target; one did not (1.73×).
+A local S607-style call probe on the same pins measured `ranking.add` at
+0.240 → 0.319 s and `rating.add` at 0.235 → 0.311 s, fresh → 16 spaces.
+Both provider calls still grow with other spaces; the 1.5× story target remains open.
 
 ## 7. Known limits
 

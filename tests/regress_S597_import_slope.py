@@ -2,8 +2,9 @@
 
 Slow: real provider builds, stored spaces and Chromium's page import are needed to
 exercise the changed-event and read costs that a contract fake cannot show.
-The host pin is in factory-ci.yml, provider-wit.yml and s355-proof.yml;
-the Attitudes commit is in provider-wit.yml and scripts/provider_pins.py.
+The watane release is pinned in each workflow install step (factory-ci.yml,
+provider-wit.yml, s355-proof.yml); provider commits are pinned in provider-wit.yml,
+which scripts/provider_pins.py reads.
 """
 import json
 import os
@@ -158,7 +159,7 @@ def main():
                 print(f'S597: populated {n}/{spaces} other spaces', flush=True)
             board(preview, 's597-built', 's597-built-seed.md', 1)
             built, built_open_board = page_import(preview, env, 's597-built')
-            ceiling = 16.5  # S624: twice the slowest of three CI built-up imports (8.25 s).
+            ceiling = 4.7  # S625: twice the slowest of three CI built-up imports (2.35 s).
             print(f'S625 ST14: fresh {fresh:.2f}s (open-board {fresh_open_board:.2f}s); '
                   f'after {spaces} spaces {built:.2f}s (open-board {built_open_board:.2f}s); '
                   f'ratio {built / fresh:.2f}x; ceiling {ceiling:.1f}s', flush=True)

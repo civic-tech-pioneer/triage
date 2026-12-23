@@ -157,7 +157,7 @@ def main():
                 print(f'S597: populated {n}/{spaces} other spaces', flush=True)
             board(preview, 's597-built', 's597-built-seed.md', 1)
             built, built_open_board = page_import(preview, env, 's597-built')
-            ceiling = 60.0  # Replaced after three S624 CI measurements.
+            ceiling = 16.5  # S624: twice the slowest of three CI built-up imports (8.25 s).
             print(f'S624 ST14: fresh {fresh:.2f}s (open-board {fresh_open_board:.2f}s); '
                   f'after {spaces} spaces {built:.2f}s (open-board {built_open_board:.2f}s); '
                   f'ratio {built / fresh:.2f}x; ceiling {ceiling:.0f}s', flush=True)

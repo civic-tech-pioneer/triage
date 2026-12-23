@@ -43,8 +43,8 @@ jobs:
           persist-credentials: false
       - name: Install watane-dev
         env:
-          WATANE_VERSION: 0.2.0-rc.3
-          WATANE_SHA256: 6625183e8d7140c969f2e4230b629800149621121528a66e21dac4fe74545c43
+          WATANE_VERSION: 0.2.0
+          WATANE_SHA256: 4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"

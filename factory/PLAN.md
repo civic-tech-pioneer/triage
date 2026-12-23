@@ -6,6 +6,23 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
+### S625: the built-up import is measured on the published watane 0.2.0 (Initiative part: collective-stack / P39)
+Main line (story ST14, rank 8). Sketched 2026-12-23 by Deputy Scissors. Builder Codex, reviewer Claude. No spec-check (it changes one measured paragraph of TECHNICAL 6). The adversary does not run unless the diff touches a file design/TECHNICAL.md 9 names.
+[Ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md), part P39, verbatim: "the same three CI runs on the published watane 0.2.0, which has the faster large `state.get` (S612); over 1.5x, `ranking.add` goes to ranking as a new demand (triage#205)".
+Story and demo: Alice imports a 30-item backlog into triage on an app she has used for weeks (16 or more spaces with boards and imports), and it finishes about as fast as on a fresh app.
+Before (S624, watane 0.2.0-rc.3, three CI runs): 3.73 to 6.94 s, 2.85 to 8.25 s, 1.84 to 5.16 s, fresh to 16 spaces.
+
+Outcomes:
+1. triage's gate, drift check and proofs run on the published watane `v0.2.0`, Linux digest `4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68` (check it against the release's SHA256SUMS); the provider pins stay as they are and the WIT copies match them.
+2. The S597 slow proof runs three times on CI on that set (rerun only the `proof (board)` job), and the PR gives, per run, both times (fresh, after 16 spaces), their ratio and the seconds spent in `open-board`.
+3. The kept proof guards the result: if the built-up import takes at most 1.5 times the fresh one in all three runs, it asserts at most 2 times the fresh time in place of the 16.5 s ceiling. If not, the ceiling becomes twice the slowest measured built-up time, and the PR gives `ranking.add` and `rating.add`, fresh and after 16 spaces, from the same local probe as S624, with no fix.
+4. TECHNICAL 6 states the new numbers, the watane version and what still grows, in place of S624's; it is shorter than now and labels probe numbers as local.
+5. S624's review polish is done: the guard's message prints the ceiling with its decimal (P1.1), TECHNICAL 6 as in outcome 4 (P1.2), the proof's docstring names the files that really hold the pins (P1.3).
+
+- Touches: `.github/workflows/`, `tests/regress_S597_import_slope.py`, `design/TECHNICAL.md` 6, and `wit/deps/` or test fixtures only if the version move needs it. No product code; if it needs any, stop and report BLOCKED with the evidence.
+- Constraints: fakes only (no real Claude, Jev or key). Closes triage#205 only if the 1.5 times bar holds in all three runs; else the PR says what is left.
+- Known flake, not this slice's work: `regress_S618_notice_in_view_375.py` (triage#206); rerun that job once if it is the only failure.
+
 ## Done
 
 ## Deputy decisions

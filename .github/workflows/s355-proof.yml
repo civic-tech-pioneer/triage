@@ -79,7 +79,7 @@ jobs:
         if: matrix.group == 'scale'
         run: python3 tests/regress_S538_concurrent_get.py
         working-directory: triage
-      - name: S624 ST14 measured import — page import after 16 populated spaces
+      - name: S625 ST14 measured import — page import after 16 populated spaces
         if: matrix.group == 'board'
         run: python3 tests/regress_S597_import_slope.py
         working-directory: triage

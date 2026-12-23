@@ -2,7 +2,8 @@
 
 Slow: real provider builds, stored spaces and Chromium's page import are needed to
 exercise the changed-event and read costs that a contract fake cannot show.
-The host and Attitudes pins are held by provider-wit.yml and factory-ci.yml.
+The host pin is in factory-ci.yml, provider-wit.yml and s355-proof.yml;
+the Attitudes commit is in provider-wit.yml and scripts/provider_pins.py.
 """
 import json
 import os
@@ -148,7 +149,7 @@ def main():
         try:
             board(preview, 's597-fresh', 's597-fresh-seed.md', 1)
             fresh, fresh_open_board = page_import(preview, env, 's597-fresh')
-            print(f'S624 F-ITM-1: fresh 30-item page import {fresh:.2f}s; '
+            print(f'S625 F-ITM-1: fresh 30-item page import {fresh:.2f}s; '
                   f'open-board {fresh_open_board:.2f}s', flush=True)
             for n in range(1, spaces + 1):
                 space = f's597-other-{n}'
@@ -158,11 +159,11 @@ def main():
             board(preview, 's597-built', 's597-built-seed.md', 1)
             built, built_open_board = page_import(preview, env, 's597-built')
             ceiling = 16.5  # S624: twice the slowest of three CI built-up imports (8.25 s).
-            print(f'S624 ST14: fresh {fresh:.2f}s (open-board {fresh_open_board:.2f}s); '
+            print(f'S625 ST14: fresh {fresh:.2f}s (open-board {fresh_open_board:.2f}s); '
                   f'after {spaces} spaces {built:.2f}s (open-board {built_open_board:.2f}s); '
-                  f'ratio {built / fresh:.2f}x; ceiling {ceiling:.0f}s', flush=True)
+                  f'ratio {built / fresh:.2f}x; ceiling {ceiling:.1f}s', flush=True)
             assert built <= ceiling, (
-                f'ST14 stack import {built:.2f}s exceeded {ceiling:.0f}s ceiling '
+                f'ST14 stack import {built:.2f}s exceeded {ceiling:.1f}s ceiling '
                 f'after {spaces} spaces')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

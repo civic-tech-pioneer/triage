@@ -6,22 +6,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## Sketched
 
-### S624: an import on a built-up app is measured again, on the fixed stack (Initiative part: collective-stack / P38)
-Main line (story ST14, rank 8). Sketched 2026-12-22 by Deputy Scissors. Builder Codex, reviewer Claude. No spec-check (it changes one measured line of TECHNICAL 6). The adversary does not run unless the diff touches a file design/TECHNICAL.md 9 names.
-[Ledger](https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/collective-stack.md), part P38, verbatim: "re-run the ST14 demo and the S597 slow proof once P35 and P36 merge (re-pin providers); the story is done when the built-up import is near the fresh time, else what remains goes back here". Builds on P35 (attitudes S622, done) and P36 (rating S609, done and already pinned).
-Story and demo: Alice imports a 30-item backlog into triage on an app she has used for weeks (16 or more spaces with boards and imports), and it finishes about as fast as on a fresh app.
-Before: CI measured 3.9 s fresh and 22.8 s after 16 spaces (S597).
-
-Outcomes:
-1. triage's gate, drift check and proofs run on watane 0.2.0 (`v0.2.0` if that release is public when the slice starts, else `v0.2.0-rc.3`, and the PR says which) with attitudes pinned at 757655e23fa28abe6fc40c56eb0556e10056e652; the WIT copies under `wit/deps/` match the pins. Attitudes needs watane 0.2.0-rc.3 or later. The other provider pins move only if this one needs it.
-2. The S597 slow proof runs on CI on that set, and the PR gives both times (fresh, after 16 spaces) from three CI runs of that one job, with the seconds spent in `open-board`.
-3. The kept proof guards the result: if the built-up import takes at most 1.5 times the fresh one in all three runs, it asserts at most 2 times the fresh time in place of the 60 s ceiling. If not, the ceiling drops to twice the slowest measured time, and the PR names the provider calls whose cost still grows, measured the way the S607 write-up did (triage#161), with no fix.
-4. TECHNICAL 6 states the new numbers, the watane version they were measured on, and what still grows; it no longer cites attitudes#199 as open.
-5. Every other proof and a board kept from before this slice still pass on the new set.
-
-- Touches: `.github/workflows/`, `wit/deps/`, `tests/regress_S597_import_slope.py`, `design/TECHNICAL.md` 6, and test fixtures that name a pinned version. No product code unless the 0.2.0 move needs it; if it needs more than a few lines, stop and report BLOCKED with the evidence.
-- Constraints: fakes only (no real Claude, Jev or key). On `v0.2.0-rc.3` a large host read is still slow (the fix, watane S612, is only in `v0.2.0`): say so beside the numbers.
-
 ## Done
 
 ## Deputy decisions

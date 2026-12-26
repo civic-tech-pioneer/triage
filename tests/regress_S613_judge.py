@@ -217,11 +217,16 @@ def main():
             changed = view(preview, ident)
             assert any(row['subject'] == outgoing and row['holds-up'] is not None
                        for row in changed['tested']), changed['tested']  # F-TOP-2, F-TOP-4
-            drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
-            assert any(f'deliberation answer@1 {question}' in row['prov']['source'] for row in drafts), drafts  # F-TOP-4
-            confirm(preview, space)  # Person confirms the sourced holds-up rating in Attitudes.
+            holds = next(dimension['id'] for dimension in changed['dimensions'] if dimension['name'] == 'holds up')
+            judges = ok(preview, 'rating', 'api.agent-judges', {'scale': changed['scale']})
+            assert judges == [{'mod': 'local/triage', 'dimension': holds}], judges  # F-TOP-4: only triage judges holds up
+            stated = ok(preview, 'rating', 'api.inspect', {'scale': changed['scale'],
+                'subject': outgoing, 'dimension': holds})
+            assert any(row['state'] == 'stated' and row['voice'].startswith('agent:')
+                       and f'deliberation answer@1 {question}' in row['source'] for row in stated), stated  # F-TOP-4
+            view(preview, ident)
+            assert ok(preview, 'rating', 'api.agent-judges', {'scale': changed['scale']}) == judges
             for _ in range(8):
-                confirm(preview, space)  # The changed score re-drafts a prior.
                 changed = view(preview, ident)
                 if outgoing not in [row['subject'] for row in changed['order'][:3]]:
                     break

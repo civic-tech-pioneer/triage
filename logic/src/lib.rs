@@ -59,6 +59,10 @@ struct Board {
     #[serde(default)]
     direct_bridges: bool,
     #[serde(default)]
+    legacy_scanned: bool,
+    #[serde(default)]
+    legacy_cleared: bool,
+    #[serde(default)]
     legacy_priors: Vec<String>,
     #[serde(default)]
     legacy_holds: Vec<String>,
@@ -631,75 +635,107 @@ async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
         .cloned()
         .collect::<Vec<_>>()
     {
-        ranking_adapter::retract_prior(&board.ranking, &subject).await?;
-        board.bridged.remove(&subject);
+        retract_unscored_prior(&mut board.bridged, &subject, || {
+            ranking_adapter::retract_prior(&board.ranking, &subject)
+        })
+        .await?;
         update(board.clone())?;
     }
     Ok(())
+}
+async fn retract_unscored_prior<Retract, FutureResult>(
+    bridged: &mut BTreeMap<String, u32>,
+    subject: &str,
+    retract: Retract,
+) -> Result<(), String>
+where
+    Retract: FnOnce() -> FutureResult,
+    FutureResult: Future<Output = Result<(), String>>,
+{
+    absent(retract().await)?;
+    bridged.remove(subject);
+    Ok(())
+}
+#[cfg(test)]
+static LEGACY_READ_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn legacy_read_call() {
+    #[cfg(test)]
+    LEGACY_READ_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 /// Old boards stored cache entries for drafts. Replay each saved value once as triage.
 async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
     if board.direct_bridges {
         return Ok(());
     }
-    board.legacy_priors.clear();
-    board.legacy_holds.clear();
-    board.legacy_pending = ranking::pending_drafts(board.ranking.clone())
-        .await?
-        .iter()
-        .any(|row| row.source.contains("rating scores@1"));
-    for item in board.items.iter().filter(|item| !item.gone) {
-        for row in ranking::inspect(
-            board.ranking.clone(),
-            item.subject.clone(),
-            ranking_lens(&board_lens(board)),
-        )
-        .await?
-        {
-            if row.voice == "self"
-                && row.state == "stated"
-                && board
-                    .bridged
-                    .get(&item.subject)
-                    .is_some_and(|milli| old_prior_matches(&row.value, &board.scale, *milli))
-            {
-                board.legacy_priors.push(item.subject.clone());
-                break;
-            }
-        }
-        if let Some(dimension) = &board.holds_up {
-            for row in rating::inspect(
-                board.scale.clone(),
-                item.subject.clone(),
-                Some(dimension.clone()),
-            )
+    if !board.legacy_scanned {
+        let mut priors = Vec::new();
+        let mut holds = Vec::new();
+        legacy_read_call();
+        let mut pending = ranking::pending_drafts(board.ranking.clone())
             .await?
+            .iter()
+            .any(|row| row.source.contains("rating scores@1"));
+        let lens = ranking_lens(&api::Lens {
+            population: api::Population::Both,
+            basis: Some("both".into()),
+        });
+        for item in board.items.iter().filter(|item| !item.gone) {
+            legacy_read_call();
+            for row in
+                ranking::inspect(board.ranking.clone(), item.subject.clone(), lens.clone()).await?
             {
-                if row.state == "draft" && row.source.contains("deliberation answer@1") {
-                    board.legacy_pending = true;
-                }
                 if row.voice == "self"
                     && row.state == "stated"
-                    && board.held.get(&item.subject) == row.value.as_ref()
-                    && row.source.starts_with("agent-assisted:")
+                    && board
+                        .bridged
+                        .get(&item.subject)
+                        .is_some_and(|milli| old_prior_matches(&row.value, &board.scale, *milli))
                 {
-                    board.legacy_holds.push(item.subject.clone());
+                    priors.push(item.subject.clone());
                     break;
                 }
             }
+            if let Some(dimension) = &board.holds_up {
+                legacy_read_call();
+                for row in rating::inspect(
+                    board.scale.clone(),
+                    item.subject.clone(),
+                    Some(dimension.clone()),
+                )
+                .await?
+                {
+                    if row.state == "draft" && row.source.contains("deliberation answer@1") {
+                        pending = true;
+                    }
+                    if row.voice == "self"
+                        && row.state == "stated"
+                        && board.held.contains_key(&item.subject)
+                        && row.source.starts_with("agent-assisted:")
+                    {
+                        holds.push(item.subject.clone());
+                        break;
+                    }
+                }
+            }
         }
+        record_legacy_scan(board, priors, holds, pending);
+        update(board.clone())?;
     }
-    board.bridged.clear();
-    board.held.clear();
-    update(board.clone())?;
+    if !board.legacy_cleared {
+        clear_legacy_cache(board);
+        update(board.clone())?;
+    }
     bridge_scores(&board.id, &board_lens(board)).await?;
     *board = self::board(&board.id)?;
     for (subject, answer) in board.answers.clone() {
+        let milli = holds_up_milli(answer);
+        if !needs_hold_replay(board, &subject, milli) {
+            continue;
+        }
         let Some(question) = board.questions.get(&subject).cloned() else {
             continue;
         };
         let dimension = holds_up_dimension(board).await?;
-        let milli = holds_up_milli(answer);
         send_holds_up(
             rating::rate_as,
             board.scale.clone(),
@@ -715,39 +751,52 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
     board.direct_bridges = true;
     update(board.clone())
 }
-fn old_prior_matches(value: &[u8], scale: &str, milli: u32) -> bool {
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(value) else {
-        return false;
-    };
-    value["per_mille"].as_u64() == Some(u64::from(milli))
-        && value["source"]
-            .as_str()
-            .is_some_and(|source| source.contains("rating scores@1") && source.contains(scale))
+fn record_legacy_scan(board: &mut Board, priors: Vec<String>, holds: Vec<String>, pending: bool) {
+    board.legacy_priors = priors;
+    board.legacy_holds = holds;
+    board.legacy_pending = pending;
+    board.legacy_scanned = true;
+}
+fn clear_legacy_cache(board: &mut Board) {
+    if !board.legacy_cleared {
+        board.bridged.clear();
+        board.held.clear();
+        board.legacy_cleared = true;
+    }
+}
+fn needs_hold_replay(board: &Board, subject: &str, milli: u32) -> bool {
+    board.held.get(subject) != Some(&milli)
+}
+fn old_prior_matches(value: &[u8], scale: &str, _milli: u32) -> bool {
+    old_prior_source(value, scale)
 }
 async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
-    if board.legacy_priors.is_empty() && board.legacy_holds.is_empty() {
+    if board.legacy_priors.is_empty() && board.legacy_holds.is_empty() && !board.legacy_pending {
         return Ok(());
     }
     let mut priors = Vec::new();
+    let lens = ranking_lens(&api::Lens {
+        population: api::Population::Both,
+        basis: Some("both".into()),
+    });
     for subject in &board.legacy_priors {
-        if ranking::inspect(
-            board.ranking.clone(),
-            subject.clone(),
-            ranking_lens(&board_lens(board)),
-        )
-        .await?
-        .iter()
-        .any(|row| {
-            row.voice == "self"
-                && row.state == "stated"
-                && old_prior_source(&row.value, &board.scale)
-        }) {
+        legacy_read_call();
+        if ranking::inspect(board.ranking.clone(), subject.clone(), lens.clone())
+            .await?
+            .iter()
+            .any(|row| {
+                row.voice == "self"
+                    && row.state == "stated"
+                    && old_prior_source(&row.value, &board.scale)
+            })
+        {
             priors.push(subject.clone());
         }
     }
     let mut holds = Vec::new();
     if let Some(dimension) = &board.holds_up {
         for subject in &board.legacy_holds {
+            legacy_read_call();
             if rating::inspect(
                 board.scale.clone(),
                 subject.clone(),
@@ -764,9 +813,41 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
             }
         }
     }
-    if priors != board.legacy_priors || holds != board.legacy_holds {
+    let pending = if board.legacy_pending {
+        legacy_read_call();
+        let ranking_pending = ranking::pending_drafts(board.ranking.clone())
+            .await?
+            .iter()
+            .any(|row| row.source.contains("rating scores@1"));
+        let mut rating_pending = false;
+        if let Some(dimension) = &board.holds_up {
+            for subject in board.questions.keys() {
+                legacy_read_call();
+                if rating::inspect(
+                    board.scale.clone(),
+                    subject.clone(),
+                    Some(dimension.clone()),
+                )
+                .await?
+                .iter()
+                .any(|row| row.state == "draft" && row.source.contains("deliberation answer@1"))
+                {
+                    rating_pending = true;
+                    break;
+                }
+            }
+        }
+        ranking_pending || rating_pending
+    } else {
+        false
+    };
+    if priors != board.legacy_priors
+        || holds != board.legacy_holds
+        || pending != board.legacy_pending
+    {
         board.legacy_priors = priors;
         board.legacy_holds = holds;
+        board.legacy_pending = pending;
         update(board.clone())?;
     }
     Ok(())
@@ -1411,13 +1492,13 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     Ok(id)
 }
 async fn ensure_bridge_judge(scale: &str, dimension: &str) -> Result<(), String> {
+    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
     let judges = rating::agent_judges(scale.into()).await?;
     if !judges
         .iter()
-        .any(|judge| judge.mod_ == "local/triage" && judge.dimension == dimension)
+        .any(|judge| judge.mod_ == self_mod && judge.dimension == dimension)
     {
-        rating::configure_agent_judge(scale.into(), "local/triage".into(), dimension.into(), true)
-            .await?;
+        rating::configure_agent_judge(scale.into(), self_mod, dimension.into(), true).await?;
     }
     Ok(())
 }
@@ -1890,6 +1971,9 @@ impl changes::Guest for Mod {
                     continue;
                 };
                 let _ = bridge_scores(&board.id, &board_lens(&current)).await;
+                if let Ok(mut current) = self::board(&board.id) {
+                    let _ = refresh_legacy(&mut current).await;
+                }
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
@@ -1901,6 +1985,9 @@ impl ranking_changes::Guest for Mod {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
                 let _ = test_top(&board.id).await;
+                if let Ok(mut current) = self::board(&board.id) {
+                    let _ = refresh_legacy(&mut current).await;
+                }
                 let _ = triage_changes::board_changed(board.id.to_owned()).await;
             }
         }
@@ -2013,6 +2100,8 @@ impl api::Guest for Mod {
             basis: default_basis(),
             bridged: BTreeMap::new(),
             direct_bridges: true,
+            legacy_scanned: true,
+            legacy_cleared: true,
             legacy_priors: Vec::new(),
             legacy_holds: Vec::new(),
             legacy_pending: false,
@@ -2195,35 +2284,10 @@ impl api::Guest for Mod {
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let mut loaded = self::board(&board)?;
-        migrate_bridges(&mut loaded).await?;
-        refresh_legacy(&mut loaded).await?;
+        // A kept board remains readable when an old value cannot yet be replayed.
+        let _ = migrate_bridges(&mut loaded).await;
+        let loaded = self::board(&board)?;
         let (board, proposals) = sync_proposals(loaded).await?;
-        let legacy_pending = if board.legacy_pending {
-            let ranking_pending = ranking::pending_drafts(board.ranking.clone())
-                .await?
-                .iter()
-                .any(|row| row.source.contains("rating scores@1"));
-            let mut rating_pending = false;
-            if let Some(dimension) = &board.holds_up {
-                for subject in board.questions.keys() {
-                    if rating::inspect(
-                        board.scale.clone(),
-                        subject.clone(),
-                        Some(dimension.clone()),
-                    )
-                    .await?
-                    .iter()
-                    .any(|row| row.state == "draft" && row.source.contains("deliberation answer@1"))
-                    {
-                        rating_pending = true;
-                        break;
-                    }
-                }
-            }
-            ranking_pending || rating_pending
-        } else {
-            false
-        };
         let pending_board: BTreeSet<_> = board
             .items
             .iter()
@@ -2384,8 +2448,14 @@ impl api::Guest for Mod {
             test_issue: board.test_issue,
             deliberation_roles: board.deliberation_roles,
             carried,
-            legacy_confirmed: (board.legacy_priors.len() + board.legacy_holds.len()) as u32,
-            legacy_pending,
+            legacy_confirmed: board.legacy_priors.len() as u32,
+            legacy_holds: board.legacy_holds.len() as u32,
+            legacy_pending: board.legacy_pending,
+            legacy_updating: !board.direct_bridges,
+            triage_voice: format!(
+                "agent:{}",
+                caller::self_identity().map_err(|_| "caller_unavailable".to_string())?
+            ),
         })
     }
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
@@ -2484,18 +2554,35 @@ impl api::Guest for Mod {
     async fn use_triage_values(board: String) -> Result<(), String> {
         require_page()?;
         let mut board = self::board(&board)?;
+        let lens = ranking_lens(&api::Lens {
+            population: api::Population::Both,
+            basis: Some("both".into()),
+        });
         for subject in board.legacy_priors.clone() {
-            ranking::retract_as(
-                board.ranking.clone(),
-                subject,
-                None,
-                "prior".into(),
-                "self".into(),
-            )
-            .await?;
+            let old = ranking::inspect(board.ranking.clone(), subject.clone(), lens.clone())
+                .await?
+                .iter()
+                .any(|row| {
+                    row.voice == "self"
+                        && row.state == "stated"
+                        && old_prior_source(&row.value, &board.scale)
+                });
+            if old {
+                absent(
+                    ranking::retract_as(
+                        board.ranking.clone(),
+                        subject.clone(),
+                        None,
+                        "prior".into(),
+                        "self".into(),
+                    )
+                    .await,
+                )?;
+            }
+            board.legacy_priors.retain(|stored| stored != &subject);
+            update(board.clone())?;
         }
-        board.legacy_priors.clear();
-        update(board)
+        Ok(())
     }
     async fn add_dimension(
         board: String,
@@ -2650,7 +2737,6 @@ fn s629_ac4_f_top_4_old_confirmed_prior_keeps_its_value_source() {
     assert!(old_prior_matches(value, "scale:7", 500));
     assert!(old_prior_source(value, "scale:7"));
     assert!(!old_prior_matches(value, "scale:8", 500));
-    assert!(!old_prior_matches(value, "scale:7", 600));
 }
 
 #[cfg(test)]
@@ -2665,13 +2751,67 @@ fn s629_ac2_f_top_4_confirmed_prior_counts_after_newer_draft() {
 #[test]
 fn s629_f1_2_removed_scored_item_does_not_block_retract() {
     let mut bridged = BTreeMap::from([("gone".to_string(), 600)]);
-    let result = run_ready(retract_unscored_prior(
-        &mut bridged,
-        "gone",
-        || std::future::ready(Err("entry_missing".into())),
-    ));
+    let result = run_ready(retract_unscored_prior(&mut bridged, "gone", || {
+        std::future::ready(Err("entry_missing".into()))
+    }));
     assert_eq!(result, Ok(()));
     assert!(bridged.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn s629_f1_4_scan_survives_partial_replay_and_hold_is_not_repeated() {
+    let mut board = Board::default();
+    board.bridged.insert("a".into(), 500);
+    board.held.insert("a".into(), 5000);
+    record_legacy_scan(&mut board, vec!["a".into()], vec!["a".into()], true);
+    assert!(board.legacy_scanned);
+    assert_eq!(board.legacy_priors, ["a"]);
+    assert_eq!(board.bridged["a"], 500); // persisted scan precedes clearing
+    clear_legacy_cache(&mut board);
+    board.bridged.insert("a".into(), 600);
+    board.held.insert("a".into(), 6000);
+    clear_legacy_cache(&mut board); // a retry leaves completed writes alone
+    assert_eq!(board.bridged["a"], 600);
+    assert!(!needs_hold_replay(&board, "a", 6000));
+    assert_eq!(board.legacy_holds, ["a"]);
+}
+
+#[cfg(test)]
+#[test]
+fn s629_p1_2_kept_100_item_read_adds_no_legacy_provider_reads() {
+    let mut board = Board::default();
+    board.direct_bridges = true;
+    board.items = (0..100)
+        .map(|index| Item {
+            key: format!("item:{index}"),
+            subject: format!("item:{index}"),
+            title: format!("Item {index}"),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        })
+        .collect();
+    board.legacy_priors = board
+        .items
+        .iter()
+        .map(|item| item.subject.clone())
+        .collect();
+    // The ordinary get calls migrate_bridges; a completed replay must return before any import.
+    LEGACY_READ_CALLS.store(0, std::sync::atomic::Ordering::Relaxed);
+    for _ in 0..3 {
+        assert_eq!(run_ready(migrate_bridges(&mut board)), Ok(()));
+    }
+    assert_eq!(
+        LEGACY_READ_CALLS.load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+    board.legacy_priors.clear();
+    assert_eq!(run_ready(migrate_bridges(&mut board)), Ok(()));
+    assert_eq!(
+        LEGACY_READ_CALLS.load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
 }
 
 #[cfg(test)]

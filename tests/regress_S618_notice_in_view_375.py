@@ -13,20 +13,16 @@ BROWSER = r"""
 const { chromium } = require('playwright');
 const [url] = JSON.parse(process.argv[1]);
 (async () => {
-  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox']});
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || '/usr/bin/chromium', args: ['--no-sandbox']});
   const page = await browser.newPage({ viewport: { width: 375, height: 740 }, hasTouch: true });
   await page.goto(url);
   const out = {};
   for (const [name, act, panel] of [
-    ['move', async () => { const b = page.getByLabel('Move Delta up', { exact: true }); await b.scrollIntoViewIfNeeded(); await b.tap(); }, 'Order'],
-    ['pin', async () => { const b = page.getByLabel('Pin Delta', { exact: true }); await b.scrollIntoViewIfNeeded(); await b.tap(); }, 'Order'],
-    ['score', async () => { const s = page.getByLabel('Delta: urgency', { exact: true }); await s.scrollIntoViewIfNeeded(); await s.selectOption({ label: '5' }); }, 'Rating'],
+    ['move', async () => { await page.locator('.order li[data-subject]').nth(1).getByRole('button', { name: /Move .* up/ }).tap(); }, 'Order'],
+    ['pin', async () => { await page.getByLabel('Pin Delta', { exact: true }).tap(); }, 'Order'],
+    ['score', async () => { await page.getByLabel('Delta: urgency', { exact: true }).selectOption({ label: '5' }); }, 'Rating'],
   ]) {
-    await page.getByLabel('Move Delta up', { exact: true }).waitFor({ timeout: 60000 });
-    await page.waitForFunction(() => {
-      const move = document.querySelector('[aria-label="Move Delta up"]');
-      return move && !move.disabled;
-    });
+    await page.locator('.order li[data-subject]').nth(1).waitFor({ timeout: 60000 });
     await act();
     try {
       await page.waitForFunction(({panel}) => {

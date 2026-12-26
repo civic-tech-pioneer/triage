@@ -2749,6 +2749,17 @@ fn s629_ac2_f_top_4_confirmed_prior_counts_after_newer_draft() {
 
 #[cfg(test)]
 #[test]
+fn s629_f2_1_only_exact_self_source_and_scale_are_old_bridge_values() {
+    let other = br#"{"per_mille":900,"source":"local/evil: rating scores@1 scale:7"}"#;
+    let adjacent = br#"{"per_mille":500,"source":"local/triage: rating scores@1 scale:70"}"#;
+    let own = br#"{"per_mille":500,"source":"local/triage: rating scores@1 scale:7"}"#;
+    assert!(!old_prior_source(other, "scale:7", "local/triage"));
+    assert!(!old_prior_source(adjacent, "scale:7", "local/triage"));
+    assert!(old_prior_source(own, "scale:7", "local/triage"));
+}
+
+#[cfg(test)]
+#[test]
 fn s629_f1_2_removed_scored_item_does_not_block_retract() {
     let mut bridged = BTreeMap::from([("gone".to_string(), 600)]);
     let result = run_ready(retract_unscored_prior(&mut bridged, "gone", || {

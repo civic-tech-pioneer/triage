@@ -65,3 +65,13 @@ it('s629_ac4_ac6_f_top_4_kept_values_and_sources', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.use-triage-values', { board: 'b' }));
   dispose();
 });
+it('s629_f1_5_rating_source_opens_its_item_detail', async () => {
+  const { host, dispose } = mount();
+  await vi.waitFor(() => expect(host.querySelector('.order a')).not.toBeNull());
+  const source = Array.from(host.querySelectorAll<HTMLAnchorElement>('.order a')).find(a => a.textContent === 'from triage: rating score');
+  expect(source).toBeDefined();
+  source!.click();
+  await vi.waitFor(() => expect(host.querySelector('.order li[data-subject="a"] .rating-detail-toggle')?.getAttribute('aria-expanded')).toBe('true'));
+  expect(host.querySelector('.order li[data-subject="a"] .row-detail')).not.toBeNull();
+  dispose();
+});

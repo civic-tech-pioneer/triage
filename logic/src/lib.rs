@@ -2654,6 +2654,27 @@ fn s629_ac4_f_top_4_old_confirmed_prior_keeps_its_value_source() {
 }
 
 #[cfg(test)]
+#[test]
+fn s629_ac2_f_top_4_confirmed_prior_counts_after_newer_draft() {
+    // Person confirmed triage's 500; triage later drafted 600, never confirmed.
+    let confirmed = br#"{"per_mille":500,"label":"rating score","source":"local/triage: rating scores@1 scale:7"}"#;
+    assert!(old_prior_matches(confirmed, "scale:7", 600));
+}
+
+#[cfg(test)]
+#[test]
+fn s629_f1_2_removed_scored_item_does_not_block_retract() {
+    let mut bridged = BTreeMap::from([("gone".to_string(), 600)]);
+    let result = run_ready(retract_unscored_prior(
+        &mut bridged,
+        "gone",
+        || std::future::ready(Err("entry_missing".into())),
+    ));
+    assert_eq!(result, Ok(()));
+    assert!(bridged.is_empty());
+}
+
+#[cfg(test)]
 mod s538_tests {
     use super::*;
 

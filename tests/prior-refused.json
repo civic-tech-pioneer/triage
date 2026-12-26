@@ -54,8 +54,11 @@
       "add": {
         "ok": null
       },
-      "prior": {
+      "prior-as": {
         "err": "not_granted"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {}

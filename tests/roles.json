@@ -94,8 +94,14 @@
       "configure-role": {
         "ok": null
       },
-      "rate": {
+      "rate-as": {
         "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -107,9 +113,6 @@
       },
       "add": {
         "ok": null
-      },
-      "prior": {
-        "ok": "draft:1"
       },
       "next-pairs": {
         "ok": [
@@ -125,6 +128,12 @@
       },
       "standings": {
         "ok": []
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {

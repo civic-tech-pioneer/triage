@@ -43,9 +43,6 @@
       "scales": {
         "ok": []
       },
-      "rate": {
-        "ok": "draft:rate"
-      },
       "set-dim": {
         "ok": "dim:holds"
       },
@@ -93,6 +90,15 @@
             "decided-by": null
           }
         ]
+      },
+      "rate-as": {
+        "ok": "draft:rate"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -157,9 +163,6 @@
           }
         ]
       },
-      "prior": {
-        "ok": "draft:1"
-      },
       "next-pairs": {
         "ok": [
           {
@@ -172,11 +175,17 @@
           }
         ]
       },
-      "pin": {
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "pin-as": {
         "ok": "draft:pin"
       },
-      "prefer": {
+      "prefer-as": {
         "ok": "draft:prefer"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {

@@ -53,18 +53,16 @@ source ─► items ─► rating scale (importance, urgency, effort, holds up) 
                                                      rating "holds up"
 ```
 
-The capabilities never read each other. Triage cannot state in its own voice
-(watane has no interaction signatures), so its score-to-prior bridge writes
-drafts through ranking. The person confirms these on Attitudes into `self`; a
-score change re-drafts. The draft source is `<triage identity>: rating
-scores@1 <scale>`. A confirmed prior stays visible under the people-only lens.
-Once triage can state in its own voice, the bridge states in
-`agent:triage/bridge` with basis `assessment` and provenance naming the source
-object and aggregate version (attitudes `F-AGG-4`) (Not designed yet):
+The capabilities never read each other. Triage states carried values through
+ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers
+name the immediate caller as `local/triage`. The score source is
+`rating scores@1 <scale>` and the answer source is `deliberation answer@1
+<question>`. These values count at once and stay outside people-only. A
+person's own stated value on the same item wins under people-first:
 
 - **Score to prior.** On rating's `scores-changed`, triage reads the
-  scale's scores under the board's lens and drafts, through ranking's
-  interface, `ranking.prior` for each item. New boards use
+  scale's scores under the board's lens and states, through ranking's
+  interface, `prior-as` for each item. A missing score retracts triage's prior. New boards use
   `round(1000 · score / (1 + score))`, so value equal to effort sits at 500
   and reciprocal scores sit equally far above and below it. An override
   is treated as a ratio in milli units. Boards saved before this change keep
@@ -77,15 +75,11 @@ object and aggregate version (attitudes `F-AGG-4`) (Not designed yet):
   milli `1000 + 8 · p` for an answer of `p` per mille. Items never put to a
   deliberation stay unrated on "holds up", which rating leaves out of
   their score (rating `F-RAT-2`). For the same reason this
-  bridge too drafts through rating's interface (`rate(..., draft, source)`,
-  basis `assessment`, source `<triage identity>: deliberation answer@1
-  <question>`), the person confirms it on Attitudes, and a confirmed value
-  counts as theirs; triage re-drafts only when the value moves. It reads the
-  answer, and the cruxes of section 3, under deliberation's full lens (both
-  voices, both bases, nobody dropped): the draft carries the deliberation's
-  whole answer to the person, who decides whether it is theirs. The
-  dimension "holds up" is added to the scale when the first answer arrives;
-  no rater role is configured for it.
+  bridge states through rating's `rate-as` with basis `assessment`. Triage
+  gives `local/triage` only the "holds up" dimension to judge. A changed answer
+  replaces its prior statement. It reads the answer and section 3's cruxes
+  under deliberation's full lens. The dimension is added when the first answer
+  arrives; no ordinary rater role is configured for it.
 
 **Opening.** After an import, on ranking's `order-changed`, and on
 `test-top`, triage takes the first three items of the order under the
@@ -108,11 +102,12 @@ If opening a later item is refused mid-pass, items opened earlier in that
 pass may stay ungoverned until the next `test-top`, which governs them (the
 `ungoverned` set).
 
-**Drafts and the order.** An unconfirmed draft, a prior or a "holds up"
-rating, does not enter the order until the person confirms it:
-rating and ranking count only stated values. The journey's "draft order"
-is the order without them; a confirmed "holds up" moves the score, which
-re-drafts the prior, which once confirmed moves the order.
+**Carried values and the order.** A stated "holds up" rating changes the
+score, whose stated prior changes the order without another confirmation.
+Drafts from older releases remain pending in Attitudes. A board saved by the
+older release replays its current bridge values once as triage; previously
+confirmed values remain the person's until that person uses the board's
+reclaim control for priors or Attitudes for "holds up".
 
 This settles without a fixed point: an item gets at most one deliberation,
 opened when it first enters the top (F-TOP-1), and its "holds up" rating
@@ -300,12 +295,12 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   A new board saves `people-first` as its population; older boards keep their
   saved population. Drag or the order row's keyboard and move controls send the
   new predecessor and successor to `move-item`; triage checks that they are
-  adjacent in the current order without the moved item and drafts
-  `prefer(predecessor, item)` and `prefer(item, successor)` through C3.
+  adjacent in the current order without the moved item and states
+  `prefer-as(predecessor, item)` and `prefer-as(item, successor)` through C3.
   A drag states only the two neighbour relations; the item's earlier relations
   stay the person's, so the board may place it away from the drop point.
-  Pin and unpin call C3 `pin` in draft mode; score calls C2 `rate` in draft mode.
-  The page links confirmation to Attitudes. None of these actions changes a source.
+  Pin and unpin call C3 `pin-as`; score calls C2 `rate-as`. A refusal to
+  state as `self` leaves no draft and points to Attitudes. None changes a source.
 - Grants: calls to `attitudes`, `rating`, `ranking`, `deliberation`, `mods:agent/sessions`; their
   events; private storage; for GitHub issues (Later), the network grant above.
   Triage subscribes to rating's `scores-changed` and ranking's `order-changed`
@@ -444,11 +439,10 @@ Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
 
 Realises: –  the questions the human answers.
 
-- **Q1 Bridge voice under a lens.** Settled while triage cannot state in its
-  own voice: the score-to-prior bridge drafts through ranking for confirmation
-  into `self`; a confirmed prior remains under people first, the initial
-  lens. Open: the lens of the bridge voice once triage states in
-  `agent:triage/bridge`.
+- **Q1 Bridge voice under a lens.** Settled for this slice: the bridge is
+  the provider's `agent` voice for `local/triage`. People-only leaves it out;
+  people-first prefers the person's own value. The bridge reads under the
+  board's saved lens as before.
 
 ## 9. Security boundaries
 
@@ -482,22 +476,16 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    person's own clipboard.
    Files: `logic/src/lib.rs` (`read_order`, `order_entries`).
    A proposal declaration reads `triage.item` as well as `triage.proposal` because history resolves both kinds.
-2. **Carried values are drafts.** Everything triage writes into another capability on the person's
-   behalf, including moves, pins, scores, the score-to-prior and answer-to-rating bridges,
-   is a draft with a source naming its
-   origin (`draft`, never stated); only the person's confirmation on Attitudes makes it count
-   (F-TOP-4; Decisions). The page's own ratings are drafts too. Files: `logic/src/lib.rs`
-   (`bridge`, `send_holds_up`, `holds_up_args`, `rate`, `move_item`, `pin`),
-   `logic/src/ranking_adapter.rs` (`prior_args`, `send_prior`).
-   `add-item`, `reload`, `open-board`, `continue-import`, `rate`, `prefer`,
-   `move-item`, `pin`, `add-dimension`, `set-lens`, `bridge`, and `test-top`
-   require `watane:host/caller.identity` to be `page` before reading the board
-   or drafting. Internal score-to-prior and answer-to-rating bridges keep
-   working from imports and change events through internal functions; they
-   do not call these page exports.
-   Not protected: a page from another origin can set triage's drag type; the
-   person must drop it, the subject must be on this board, and the result is
-   still a draft the person confirms in Attitudes.
+2. **Who states.** Only triage's own page may call the exported `rate`,
+   `prefer`, `move-item` and `pin` paths that state as `self`. Internal bridges
+   state as `agent` through the providers and name their score or question
+   source. `self_state_not_granted` leaves no draft. Ranking and rating trust
+   triage's assertion that its page action was the person; the host checks only
+   the immediate mod caller. `use-triage-values` is page-only and retracts
+   only stored prior subjects that the old bridge left stated as the person.
+   Files: `logic/src/lib.rs`, `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`.
+   Not protected: a page from another origin can set triage's drag type;
+   the person must drop it, and triage checks that the subject is on the board.
 3. **Agent role turns.** A rater or comparer acts only through one awaited rating or ranking
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
    `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary
@@ -535,12 +523,10 @@ Realises: –  the rules in force with their reasons.
 
 | Rule in force | Reason | Cost to undo |
 |---|---|---|
-| Every carried value (score-to-prior, answer-to-rating) is a draft the person confirms in Attitudes. As built; F-TOP-4 asks for triage's own voice instead (Not designed yet). | Ranking counts a stated prior only from the person, and rating takes only drafts from another mod. | One call site per bridge once triage has its own voice. |
+| Carried values state in triage's agent voice; old confirmed values stay the person's until reclaimed. | Provider direct-state calls now name the mod and enforce its voice. | One call site per bridge. |
 | A failed load of an older board can prevent retry of a saved pending board after reload. | Rare; the person can make the board again. | A retry that skips the failed board. |
 | A Test top while the board itself cannot be read can show the stored deliberation notice instead of the board grant notice. | Both notices name an action in Attitudes. | Order the notices by cause. |
 
 ## Not designed yet
 
-- F-AGT-2, a drag, pin or score that counts at once: not designed yet; the slice that builds it designs it, once attitudes `F-AGT-6`, ranking `F-AGT-7` and rating `F-AGT-6` are built. Today each is a draft the person confirms in Attitudes (sections 5 and 9).
-- The bridge in triage's own voice, `agent:triage/bridge` (F-TOP-4): not designed yet; it needs ranking to count a prior, and rating an assessment, that a granted mod states as an agent. Attitudes already accepts a mod's own voice (its store TECHNICAL), so it does not wait on watane's interaction signatures. Sections 2, 8 and 9.2 and Decisions describe the drafts as built until then.
 - GitHub issues as a source (section 4): not designed yet; the slice that adds the source designs it.

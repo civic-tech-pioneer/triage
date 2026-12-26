@@ -72,9 +72,6 @@
       "set-dim": {
         "ok": "dim:extra"
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "inspect": {
         "ok": [
           {
@@ -98,6 +95,15 @@
             "seq": 2
           }
         ]
+      },
+      "rate-as": {
+        "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -109,9 +115,6 @@
       },
       "add": {
         "err": "not_granted"
-      },
-      "prior": {
-        "ok": "draft:1"
       },
       "next-pairs": {
         "ok": [
@@ -127,6 +130,12 @@
       },
       "standings": {
         "ok": []
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {

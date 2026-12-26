@@ -24,11 +24,11 @@
       "scales": {
         "ok": []
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "set-dim": {
         "ok": "dim:holds"
+      },
+      "rate-as": {
+        "ok": "rating:1"
       }
     },
     "mods:ranking/api": {
@@ -118,6 +118,15 @@
             "source": "plan.md"
           }
         ]
+      }
+    },
+    {
+      "call": "api.use-triage-values",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": null
       }
     }
   ]

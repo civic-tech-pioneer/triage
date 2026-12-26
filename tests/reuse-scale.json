@@ -78,11 +78,17 @@
           "roles": []
         }
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "set-dim": {
         "ok": "dim:holds"
+      },
+      "rate-as": {
+        "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {

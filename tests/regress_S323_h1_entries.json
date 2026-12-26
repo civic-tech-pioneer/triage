@@ -145,6 +145,7 @@
           "legacy-holds": 0,
           "legacy-pending": false,
           "legacy-updating": false,
+          "legacy-issue": null,
           "triage-voice": "agent:local/triage"
         }
       }

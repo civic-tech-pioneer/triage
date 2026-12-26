@@ -69,6 +69,12 @@ person's own stated value on the same item wins under people-first:
   `1000 · score / 9`, or their former override mapping. The board stores a
   flag when first made; old records default to the former mapping. An item without a score gets no
   prior.
+  A kept board recognises a person-confirmed old score prior only when its source is exactly
+  `<triage host identity>: rating scores@1 <this board's scale>`. The scan, later refresh and
+  reclaim check share this rule. It checks the person under a population-both, basis-both lens.
+  A bridge cache records a score or answer only after its provider accepts the statement;
+  a refused replay remains retryable on the next open. The board remains readable and reports
+  the refusing provider, with an Attitudes access link for permission failures.
 - **Answer to rating.** On deliberation's `changed`, triage reads the
   question's answer and rates the item on "holds up" (VALUE, weight 1;
   the board's scale names the bridge voice judge of that dimension),
@@ -513,7 +519,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    source reload preserves accepted proposal keys and never writes a source.
    Not protected: retracting an accepted proposal in Attitudes leaves its registered item in the order.
    Not protected: a concurrent reload or propose can be lost when get saves its proposal snapshot.
-   Not protected: two simultaneous kept-board reads or a read and score event can race while replaying old values and save one legacy count over the other.
+   Not protected: two simultaneous kept-board reads, or a read and a provider change event, can save stale whole-board snapshots over one another. The lost fields can be legacy counts, items, or import progress, the same gap as concurrent reload or propose.
    Not protected: whether a proposer profile has no tools is a harness policy decision, not a triage check.
    Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
    Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.

@@ -136,6 +136,16 @@ jobs:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s629
         run: python3 proof/S629_kept.py
         working-directory: triage
+      - name: S629 F2.1 — another mod's confirmed prior is never reclaimed
+        if: matrix.group == 'corrections'
+        env:
+          TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s629
+        run: python3 tests/adv_S629_reclaims_other_source_prior.py
+        working-directory: triage
+      - name: S629 P2.1 — a gone item loses triage's prior
+        if: matrix.group == 'corrections'
+        run: python3 tests/regress_S629_gone_item_prior.py
+        working-directory: triage
       - name: S618 F2.2 — draft notices visible at 375 px
         if: matrix.group == 'corrections'
         run: python3 tests/regress_S618_notice_in_view_375.py

@@ -16,12 +16,12 @@ it('ac1_answer_origin_and_confirmation_f_top_4', async () => {
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.tested li')).not.toBeNull());
   const panel = host.querySelector('section[aria-label="Top, tested"]')!;
-  expect(panel.querySelector('li')?.textContent).toContain('holds up draft 4.2');
+  expect(panel.querySelector('li')?.textContent).toContain('holds up 4.2');
   expect(panel.querySelector('li')?.textContent).not.toContain('Waiting for Jev');
   const origin = panel.querySelector<HTMLAnchorElement>('li a');
   expect(origin?.href).toBe('http://deliberation.home.test:8080/?space=s&question=q%3A1');
   expect(origin?.textContent).toBe('Open in Deliberation');
-  expect(panel.textContent).toContain('counts once confirmed in Attitudes');
+  expect(panel.textContent).not.toContain('counts once confirmed in Attitudes');
   dispose();
 });
 
@@ -33,10 +33,9 @@ it('ac2_prior_draft_confirmation_route_f_top_4', async () => {
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.unplaced')).not.toBeNull());
   const panel = host.querySelector('.grid .panel')!;
-  expect(panel.textContent).toContain('confirm its draft prior in Attitudes');
+  expect(panel.textContent).toContain('score it on the board');
   const hint = panel.querySelector('.hint')!;
   expect(Array.from(hint.querySelectorAll('a')).map(a => [a.textContent, a.href])).toEqual([
-    ['Attitudes', 'http://attitudes.home.test:8080/'],
     ['Open Rating', 'http://rating.home.test:8080/'],
   ]);
   dispose();

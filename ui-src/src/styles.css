@@ -81,3 +81,5 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 @media (max-width: 480px) { .items article label { margin-right: 0; } }
 
 .tested .judge-waiting { display: block; color: var(--kit-muted); }
+
+.carried-values { display: flex; flex-wrap: wrap; gap: .5rem; }

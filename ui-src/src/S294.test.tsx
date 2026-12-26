@@ -84,11 +84,11 @@ describe('S294-4 the order lists every item', () => {
     localStorage.setItem('triage-board', board.id);
     let current = board;
     const { host, dispose } = mount(async name => name === 'api.continue-import' ? { ok: true } : { ok: current });
-    await vi.waitFor(() => expect(host.textContent).toContain('1 item not placed yet: compare it, or confirm its draft prior in Attitudes.'));
+    await vi.waitFor(() => expect(host.textContent).toContain('1 item not placed yet: compare it, or score it on the board.'));
     dispose(); document.body.replaceChildren();
     current = { ...board, order: [] };
     const none = mount(async name => name === 'api.continue-import' ? { ok: true } : { ok: current });
-    await vi.waitFor(() => expect(none.host.textContent).toContain('3 items not placed yet: compare them, or confirm their draft priors in Attitudes.'));
+    await vi.waitFor(() => expect(none.host.textContent).toContain('3 items not placed yet: compare them, or score them on the board.'));
     none.dispose(); document.body.replaceChildren();
     current = { ...board, order: [...board.order, { subject: items[2].subject, title: 'Gamma', 'score-milli': 100, certainty: 'likely', comparisons: 1 }] };
     const all = mount(async name => name === 'api.continue-import' ? { ok: true } : { ok: current });

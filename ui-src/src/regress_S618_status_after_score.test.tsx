@@ -33,11 +33,11 @@ it('regress_S618_status_after_score', async () => {
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Beta up"]')).not.toBeNull());
   (host.querySelector('[aria-label="Move Beta up"]') as HTMLElement).click();
-  await vi.waitFor(() => expect(host.textContent).toContain('Move drafted'));
+  await vi.waitFor(() => expect(host.textContent).toContain('Counted.'));
   const select = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
   select.value = '9000';
   select.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(host.textContent).toContain('Score drafted'));
-  expect(host.textContent).not.toContain('Move drafted'); // the status line above the panels is stale
+  await vi.waitFor(() => expect(host.textContent).toContain('Counted.'));
+  expect(host.querySelectorAll('.order [role="status"]')).toHaveLength(0); // earlier move notice clears
   dispose();
 });

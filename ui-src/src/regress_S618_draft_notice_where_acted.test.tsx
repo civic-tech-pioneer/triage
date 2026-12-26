@@ -38,14 +38,14 @@ it('regress_S618_draft_notice_where_acted', async () => {
   const { host, dispose } = mount();
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Beta up"]')).not.toBeNull());
   (host.querySelector('[aria-label="Move Beta up"]') as HTMLElement).click();
-  await vi.waitFor(() => expect(host.textContent).toContain('Move drafted'));
-  expect(panel(host, 'Order').textContent).toMatch(/draft[\s\S]*Attitudes/);
-  expect(panel(host, 'Order').querySelector('[role="status"] a[href*="attitudes"]')).not.toBeNull();
+  await vi.waitFor(() => expect(host.textContent).toContain('Counted.'));
+  expect(panel(host, 'Order').textContent).toContain('Counted.');
+  expect(panel(host, 'Order').querySelector('[role="status"] a[href*="attitudes"]')).toBeNull();
   const select = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
   select.value = '9000';
   select.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(panel(host, 'Rating').textContent).toMatch(/draft[\s\S]*Attitudes/));
-  expect(panel(host, 'Rating').querySelector('[role="status"] a[href*="attitudes"]')).not.toBeNull();
+  await vi.waitFor(() => expect(panel(host, 'Rating').textContent).toContain('Counted.'));
+  expect(panel(host, 'Rating').querySelector('[role="status"] a[href*="attitudes"]')).toBeNull();
   expect(panel(host, 'Order').textContent).not.toContain('Move drafted'); // P2.3: the next action clears stale notices.
   dispose();
 });

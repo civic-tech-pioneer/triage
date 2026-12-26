@@ -15,7 +15,7 @@ const sample: Board = {
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 describe('S618 board corrections', () => {
-  it('s618_ac1_ac2_f_agt_2_moves_and_pins_as_drafts', async () => {
+  it('s629_ac1_f_agt_2_moves_and_pins_count', async () => {
     localStorage.setItem('triage-board', sample.id);
     const second = { subject: 'item:2', title: 'Repair bridge', body: '', link: '', gone: false };
     const view = { ...sample, population: 'people-first' as const, items: [...sample.items, second], order: [...sample.order, { subject: second.subject, title: second.title, 'score-milli': 0, certainty: '', comparisons: 0 }] };
@@ -37,7 +37,7 @@ describe('S618 board corrections', () => {
     host.querySelector<HTMLInputElement>('[aria-label="Move Repair lights down"]')?.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.move-item',
       { board: sample.id, subject: 'item:1', before: 'item:2', after: '' }));
-    await vi.waitFor(() => expect(host.textContent).toContain('Confirm the new relations in Attitudes'));
+    await vi.waitFor(() => expect(host.textContent).toContain('Counted.'));
     dispose();
   });
   it('s618_ac4_f_agt_3_keeps_rating_work_visible', async () => {
@@ -364,11 +364,11 @@ describe('triage page', () => {
     const panel = () => host.querySelector('section[aria-label="Top, tested"]')!;
     await vi.waitFor(() => expect(panel()).not.toBeNull());
     expect(panel().textContent).toContain('answer 0.40');
-    expect(panel().textContent).toContain('holds up draft 4.2');
+    expect(panel().textContent).toContain('holds up 4.2');
     expect(panel().textContent).not.toContain('q:9'); // S345-3 AC7 (#72): no raw question id
     expect(panel().textContent).toContain('no answer yet');
     expect(panel().textContent).toContain("Approve deliberation's access to triage items in Attitudes");
-    expect(panel().textContent).toContain('counts once confirmed in Attitudes');
+    expect(panel().textContent).not.toContain('counts once confirmed in Attitudes');
     expect(panel().querySelector<HTMLAnchorElement>('li a')?.href).toContain('?space=s&question=q%3A9');
     [...panel().querySelectorAll('button')].find(button => button.textContent === 'Test the top again')!.click();
     await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: sample.id }));

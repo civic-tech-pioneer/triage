@@ -41,7 +41,7 @@ def run_dir():
         shutil.rmtree(path)
 
 
-LENS = {'population': 'people'}
+LENS = {'population': 'people-first'}
 FULL = {'voices': 'both', 'basis': 'both', 'dropped': []}
 PLAN = '- Alpha\n- Beta\n- Gamma\n- Delta\n'
 
@@ -136,11 +136,11 @@ def main():
         try:
             space = 's613-judge'
             ident = board(preview, space, ['judge'])
-            # This legacy bridge scenario uses the people lens, where a changed
-            # score can move an item past a prior relation.
+            # The agent-voice bridge is visible under people-first; person
+            # comparisons still govern the item order.
             ok(preview, 'triage', 'api.set-lens', {'board': ident, 'lens': LENS})
             items = [row['subject'] for row in view(preview, ident)['items']]
-            # Confirm comparisons so all four items have a rank under the people lens.
+            # Person comparisons establish the first top before the agent answers.
             for first, second in zip(items, items[1:]):
                 ok(preview, 'triage', 'api.prefer', {
                     'board': ident, 'a': first, 'b': second, 'choice': 'a'})
@@ -226,15 +226,26 @@ def main():
                        and f'deliberation answer@1 {question}' in row['source'] for row in stated), stated  # F-TOP-4
             view(preview, ident)
             assert ok(preview, 'rating', 'api.agent-judges', {'scale': changed['scale']}) == judges
+            # The answer changes an agent prior. The person's Gamma-over-Delta
+            # comparison still governs their order, so pin the entrant to exercise
+            # the order-changed opening separately.
+            for _ in range(8):
+                changed = view(preview, ident)
+                before_score = next(row['score-milli'] for row in first['order'] if row['subject'] == outgoing)
+                after_score = next(row['score-milli'] for row in changed['order'] if row['subject'] == outgoing)
+                if after_score < before_score:
+                    break
+                time.sleep(2)
+            assert after_score < before_score, (before_score, after_score)  # F-TOP-2
+            assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
+            entrant = next(item for item in items if item not in {row['subject'] for row in top})
+            ok(preview, 'triage', 'api.pin', {'board': ident, 'subject': entrant, 'pinned': True})
             for _ in range(8):
                 changed = view(preview, ident)
                 if outgoing not in [row['subject'] for row in changed['order'][:3]]:
                     break
                 time.sleep(2)
-            assert items[3] not in [row['subject'] for row in top], top
-            assert outgoing not in [row['subject'] for row in changed['order'][:3]], (first['order'], changed['order'])  # F-TOP-2
-            assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
-            entrant = items[3]
+            assert outgoing not in [row['subject'] for row in changed['order'][:3]], changed['order']
             assert set(row['subject'] for row in changed['order'][:3]) - set(row['subject'] for row in top) == {entrant}
             # The order read can win the race with its order-changed event.
             for _ in range(10):

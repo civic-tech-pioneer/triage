@@ -724,6 +724,62 @@ fn old_prior_matches(value: &[u8], scale: &str, milli: u32) -> bool {
             .as_str()
             .is_some_and(|source| source.contains("rating scores@1") && source.contains(scale))
 }
+async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
+    if board.legacy_priors.is_empty() && board.legacy_holds.is_empty() {
+        return Ok(());
+    }
+    let mut priors = Vec::new();
+    for subject in &board.legacy_priors {
+        if ranking::inspect(
+            board.ranking.clone(),
+            subject.clone(),
+            ranking_lens(&board_lens(board)),
+        )
+        .await?
+        .iter()
+        .any(|row| {
+            row.voice == "self"
+                && row.state == "stated"
+                && old_prior_source(&row.value, &board.scale)
+        }) {
+            priors.push(subject.clone());
+        }
+    }
+    let mut holds = Vec::new();
+    if let Some(dimension) = &board.holds_up {
+        for subject in &board.legacy_holds {
+            if rating::inspect(
+                board.scale.clone(),
+                subject.clone(),
+                Some(dimension.clone()),
+            )
+            .await?
+            .iter()
+            .any(|row| {
+                row.voice == "self"
+                    && row.state == "stated"
+                    && row.source.starts_with("agent-assisted:")
+            }) {
+                holds.push(subject.clone());
+            }
+        }
+    }
+    if priors != board.legacy_priors || holds != board.legacy_holds {
+        board.legacy_priors = priors;
+        board.legacy_holds = holds;
+        update(board.clone())?;
+    }
+    Ok(())
+}
+fn old_prior_source(value: &[u8], scale: &str) -> bool {
+    serde_json::from_slice::<serde_json::Value>(value)
+        .ok()
+        .is_some_and(|value| {
+            value["source"]
+                .as_str()
+                .is_some_and(|source| source.contains("rating scores@1") && source.contains(scale))
+        })
+}
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
 /// top keeps its question, so on re-entry it is not opened again (F-TOP-3).
 fn entering_top(order: &[String], questions: &BTreeMap<String, String>) -> Vec<String> {
@@ -2140,6 +2196,7 @@ impl api::Guest for Mod {
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let mut loaded = self::board(&board)?;
         migrate_bridges(&mut loaded).await?;
+        refresh_legacy(&mut loaded).await?;
         let (board, proposals) = sync_proposals(loaded).await?;
         let legacy_pending = if board.legacy_pending {
             let ranking_pending = ranking::pending_drafts(board.ranking.clone())
@@ -2591,6 +2648,7 @@ fn run_ready<F: Future>(future: F) -> F::Output {
 fn s629_ac4_f_top_4_old_confirmed_prior_keeps_its_value_source() {
     let value = br#"{"per_mille":500,"label":"rating score","source":"local/triage: rating scores@1 scale:7"}"#;
     assert!(old_prior_matches(value, "scale:7", 500));
+    assert!(old_prior_source(value, "scale:7"));
     assert!(!old_prior_matches(value, "scale:8", 500));
     assert!(!old_prior_matches(value, "scale:7", 600));
 }

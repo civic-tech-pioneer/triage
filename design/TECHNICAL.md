@@ -517,6 +517,14 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.
 
+6. **Rating bridge judge.** The scale opener configures `local/triage` as an
+   agent judge only for that board's "holds up" dimension. It checks the
+   provider's current configuration on a kept scale before adding the grant.
+   Rating enforces that an agent assessment uses a dimension the creator gave
+   that mod to judge. No ordinary rater or other dimension gets this grant.
+   Files: `logic/src/lib.rs` (`holds_up_dimension`, `ensure_bridge_judge`,
+   `bridge_answer`), `proof/S629_kept.py`.
+
 ## Decisions
 
 Realises: –  the rules in force with their reasons.

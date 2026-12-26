@@ -76,7 +76,7 @@ person's own stated value on the same item wins under people-first:
   deliberation stay unrated on "holds up", which rating leaves out of
   their score (rating `F-RAT-2`). For the same reason this
   bridge states through rating's `rate-as` with basis `assessment`. Triage
-  gives `local/triage` only the "holds up" dimension to judge. A changed answer
+  gives its host-provided mod identity only the "holds up" dimension to judge. A changed answer
   replaces its prior statement. It reads the answer and section 3's cruxes
   under deliberation's full lens. The dimension is added when the first answer
   arrives; no ordinary rater role is configured for it.
@@ -283,7 +283,7 @@ their state, so an import in one space does not repeatedly read or rewrite other
 Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
-- Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
+- Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table; the host-derived triage voice identifies its carried answer rows. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
 - Page: built from the attitudes UI kit (`../attitudes/design/store/TECHNICAL.md`
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the shared kit's lens switch and the proposals list.
@@ -379,6 +379,11 @@ Two of three runs met the 1.5× ST14 target; one did not (1.73×).
 A local S607-style call probe on the same pins measured `ranking.add` at
 0.240 → 0.319 s and `rating.add` at 0.235 → 0.311 s, fresh → 16 spaces.
 Both provider calls still grow with other spaces; the 1.5× story target remains open.
+
+S629 user-sim medians on the same providers (8 items, 6 scored, four runs): `rate`
+0.242 s versus 0.077 s on origin/main (3.1×); `rate` until a prior moved
+0.248 s versus 0.166 s (1.5×); `add-item` 0.219 s versus 0.118 s (1.9×).
+Main's 0.166 s includes confirmation of a score draft, while its prior remains a draft.
 
 ## 7. Known limits
 
@@ -483,6 +488,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    triage's assertion that its page action was the person; the host checks only
    the immediate mod caller. `use-triage-values` is page-only and retracts
    only stored prior subjects that the old bridge left stated as the person.
+   This "only" covers triage's own paths; another mod with C3's grant and the person's self-state consent may state as `self` through Ranking or Rating directly.
+   Any caller of `get`, including another mod, may start a kept-board replay, which writes only in triage's agent voice and configures only triage's judge.
    Files: `logic/src/lib.rs`, `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`.
    Not protected: a page from another origin can set triage's drag type;
    the person must drop it, and triage checks that the subject is on the board.
@@ -506,6 +513,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    source reload preserves accepted proposal keys and never writes a source.
    Not protected: retracting an accepted proposal in Attitudes leaves its registered item in the order.
    Not protected: a concurrent reload or propose can be lost when get saves its proposal snapshot.
+   Not protected: two simultaneous kept-board reads or a read and score event can race while replaying old values and save one legacy count over the other.
    Not protected: whether a proposer profile has no tools is a harness policy decision, not a triage check.
    Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
    Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.
@@ -517,11 +525,12 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.
 
-6. **Rating bridge judge.** The scale opener configures `local/triage` as an
+6. **Rating bridge judge.** The scale opener configures the host's own identity for triage as an
    agent judge only for that board's "holds up" dimension. It checks the
    provider's current configuration on a kept scale before adding the grant.
    Rating enforces that an agent assessment uses a dimension the creator gave
    that mod to judge. No ordinary rater or other dimension gets this grant.
+   Not protected: `open_scale` can reuse a scale titled `Triage: <source>` made by another mod; its scores can feed triage's priors, and its creator-only judge configuration can refuse replay.
    Files: `logic/src/lib.rs` (`holds_up_dimension`, `ensure_bridge_judge`,
    `bridge_answer`), `proof/S629_kept.py`.
 

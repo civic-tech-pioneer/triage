@@ -54,16 +54,14 @@ def main():
         a, b, c = [row['subject'] for row in initial['items']]
         assert not initial['order'], initial  # F-AGT-2: unscored items stay unplaced
         assert not initial['tested'], initial  # F-TOP-1: no unsolicited top questions
-        # Give all three items stated scores and confirm their ranking priors, so
-        # the correction remains visible after a later pin is removed.
+        # Give all three items stated scores so the correction remains visible
+        # after a later pin is removed.
         for subject, milli, effort in ((a, 7000, 2000), (b, 5000, 4000), (c, 3000, 6000)):
             for dimension in initial['dimensions']:
                 retry(preview, space, 'api.rate', {'board': board, 'subject': subject,
                     'dimension': dimension['id'],
                     'milli': effort if dimension['name'] == 'effort' else milli})
-        confirm(preview, space)
         for _ in range(20):
-            confirm(preview, space)
             placed = board_view(preview, space, board)
             if len(placed['order']) == 3:
                 break
@@ -72,13 +70,16 @@ def main():
             raise AssertionError(('scored board not placed', placed))
         retry(preview, space, 'api.move-item', {'board': board, 'subject': c,
             'before': a, 'after': b})
-        drafts = confirm(preview, space)
-        assert len([row for row in drafts if row['kind'].endswith('ranking.prefer')]) == 2, drafts  # F-AGT-2
+        relations = ok(preview, 'ranking', 'api.inspect', {'ranking': placed['ranking'],
+            'target': placed['ranking'], 'lens': {'voices': [], 'basis': 'both', 'weights': []}})
+        assert len([row for row in relations if row['voice'] == 'self' and row['state'] == 'stated']) >= 2, relations  # F-AGT-2
+        drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
+        assert not any(row['kind'].endswith('ranking.prefer') for row in drafts), drafts
         moved = board_view(preview, space, board)
         assert [row['subject'] for row in moved['order']] == [a, c, b], moved
         retry(preview, space, 'api.pin', {'board': board, 'subject': b, 'pinned': True})
-        drafts = confirm(preview, space)
-        assert any(row['kind'].endswith('ranking.pin') for row in drafts), drafts  # F-AGT-2
+        drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
+        assert not any(row['kind'].endswith('ranking.pin') for row in drafts), drafts  # F-AGT-2
         retry(preview, space, 'api.reload', {'board': board, 'markdown': source + '- Delta\n'})
         for _ in range(10):
             if ok(preview, 'triage', 'api.continue-import', {'board': board}):
@@ -93,21 +94,32 @@ def main():
             row['subject'] for row in pinned['items'] if row['subject'] not in {entry['subject'] for entry in pinned['order']}]
         assert visible.index(delta) > visible.index(b), visible
         retry(preview, space, 'api.pin', {'board': board, 'subject': b, 'pinned': False})
-        confirm(preview, space)
         unpinned = board_view(preview, space, board)
         assert [row['subject'] for row in unpinned['order'] if row['subject'] in (a, b, c)] == [a, c, b], unpinned  # F-AGT-2
         dimension = next(row['id'] for row in unpinned['dimensions'] if row['name'] == 'importance')
         retry(preview, space, 'api.rate', {'board': board, 'subject': a, 'dimension': dimension, 'milli': 9000})
         before_cells = ok(preview, 'rating', 'api.cells', {'scale': unpinned['scale'],
             'lens': {'population': 'people-first', 'basis': 'both'}})
-        assert not any(row['subject'] == a and row['dimension'] == dimension and row['mean'] == 9
-                       for row in before_cells), before_cells  # F-TOP-4: a draft does not count yet
-        drafts = confirm(preview, space)
-        assert any(row['kind'].endswith('rating.score') for row in drafts), drafts  # F-TOP-4
+        assert any(row['subject'] == a and row['dimension'] == dimension and row['mean'] == 9
+                   and row['decided-by'] == 'people' for row in before_cells), before_cells  # F-TOP-4: direct score counts
+        drafts = ok(preview, 'attitudes', 'api.drafts', {'space': space})
+        assert not any(row['kind'].endswith('rating.score') for row in drafts), drafts
         cells = ok(preview, 'rating', 'api.cells', {'scale': unpinned['scale'],
             'lens': {'population': 'people-first', 'basis': 'both'}})
         assert any(row['subject'] == a and row['dimension'] == dimension and row['mean'] == 9
                    and row['decided-by'] == 'people' for row in cells), cells  # F-AGT-2
+        without_a = '- Beta\n- Gamma\n- Delta\n'
+        retry(preview, space, 'api.reload', {'board': board, 'markdown': without_a})
+        for _ in range(10):
+            if retry(preview, space, 'api.continue-import', {'board': board}):
+                break
+        removed = board_view(preview, space, board)
+        assert not any(row['subject'] == a for row in removed['carried']), removed  # F1.2: gone scored item retracts
+        retry(preview, space, 'api.reload', {'board': board, 'markdown': without_a + '- Echo\n'})
+        for _ in range(10):
+            if retry(preview, space, 'api.continue-import', {'board': board}):
+                break
+        assert any(row['title'] == 'Echo' for row in board_view(preview, space, board)['items'])
         print('S618 proof: ok (pinned providers, default, move, pin, unpin, score, rating worklist)')
     finally:
         if preview is not None:

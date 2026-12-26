@@ -104,32 +104,14 @@ def main():
             })
             assert 'ok' in compared, compared
             drafts = page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
-            assert drafts, 'the comparison should create a draft'
-            confirmed = page(preview, 'attitudes', 'owner.confirm', {
-                'space': 's610', 'decisions': [
-                    {'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts
-                ],
-            })
-            assert 'ok' in confirmed, confirmed
-            # A score's ranking prior is another draft. Confirm it before expecting a placed row.
-            for _ in range(10):
-                drafts = page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
-                if not drafts:
-                    time.sleep(0.2)
-                    continue
-                confirmed = page(preview, 'attitudes', 'owner.confirm', {
-                    'space': 's610', 'decisions': [
-                        {'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts
-                    ],
-                })
-                assert 'ok' in confirmed, confirmed
+            assert not drafts, 'the comparison and score should count without drafts'
             for _ in range(30):
                 before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
                 if before['order']:
                     break
                 time.sleep(0.2)
-            assert before['order'], 'confirmed score and prior should place an item'
-            assert before['ratings'], 'confirmed rating should be visible before reads'
+            assert before['order'], 'stated score and prior should place an item'
+            assert before['ratings'], 'stated rating should be visible before reads'
             assert not page(preview, 'attitudes', 'api.drafts', {'space': 's610'})['ok']
             before = page(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['ok']
             rows = tool(preview, 'read-order', {'board': board})

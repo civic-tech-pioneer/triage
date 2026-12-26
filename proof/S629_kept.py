@@ -67,8 +67,25 @@ def main():
             assert after["ratings"][0]["score"] == before["ratings"][0]["score"], (before, after)
             assert after["legacy-confirmed"] >= 1, after  # F-TOP-4: person-confirmed prior stays theirs
             assert any(row["kind"] == "rating score" for row in after["carried"]), after
+            lens = {"voices": [], "basis": "both", "weights": []}
+            prior_before = retry(preview, "api.get", {"board": board, "lens": LENS})
+            ranking_before = call(preview, "ranking", "api.inspect", {
+                "ranking": after["ranking"], "target": subject, "lens": lens})["ok"]
+            dimension = next(row["id"] for row in after["dimensions"] if row["name"] == "importance")
+            rating_before = call(preview, "rating", "api.inspect", {
+                "scale": after["scale"], "subject": subject, "dimension": dimension})["ok"]
             again = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert again["carried"] == after["carried"] and again["legacy-confirmed"] == after["legacy-confirmed"], again
+            assert again["carried"] == prior_before["carried"] and again["legacy-confirmed"] == prior_before["legacy-confirmed"], again
+            assert call(preview, "ranking", "api.inspect", {
+                "ranking": after["ranking"], "target": subject, "lens": lens})["ok"] == ranking_before
+            assert call(preview, "rating", "api.inspect", {
+                "scale": after["scale"], "subject": subject, "dimension": dimension})["ok"] == rating_before
+            retry(preview, "api.use-triage-values", {"board": board})
+            reclaimed = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert reclaimed["legacy-confirmed"] == 0, reclaimed
+            remaining = call(preview, "ranking", "api.inspect", {
+                "ranking": after["ranking"], "target": subject, "lens": lens})["ok"]
+            assert not any(row["voice"] == "self" and row["state"] == "stated" for row in remaining), remaining
             print("S629 kept board: ok")
         finally:
             subprocess.run(["watane-dev", "serve", "--stop", "--json", "--dir", str(tmp / "triage")],

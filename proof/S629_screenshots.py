@@ -29,25 +29,31 @@ const board = {
   'import-pending':0,'test-issue':null,'deliberation-roles':[],
   tested:[{subject:'a',question:'question:bridge',answer:760,'holds-up':7080,'judge-waiting':false}],
   carried:[{subject:'a',kind:'rating score',source:'scale:demo'},{subject:'a',kind:'deliberation',source:'question:bridge'}],
-  'legacy-confirmed':0,'legacy-pending':false
+  'legacy-confirmed':0,'legacy-holds':0,'legacy-pending':false,'legacy-updating':false,'triage-voice':'agent:local/triage'
 };
 window.s629Board = board;
 if (localStorage.getItem('s629Legacy') === 'yes') {
   board['legacy-confirmed'] = 2;
+  board['legacy-holds'] = 1;
   board['legacy-pending'] = true;
 }
+if (localStorage.getItem('s629Retry') === 'yes') board['legacy-updating'] = true;
 window.s629Refuse = '';
 window.watane = { on: () => {}, call: async (name, args) => {
   if (name === 'api.list-boards') return {ok:[{id:board.id,space:board.space,source:board.source}]};
   if (name === 'api.continue-import') return {ok:true};
   if (name === 'api.get') return {ok:JSON.parse(JSON.stringify(board))};
-  if (name === window.s629Refuse) return {err:'self_state_not_granted'};
+  if (name === 'api.inspect-ratings') return {ok:[
+    {subject:args.subject,dimension:'importance',author:'Triage',voice:'agent:local/triage',basis:'assessment',state:'stated',value:7000,source:'rating scores@1 scale:demo'},
+    {subject:args.subject,dimension:'holds up',author:'Triage',voice:'agent:local/triage',basis:'assessment',state:'stated',value:7080,source:'deliberation answer@1 question:bridge'}]};
+  if (name === window.s629Refuse && name !== 'api.move-item') return {err:'self_state_not_granted'};
   if (name === 'api.move-item') {
     const row=board.order.splice(board.order.findIndex(x=>x.subject===args.subject),1)[0];
     board.order.splice(args.before ? board.order.findIndex(x=>x.subject===args.before)+1 : 0,0,row);
+    if (name === window.s629Refuse) return {err:'self_state_not_granted'};
   }
   if (name === 'api.rate') board.ratings.find(x=>x.subject===args.subject).score=args.milli/1000;
-  if (name === 'api.use-triage-values') board['legacy-confirmed']=1;
+  if (name === 'api.use-triage-values') board['legacy-confirmed']=0;
   return {ok:null};
 }};
 """
@@ -109,8 +115,31 @@ def main():
                 page.goto(url)
                 page.evaluate("localStorage.setItem('s629Legacy', 'yes')")
                 page.reload()
-                page.get_by_text("2 values confirmed earlier remain yours", exact=False).wait_for()
+                page.get_by_text("2 earlier score priors remain yours", exact=False).wait_for()
                 capture(page, f"older-board-{width}.png")
+                (OUT / "r1").mkdir(exist_ok=True)
+                page.goto(url)
+                page.get_by_role("link", name="from triage: rating score").first.click()
+                assert page.get_by_role("button", name="Ratings for Repair bridge").get_attribute("aria-expanded") == "true"
+                page.get_by_text("Repair bridge: importance", exact=False).wait_for()
+                capture(page, f"r1/rating-source-{width}.png", "Order")
+
+                page.goto(url)
+                page.get_by_role("button", name="Use triage's current values").click()
+                page.get_by_text("Triage is using its current score values.").wait_for()
+                capture(page, f"r1/reclaimed-{width}.png")
+
+                page.evaluate("localStorage.setItem('s629Retry', 'yes')")
+                page.reload()
+                page.get_by_text("Updating this older board’s values is not finished", exact=False).wait_for()
+                capture(page, f"r1/retry-{width}.png")
+
+                page.evaluate("localStorage.setItem('s629Legacy', 'no'); localStorage.setItem('s629Retry', 'no')")
+                page.reload()
+                page.evaluate("window.s629Refuse = 'api.move-item'")
+                page.get_by_role("button", name="Move Restore lights up").click()
+                page.get_by_text("Ranking can't state as you yet", exact=False).wait_for()
+                capture(page, f"r1/partial-move-{width}.png", "Order")
                 context.close()
             browser.close()
     finally:

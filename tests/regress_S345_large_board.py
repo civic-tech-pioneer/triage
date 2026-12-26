@@ -2,7 +2,7 @@
 
 Defaults to 300 items; pass a different size as the first argument. Uses sibling
 checkouts, with RATING_MOD_DIR to point at rating main. Slow: it builds all
-providers and confirms a draft on Attitudes to exercise scores-changed.
+providers and states a score on the board to exercise scores-changed.
 """
 import json, os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -73,9 +73,7 @@ def main():
                         'dimension': dimension, 'milli': milli})
                     assert 'ok' in rated, rated
                 drafts = call(preview, 'attitudes', 'api.drafts', {'space': SPACE})['ok']
-                confirmed = call(preview, 'attitudes', 'owner.confirm', {'space': SPACE,
-                    'decisions': [{'id': draft['id'], 'action': 'confirm', 'value': None} for draft in drafts]})
-                assert 'ok' in confirmed, confirmed
+                assert not drafts, 'board scores state directly and leave no draft'
                 scored = None
                 for _ in range(60):  # scores-changed reaches triage as an event: wait for the bridged view
                     view = call(preview, 'triage', 'api.get', {'board': board, 'lens': {'population': 'both'}})

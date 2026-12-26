@@ -259,7 +259,10 @@
           "deliberation-roles": [],
           "carried": [],
           "legacy-confirmed": 0,
-          "legacy-pending": false
+          "legacy-holds": 0,
+          "legacy-pending": false,
+          "legacy-updating": false,
+          "triage-voice": "agent:local/triage"
         }
       }
     },

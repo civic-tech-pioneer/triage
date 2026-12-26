@@ -383,6 +383,16 @@
       "returns": {
         "err": "caller_not_page"
       }
+    },
+    {
+      "call": "api.use-triage-values",
+      "caller": "consumer",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "err": "caller_not_page"
+      }
     }
   ]
 }

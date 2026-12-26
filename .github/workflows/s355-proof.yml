@@ -41,6 +41,12 @@ jobs:
           ref: 8d41b466b31a717120dc59319d27ccab943b5c38
           path: triage-before-s621
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: civic-tech-pioneer/triage
+          ref: e73c73815a35486b270650109671da17dd852c3b
+          path: triage-before-s629
+          persist-credentials: false
       - name: Install watane-dev
         env:
           WATANE_VERSION: 0.2.0
@@ -123,6 +129,12 @@ jobs:
         env:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s620
         run: python3 tests/regress_S620_kept.py
+        working-directory: triage
+      - name: S629 F-AGT-2 F-TOP-4 — old confirmed values survive the upgrade
+        if: matrix.group == 'corrections'
+        env:
+          TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s629
+        run: python3 proof/S629_kept.py
         working-directory: triage
       - name: S618 F2.2 — draft notices visible at 375 px
         if: matrix.group == 'corrections'

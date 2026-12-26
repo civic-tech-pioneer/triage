@@ -140,24 +140,28 @@ def main():
             # comparisons still govern the item order.
             ok(preview, 'triage', 'api.set-lens', {'board': ident, 'lens': LENS})
             items = [row['subject'] for row in view(preview, ident)['items']]
-            # Person comparisons establish the first top before the agent answers.
-            for first, second in zip(items, items[1:]):
+            # Two person comparisons establish a top without fixing Gamma over
+            # Delta; their score priors decide that edge.
+            for first, second in zip(items, items[1:3]):
                 ok(preview, 'triage', 'api.prefer', {
                     'board': ident, 'a': first, 'b': second, 'choice': 'a'})
                 confirm(preview, space)
-            # A modest stated value and cost gives the fourth item a close prior without
-            # putting it in the top before the crux answer changes the third.
+            # Gamma begins just ahead of Delta on its own score. Its later
+            # "holds up" answer alone can then move Delta into the top.
             for dimension in view(preview, ident)['dimensions']:
                 if dimension['name'] in ('importance', 'urgency', 'effort'):
+                    for subject in items[:2]:
+                        ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': subject,
+                            'dimension': dimension['id'],
+                            'milli': 1000 if dimension['name'] == 'effort' else 9000})
+                        confirm(preview, space)
                     ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[3],
                         'dimension': dimension['id'],
-                        'milli': 5000 if dimension['name'] == 'effort' else 4000})
+                        'milli': 5000 if dimension['name'] == 'effort' else 4400})
                     confirm(preview, space)
-                    if dimension['name'] == 'effort':
-                        # The third item needs cost before a later "holds up" value can score.
-                        ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[2],
-                            'dimension': dimension['id'], 'milli': 9000})
-                        confirm(preview, space)
+                    ok(preview, 'triage', 'api.rate', {'board': ident, 'subject': items[2],
+                        'dimension': dimension['id'], 'milli': 5000})
+                    confirm(preview, space)
             for _ in range(8):
                 confirm(preview, space)
             # Opening the first top declares the judge roles. Deliberation waits for the owner.
@@ -177,6 +181,7 @@ def main():
             first = view(preview, ident)
             assert len(first['order']) == 4, first['order']
             top = first['order'][:3]
+            assert {row['subject'] for row in top} == set(items[:3]), first['order']
             questions = {row['subject']: row['question'] for row in first['tested']}
             assert set(row['subject'] for row in top) <= questions.keys(), (top, questions)  # F-TOP-1
             assert len({questions[row['subject']] for row in top}) == 3, questions
@@ -226,9 +231,8 @@ def main():
                        and f'deliberation answer@1 {question}' in row['source'] for row in stated), stated  # F-TOP-4
             view(preview, ident)
             assert ok(preview, 'rating', 'api.agent-judges', {'scale': changed['scale']}) == judges
-            # The answer changes an agent prior. The person's Gamma-over-Delta
-            # comparison still governs their order, so pin the entrant to exercise
-            # the order-changed opening separately.
+            # The answer changes an agent prior and moves the item out of the
+            # top without a second person action.
             for _ in range(8):
                 changed = view(preview, ident)
                 before_score = next(row['score-milli'] for row in first['order'] if row['subject'] == outgoing)
@@ -239,7 +243,6 @@ def main():
             assert after_score < before_score, (before_score, after_score)  # F-TOP-2
             assert {row['subject']: row['question'] for row in changed['tested']}[outgoing] == question  # F-TOP-3
             entrant = next(item for item in items if item not in {row['subject'] for row in top})
-            ok(preview, 'triage', 'api.pin', {'board': ident, 'subject': entrant, 'pinned': True})
             for _ in range(8):
                 changed = view(preview, ident)
                 if outgoing not in [row['subject'] for row in changed['order'][:3]]:

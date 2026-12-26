@@ -21,10 +21,11 @@ const board: Board = {
   'legacy-confirmed': 2, 'legacy-holds': 1, 'legacy-pending': true, 'triage-voice': 'agent:local/triage',
 };
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
-function mount(refused = '', moveResult = '', updating = false) {
+function mount(refused = '', moveResult = '', updating = false, legacyIssue: string | null = null) {
   localStorage.setItem('triage-board', board.id);
   const view = structuredClone(board);
   view['legacy-updating'] = updating;
+  view['legacy-issue'] = legacyIssue;
   const call = vi.fn(async (name: string) => {
     if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
     if (name === 'api.continue-import') return { ok: true };
@@ -94,6 +95,13 @@ it('s629_f1_4_kept_board_opens_with_retry_notice', async () => {
   const { host, dispose } = mount('', '', true);
   await vi.waitFor(() => expect(host.textContent).toContain('Updating this older board’s values is not finished. Triage will try again when you open it.'));
   expect(host.textContent).toContain('Order');
+  dispose();
+});
+it('s629_p2_4_retry_notice_names_refusing_provider_and_access', async () => {
+  const { host, dispose } = mount('', '', true, 'Ranking: not_granted');
+  await vi.waitFor(() => expect(host.textContent).toContain("Ranking can't update them yet"));
+  const status = Array.from(host.querySelectorAll('[role="status"]')).find(row => row.textContent?.includes('older board'));
+  expect(status?.querySelector('a')?.href).toContain('attitudes');
   dispose();
 });
 it.each(['self_state_not_granted', 'failed'])('s629_p1_4_partial_move_refreshes_before_%s', async code => {

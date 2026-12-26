@@ -62,7 +62,18 @@ def main():
             (tmp / "triage/.watane-dev.json").write_text(saved)
             output = stack.command("watane-dev", "serve", "--json", "--dir", str(tmp / "triage"), env=env)
             preview = json.loads(output.splitlines()[-1])["result"]
+            # A refused prior write leaves the old board readable and records the
+            # blocker. Restore the grant; the next open retries the missing value.
+            ranking_access = next(row for row in call(preview, "attitudes", "owner.access", {"space": SPACE})["ok"]
+                                  if row["identity"] == "local/ranking")
+            limited = call(preview, "attitudes", "owner.approve", {"space": SPACE,
+                "identity": "local/ranking", "reads": ranking_access["declared-reads"], "writes": []})
+            assert "ok" in limited, limited
+            refused = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert refused["legacy-updating"] and refused["legacy-issue"].startswith("Ranking: not_granted"), refused
+            approve(preview, SPACE)
             after = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert not after["legacy-updating"] and after["legacy-issue"] is None, after
             assert after["items"] == before["items"], (before, after)  # F-AGT-2: stored items survive
             assert after["ratings"][0]["score"] == before["ratings"][0]["score"], (before, after)
             assert after["legacy-confirmed"] >= 1, after  # F-TOP-4: person-confirmed prior stays theirs

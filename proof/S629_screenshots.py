@@ -29,7 +29,7 @@ const board = {
   'import-pending':0,'test-issue':null,'deliberation-roles':[],
   tested:[{subject:'a',question:'question:bridge',answer:760,'holds-up':7080,'judge-waiting':false}],
   carried:[{subject:'a',kind:'rating score',source:'scale:demo'},{subject:'a',kind:'deliberation',source:'question:bridge'}],
-  'legacy-confirmed':0,'legacy-holds':0,'legacy-pending':false,'legacy-updating':false,'triage-voice':'agent:local/triage'
+  'legacy-confirmed':0,'legacy-holds':0,'legacy-pending':false,'legacy-updating':false,'legacy-issue':null,'triage-voice':'agent:local/triage'
 };
 window.s629Board = board;
 if (localStorage.getItem('s629Legacy') === 'yes') {
@@ -38,6 +38,7 @@ if (localStorage.getItem('s629Legacy') === 'yes') {
   board['legacy-pending'] = true;
 }
 if (localStorage.getItem('s629Retry') === 'yes') board['legacy-updating'] = true;
+if (localStorage.getItem('s629RefuseUpgrade') === 'yes') board['legacy-issue'] = 'Ranking: not_granted';
 window.s629Refuse = '';
 window.watane = { on: () => {}, call: async (name, args) => {
   if (name === 'api.list-boards') return {ok:[{id:board.id,space:board.space,source:board.source}]};
@@ -134,7 +135,13 @@ def main():
                 page.get_by_text("Updating this older board’s values is not finished", exact=False).wait_for()
                 capture(page, f"r1/retry-{width}.png")
 
-                page.evaluate("localStorage.setItem('s629Legacy', 'no'); localStorage.setItem('s629Retry', 'no')")
+                (OUT / "r2").mkdir(exist_ok=True)
+                page.evaluate("localStorage.setItem('s629RefuseUpgrade', 'yes')")
+                page.reload()
+                page.get_by_text("Ranking can't update them yet", exact=False).wait_for()
+                capture(page, f"r2/retry-access-{width}.png")
+
+                page.evaluate("localStorage.setItem('s629Legacy', 'no'); localStorage.setItem('s629Retry', 'no'); localStorage.setItem('s629RefuseUpgrade', 'no')")
                 page.reload()
                 page.evaluate("window.s629Refuse = 'api.move-item'")
                 page.get_by_role("button", name="Move Restore lights up").click()

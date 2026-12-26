@@ -1,0 +1,79 @@
+"""S629: upgrade a board written by origin/main and retain its confirmed values."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+import regress_S345_triage_item_read as stack  # noqa: E402
+from regress_S613_judge import approve, call, confirm  # noqa: E402
+
+SPACE = "s629-kept"
+LENS = {"population": "people-first"}
+
+
+def retry(preview, name, args):
+    for _ in range(12):
+        value = call(preview, "triage", name, args)
+        if "ok" in value:
+            return value["ok"]
+        assert value.get("err") == "not_granted", (name, value)
+        approve(preview, SPACE)
+    raise AssertionError((name, value))
+
+
+def main():
+    stack.check_pins()
+    old = Path(os.environ["TRIAGE_OLD_DIR"]).resolve()
+    with tempfile.TemporaryDirectory(prefix="triage-s629-kept-", dir=ROOT.parent) as directory:
+        tmp = Path(directory)
+        env = dict(os.environ, WATANE_HOME=str(tmp / "home"))
+        stack.ROOT = old
+        preview = stack.serve(tmp, env)
+        try:
+            board = retry(preview, "api.open-board", {
+                "space": SPACE, "source": "old.md", "markdown": "- Repair bridge\n- Restore lights\n",
+                "rater-profile": None, "comparer-profile": None, "deliberation-roles": [],
+            })
+            for _ in range(10):
+                approve(preview, SPACE)
+                if retry(preview, "api.continue-import", {"board": board}):
+                    break
+            before = retry(preview, "api.get", {"board": board, "lens": LENS})
+            subject = before["items"][0]["subject"]
+            for dimension in before["dimensions"]:
+                if dimension["name"] in ("importance", "urgency", "effort"):
+                    retry(preview, "api.rate", {"board": board, "subject": subject,
+                        "dimension": dimension["id"], "milli": 6000})
+            for _ in range(15):
+                if not confirm(preview, SPACE):
+                    break
+            before = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert before["items"] and before["ratings"], before
+            saved = (tmp / "triage/.watane-dev.json").read_text()
+            shutil.rmtree(tmp / "triage")
+            stack.ROOT = ROOT
+            stack.copy_mod(ROOT, tmp / "triage")
+            (tmp / "triage/.watane-dev.json").write_text(saved)
+            output = stack.command("watane-dev", "serve", "--json", "--dir", str(tmp / "triage"), env=env)
+            preview = json.loads(output.splitlines()[-1])["result"]
+            after = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert after["items"] == before["items"], (before, after)  # F-AGT-2: stored items survive
+            assert after["ratings"][0]["score"] == before["ratings"][0]["score"], (before, after)
+            assert after["legacy-confirmed"] >= 1, after  # F-TOP-4: person-confirmed prior stays theirs
+            assert any(row["kind"] == "rating score" for row in after["carried"]), after
+            again = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert again["carried"] == after["carried"] and again["legacy-confirmed"] == after["legacy-confirmed"], again
+            print("S629 kept board: ok")
+        finally:
+            subprocess.run(["watane-dev", "serve", "--stop", "--json", "--dir", str(tmp / "triage")],
+                           env=env, capture_output=True)
+
+
+if __name__ == "__main__":
+    main()

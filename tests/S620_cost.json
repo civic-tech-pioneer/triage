@@ -101,9 +101,6 @@
       "set-dim": {
         "ok": "dim:extra"
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "inspect": {
         "ok": [
           {
@@ -127,6 +124,15 @@
             "seq": 2
           }
         ]
+      },
+      "rate-as": {
+        "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -138,9 +144,6 @@
       },
       "add": {
         "ok": null
-      },
-      "prior": {
-        "ok": "draft:1"
       },
       "next-pairs": {
         "ok": [
@@ -205,6 +208,12 @@
             "places": []
           }
         ]
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {
@@ -372,7 +381,21 @@
               "subject": "item:1"
             }
           ],
-          "basis": "both"
+          "basis": "both",
+          "carried": [
+            {
+              "subject": "item:1",
+              "kind": "rating score",
+              "source": "scale:1"
+            },
+            {
+              "subject": "item:1",
+              "kind": "deliberation",
+              "source": "deliberation.question:1"
+            }
+          ],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     }

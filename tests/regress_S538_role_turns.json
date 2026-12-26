@@ -94,11 +94,17 @@
       "configure-role": {
         "ok": null
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "role-turn": {
         "err": "claim-held"
+      },
+      "rate-as": {
+        "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -110,9 +116,6 @@
       },
       "add": {
         "ok": null
-      },
-      "prior": {
-        "ok": "draft:1"
       },
       "next-pairs": {
         "ok": [
@@ -139,6 +142,12 @@
       },
       "role-turn": {
         "err": "claim-held"
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {

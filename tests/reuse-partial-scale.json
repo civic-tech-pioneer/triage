@@ -71,8 +71,14 @@
       "set-dim": {
         "err": "preset_dimension_written"
       },
-      "rate": {
+      "rate-as": {
         "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {

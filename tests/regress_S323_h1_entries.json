@@ -55,6 +55,12 @@
       },
       "scales": {
         "ok": []
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -133,7 +139,10 @@
           "test-issue": null,
           "tested": [],
           "work": [],
-          "basis": "both"
+          "basis": "both",
+          "carried": [],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     }

@@ -57,6 +57,14 @@ struct Board {
     #[serde(default)]
     bridged: BTreeMap<String, u32>,
     #[serde(default)]
+    direct_bridges: bool,
+    #[serde(default)]
+    legacy_priors: Vec<String>,
+    #[serde(default)]
+    legacy_holds: Vec<String>,
+    #[serde(default)]
+    legacy_pending: bool,
+    #[serde(default)]
     effort_scale: bool,
     #[serde(default)]
     registered: Vec<String>,
@@ -75,7 +83,7 @@ struct Board {
     ungoverned: BTreeSet<String>,
     #[serde(default)]
     answers: BTreeMap<String, u16>,
-    /// The "holds up" milli last drafted per item (TECHNICAL 2).
+    /// The "holds up" milli last stated per item (TECHNICAL 2).
     #[serde(default)]
     held: BTreeMap<String, u32>,
     #[serde(default)]
@@ -580,7 +588,13 @@ async fn after_import(id: &str) -> Result<(), String> {
 /// Internal score-to-prior path used by imports and rating events as well as the page export.
 async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
     let mut board = self::board(id)?;
-    for row in rating::scores(board.scale.to_owned(), rating_lens(lens)).await? {
+    let scores = rating::scores(board.scale.to_owned(), rating_lens(lens)).await?;
+    let scored: BTreeSet<_> = scores
+        .iter()
+        .filter(|row| row.score.is_some())
+        .map(|row| row.subject.clone())
+        .collect();
+    for row in scores {
         if !item_on_board(&board, &row.subject) {
             continue;
         }
@@ -597,7 +611,7 @@ async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
             let previous = board.bridged.insert(key.clone(), milli);
             update(board.clone())?;
             if let Err(error) =
-                ranking_adapter::draft_prior(&board.ranking, &row.subject, milli, &board.scale)
+                ranking_adapter::state_prior(&board.ranking, &row.subject, milli, &board.scale)
                     .await
             {
                 if let Some(value) = previous {
@@ -610,7 +624,105 @@ async fn bridge_scores(id: &str, lens: &api::Lens) -> Result<(), String> {
             }
         }
     }
+    for subject in board
+        .bridged
+        .keys()
+        .filter(|subject| !scored.contains(*subject))
+        .cloned()
+        .collect::<Vec<_>>()
+    {
+        ranking_adapter::retract_prior(&board.ranking, &subject).await?;
+        board.bridged.remove(&subject);
+        update(board.clone())?;
+    }
     Ok(())
+}
+/// Old boards stored cache entries for drafts. Replay each saved value once as triage.
+async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
+    if board.direct_bridges {
+        return Ok(());
+    }
+    board.legacy_priors.clear();
+    board.legacy_holds.clear();
+    board.legacy_pending = ranking::pending_drafts(board.ranking.clone())
+        .await?
+        .iter()
+        .any(|row| row.source.contains("rating scores@1"));
+    for item in board.items.iter().filter(|item| !item.gone) {
+        for row in ranking::inspect(
+            board.ranking.clone(),
+            item.subject.clone(),
+            ranking_lens(&board_lens(board)),
+        )
+        .await?
+        {
+            if row.voice == "self"
+                && row.state == "stated"
+                && board
+                    .bridged
+                    .get(&item.subject)
+                    .is_some_and(|milli| old_prior_matches(&row.value, &board.scale, *milli))
+            {
+                board.legacy_priors.push(item.subject.clone());
+                break;
+            }
+        }
+        if let Some(dimension) = &board.holds_up {
+            for row in rating::inspect(
+                board.scale.clone(),
+                item.subject.clone(),
+                Some(dimension.clone()),
+            )
+            .await?
+            {
+                if row.state == "draft" && row.source.contains("deliberation answer@1") {
+                    board.legacy_pending = true;
+                }
+                if row.voice == "self"
+                    && row.state == "stated"
+                    && board.held.get(&item.subject) == row.value.as_ref()
+                    && row.source.starts_with("agent-assisted:")
+                {
+                    board.legacy_holds.push(item.subject.clone());
+                    break;
+                }
+            }
+        }
+    }
+    board.bridged.clear();
+    board.held.clear();
+    update(board.clone())?;
+    bridge_scores(&board.id, &board_lens(board)).await?;
+    *board = self::board(&board.id)?;
+    for (subject, answer) in board.answers.clone() {
+        let Some(question) = board.questions.get(&subject).cloned() else {
+            continue;
+        };
+        let dimension = holds_up_dimension(board).await?;
+        let milli = holds_up_milli(answer);
+        send_holds_up(
+            rating::rate_as,
+            board.scale.clone(),
+            subject.clone(),
+            dimension,
+            milli,
+            &question,
+        )
+        .await?;
+        board.held.insert(subject, milli);
+        update(board.clone())?;
+    }
+    board.direct_bridges = true;
+    update(board.clone())
+}
+fn old_prior_matches(value: &[u8], scale: &str, milli: u32) -> bool {
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(value) else {
+        return false;
+    };
+    value["per_mille"].as_u64() == Some(u64::from(milli))
+        && value["source"]
+            .as_str()
+            .is_some_and(|source| source.contains("rating scores@1") && source.contains(scale))
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
 /// top keeps its question, so on re-entry it is not opened again (F-TOP-3).
@@ -1156,11 +1268,11 @@ fn record_governed(board: &mut Board, subject: &str) {
 fn holds_up_args(
     question: &str,
     milli: u32,
-) -> (rating::RatingValue, String, bool, Option<String>) {
+) -> (rating::RatingValue, String, String, Option<String>) {
     (
         rating::RatingValue::Milli(milli),
         "assessment".into(),
-        true,
+        ranking_adapter::BRIDGE_VOICE.into(),
         Some(format!("deliberation answer@1 {question}")),
     )
 }
@@ -1173,16 +1285,15 @@ async fn send_holds_up<Rate, RF>(
     question: &str,
 ) -> Result<(), String>
 where
-    Rate: FnOnce(String, String, String, rating::RatingValue, String, bool, Option<String>) -> RF,
+    Rate: FnOnce(String, String, String, rating::RatingValue, String, String, Option<String>) -> RF,
     RF: Future<Output = Result<String, String>>,
 {
-    let (value, basis, draft, source) = holds_up_args(question, milli);
-    rate(scale, subject, dimension, value, basis, draft, source).await?;
+    let (value, basis, voice, source) = holds_up_args(question, milli);
+    rate(scale, subject, dimension, value, basis, voice, source).await?;
     Ok(())
 }
 
-/// Reads one tested item's answer and drafts its "holds up" rating when the value moved (TECHNICAL
-/// 2, interim: a draft the person confirms on Attitudes, its source naming the question).
+/// Reads one tested item's answer and states its "holds up" rating in triage's voice.
 async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     let Some(question) = board.questions.get(subject).cloned() else {
         return Ok(());
@@ -1195,7 +1306,7 @@ async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
     if board.held.get(subject) != Some(&milli) {
         let dimension = holds_up_dimension(board).await?;
         send_holds_up(
-            rating::rate,
+            rating::rate_as,
             board.scale.clone(),
             subject.to_owned(),
             dimension,
@@ -1210,6 +1321,7 @@ async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
 /// The scale's "holds up" dimension, made the first time a deliberation answers.
 async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     if let Some(id) = &board.holds_up {
+        ensure_bridge_judge(&board.scale, id).await?;
         return Ok(id.clone());
     }
     let existing = rating::get(board.scale.to_owned())
@@ -1237,9 +1349,21 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
             )
             .await?,
         };
+    ensure_bridge_judge(&board.scale, &id).await?;
     board.holds_up = Some(id.clone());
     update(board.clone())?;
     Ok(id)
+}
+async fn ensure_bridge_judge(scale: &str, dimension: &str) -> Result<(), String> {
+    let judges = rating::agent_judges(scale.into()).await?;
+    if !judges
+        .iter()
+        .any(|judge| judge.mod_ == "local/triage" && judge.dimension == dimension)
+    {
+        rating::configure_agent_judge(scale.into(), "local/triage".into(), dimension.into(), true)
+            .await?;
+    }
+    Ok(())
 }
 /// Names the dimension in a rating work reason, so one item's rows per dimension differ.
 fn rating_reason(names: &BTreeMap<String, String>, dimension: &str, reason: String) -> String {
@@ -1832,6 +1956,10 @@ impl api::Guest for Mod {
             population: "people-first".into(),
             basis: default_basis(),
             bridged: BTreeMap::new(),
+            direct_bridges: true,
+            legacy_priors: Vec::new(),
+            legacy_holds: Vec::new(),
+            legacy_pending: false,
             effort_scale: true,
             registered: Vec::new(),
             pending: Vec::new(),
@@ -2010,7 +2138,35 @@ impl api::Guest for Mod {
         Ok(rows.len() as u32)
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
-        let (board, proposals) = sync_proposals(self::board(&board)?).await?;
+        let mut loaded = self::board(&board)?;
+        migrate_bridges(&mut loaded).await?;
+        let (board, proposals) = sync_proposals(loaded).await?;
+        let legacy_pending = if board.legacy_pending {
+            let ranking_pending = ranking::pending_drafts(board.ranking.clone())
+                .await?
+                .iter()
+                .any(|row| row.source.contains("rating scores@1"));
+            let mut rating_pending = false;
+            if let Some(dimension) = &board.holds_up {
+                for subject in board.questions.keys() {
+                    if rating::inspect(
+                        board.scale.clone(),
+                        subject.clone(),
+                        Some(dimension.clone()),
+                    )
+                    .await?
+                    .iter()
+                    .any(|row| row.state == "draft" && row.source.contains("deliberation answer@1"))
+                    {
+                        rating_pending = true;
+                        break;
+                    }
+                }
+            }
+            ranking_pending || rating_pending
+        } else {
+            false
+        };
         let pending_board: BTreeSet<_> = board
             .items
             .iter()
@@ -2116,6 +2272,25 @@ impl api::Guest for Mod {
                 judge_waiting,
             });
         }
+        let carried = board
+            .bridged
+            .keys()
+            .map(|subject| api::CarriedValue {
+                subject: subject.clone(),
+                kind: "rating score".into(),
+                source: board.scale.clone(),
+            })
+            .chain(board.held.keys().filter_map(|subject| {
+                board
+                    .questions
+                    .get(subject)
+                    .map(|question| api::CarriedValue {
+                        subject: subject.clone(),
+                        kind: "deliberation".into(),
+                        source: question.clone(),
+                    })
+            }))
+            .collect();
         Ok(api::BoardView {
             id: board.id,
             source: board.source,
@@ -2151,6 +2326,9 @@ impl api::Guest for Mod {
             tested,
             test_issue: board.test_issue,
             deliberation_roles: board.deliberation_roles,
+            carried,
+            legacy_confirmed: (board.legacy_priors.len() + board.legacy_holds.len()) as u32,
+            legacy_pending,
         })
     }
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
@@ -2179,13 +2357,13 @@ impl api::Guest for Mod {
     ) -> Result<(), String> {
         require_page()?;
         let board = self::board(&board)?;
-        rating::rate(
+        rating::rate_as(
             board.scale.to_owned(),
             subject.to_owned(),
             dimension.to_owned(),
             rating::RatingValue::Milli(milli),
             "opinion".into(),
-            true,
+            "self".into(),
             Some("triage page".into()),
         )
         .await?;
@@ -2194,13 +2372,13 @@ impl api::Guest for Mod {
     async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
         require_page()?;
         let board = self::board(&board)?;
-        ranking::prefer(
+        ranking::prefer_as(
             board.ranking.clone(),
             a,
             b,
             choice,
             "opinion".into(),
-            "draft".into(),
+            "self".into(),
         )
         .await?;
         Ok(())
@@ -2225,13 +2403,13 @@ impl api::Guest for Mod {
         }
         let relations = move_relations(&order, &subject, &before, &after)?;
         for (higher, lower) in relations {
-            ranking::prefer(
+            ranking::prefer_as(
                 board.ranking.clone(),
                 higher,
                 lower,
                 "a".into(),
                 "opinion".into(),
-                "draft".into(),
+                "self".into(),
             )
             .await?;
         }
@@ -2243,8 +2421,24 @@ impl api::Guest for Mod {
         if !item_on_board(&board, &subject) {
             return Err("item_not_on_board".into());
         }
-        ranking::pin(board.ranking, subject, pinned, "draft".into()).await?;
+        ranking::pin_as(board.ranking, subject, pinned, "self".into()).await?;
         Ok(())
+    }
+    async fn use_triage_values(board: String) -> Result<(), String> {
+        require_page()?;
+        let mut board = self::board(&board)?;
+        for subject in board.legacy_priors.clone() {
+            ranking::retract_as(
+                board.ranking.clone(),
+                subject,
+                None,
+                "prior".into(),
+                "self".into(),
+            )
+            .await?;
+        }
+        board.legacy_priors.clear();
+        update(board)
     }
     async fn add_dimension(
         board: String,
@@ -2390,6 +2584,15 @@ fn run_ready<F: Future>(future: F) -> F::Output {
         std::task::Poll::Ready(result) => result,
         std::task::Poll::Pending => panic!("the fake provider future must answer immediately"),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn s629_ac4_f_top_4_old_confirmed_prior_keeps_its_value_source() {
+    let value = br#"{"per_mille":500,"label":"rating score","source":"local/triage: rating scores@1 scale:7"}"#;
+    assert!(old_prior_matches(value, "scale:7", 500));
+    assert!(!old_prior_matches(value, "scale:8", 500));
+    assert!(!old_prior_matches(value, "scale:7", 600));
 }
 
 #[cfg(test)]
@@ -2640,8 +2843,12 @@ mod bridge_tests {
         );
         assert!(matches!(value, rating::RatingValue::Milli(4200)));
         assert_eq!(
-            (basis.as_str(), *draft, source.as_deref()),
-            ("assessment", true, Some("deliberation answer@1 question:7"))
+            (basis.as_str(), draft.as_str(), source.as_deref()),
+            (
+                "assessment",
+                "agent",
+                Some("deliberation answer@1 question:7")
+            )
         );
     }
     #[test]

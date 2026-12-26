@@ -43,9 +43,6 @@
       "scales": {
         "ok": []
       },
-      "rate": {
-        "err": "not_granted"
-      },
       "set-dim": {
         "ok": "dim:holds"
       },
@@ -93,6 +90,15 @@
             "decided-by": null
           }
         ]
+      },
+      "rate-as": {
+        "err": "not_granted"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -157,9 +163,6 @@
           }
         ]
       },
-      "prior": {
-        "ok": "draft:1"
-      },
       "next-pairs": {
         "ok": [
           {
@@ -171,6 +174,12 @@
             "priority": 900
           }
         ]
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
+        "ok": null
       }
     },
     "mods:deliberation/api": {
@@ -369,7 +378,16 @@
               "subject": "item:1"
             }
           ],
-          "basis": "both"
+          "basis": "both",
+          "carried": [
+            {
+              "subject": "item:1",
+              "kind": "rating score",
+              "source": "scale:1"
+            }
+          ],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     },
@@ -490,7 +508,16 @@
               "subject": "item:1"
             }
           ],
-          "basis": "both"
+          "basis": "both",
+          "carried": [
+            {
+              "subject": "item:1",
+              "kind": "rating score",
+              "source": "scale:1"
+            }
+          ],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     },

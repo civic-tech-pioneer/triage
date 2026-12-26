@@ -91,9 +91,6 @@
       "set-dim": {
         "ok": "dim:extra"
       },
-      "rate": {
-        "ok": "rating:1"
-      },
       "inspect": {
         "ok": [
           {
@@ -120,6 +117,15 @@
       },
       "remove": {
         "ok": null
+      },
+      "rate-as": {
+        "ok": "rating:1"
+      },
+      "agent-judges": {
+        "ok": []
+      },
+      "configure-agent-judge": {
+        "ok": null
       }
     },
     "mods:ranking/api": {
@@ -131,9 +137,6 @@
       },
       "add": {
         "ok": null
-      },
-      "prior": {
-        "ok": "draft:1"
       },
       "next-pairs": {
         "ok": [
@@ -200,6 +203,12 @@
         ]
       },
       "remove": {
+        "ok": null
+      },
+      "prior-as": {
+        "ok": "draft:1"
+      },
+      "retract-as": {
         "ok": null
       }
     },
@@ -482,7 +491,21 @@
               "source": "ranking",
               "subject": "item:1"
             }
-          ]
+          ],
+          "carried": [
+            {
+              "subject": "item:1",
+              "kind": "rating score",
+              "source": "scale:1"
+            },
+            {
+              "subject": "item:1",
+              "kind": "deliberation",
+              "source": "deliberation.question:1"
+            }
+          ],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     },
@@ -623,7 +646,21 @@
               "source": "ranking",
               "subject": "item:1"
             }
-          ]
+          ],
+          "carried": [
+            {
+              "subject": "item:1",
+              "kind": "rating score",
+              "source": "scale:1"
+            },
+            {
+              "subject": "item:1",
+              "kind": "deliberation",
+              "source": "deliberation.question:1"
+            }
+          ],
+          "legacy-confirmed": 0,
+          "legacy-pending": false
         }
       }
     }

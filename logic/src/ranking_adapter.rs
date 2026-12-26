@@ -55,16 +55,29 @@ pub async fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
     ranking::remove(id.to_owned(), subjects.to_vec()).await
 }
 
+pub const BRIDGE_VOICE: &str = "agent";
+
 fn prior_args(scale: &str) -> (String, String, String) {
     (
         "rating score".into(),
         format!("rating scores@1 {scale}"),
-        "draft".into(),
+        BRIDGE_VOICE.into(),
     )
 }
 
-pub async fn draft_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
-    send_prior(ranking::prior, id, subject, milli, scale).await
+pub async fn state_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
+    send_prior(ranking::prior_as, id, subject, milli, scale).await
+}
+
+pub async fn retract_prior(id: &str, subject: &str) -> Result<(), String> {
+    ranking::retract_as(
+        id.into(),
+        subject.into(),
+        None,
+        "prior".into(),
+        BRIDGE_VOICE.into(),
+    )
+    .await
 }
 
 async fn send_prior<Prior, PF>(
@@ -78,14 +91,14 @@ where
     Prior: FnOnce(String, String, u32, String, String, String) -> PF,
     PF: Future<Output = Result<String, String>>,
 {
-    let (label, source, mode) = prior_args(scale);
+    let (label, source, voice) = prior_args(scale);
     prior(
         id.to_owned(),
         subject.to_owned(),
         milli,
         label,
         source,
-        mode,
+        voice,
     )
     .await?;
     Ok(())
@@ -96,8 +109,7 @@ mod tests {
     use super::*;
     use crate::run_ready;
 
-    // F-TOP-4 (part): checks the prior sent to ranking carries label "rating score", source
-    // "rating scores@1 <scale>" and mode draft; not that ranking stores the draft.
+    // F-TOP-4: a carried prior uses triage's own voice and names its rating source.
     #[test]
     fn ac1_score_to_prior_provenance_f_top_4() {
         let mut calls = Vec::new();
@@ -120,7 +132,7 @@ mod tests {
                 600,
                 "rating score".into(),
                 "rating scores@1 scale:7".into(),
-                "draft".into()
+                BRIDGE_VOICE.into()
             )]
         );
     }

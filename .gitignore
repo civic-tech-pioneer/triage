@@ -3,3 +3,4 @@ factory/runs/
 logic/target/
 logic.wasm
 ui-src/node_modules/
+**/__pycache__/

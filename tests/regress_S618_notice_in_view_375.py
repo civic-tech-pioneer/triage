@@ -1,4 +1,4 @@
-"""S618 outcome 5: at 375 px the draft notice is in view where the person taps (TECHNICAL 6)."""
+"""S629: at 375 px the action notice is in view where the person acts (TECHNICAL 6)."""
 import json, os, subprocess, sys, tempfile
 sys.dont_write_bytecode = True
 from pathlib import Path
@@ -23,18 +23,24 @@ const [url] = JSON.parse(process.argv[1]);
     ['score', async () => { const s = page.getByLabel('Delta: urgency', { exact: true }); await s.scrollIntoViewIfNeeded(); await s.selectOption({ label: '5' }); }, 'Rating'],
   ]) {
     await page.getByLabel('Move Delta up', { exact: true }).waitFor({ timeout: 60000 });
-    // Let the prior action's debounced board-changed read settle before the next tap.
-    await page.waitForTimeout(100);
     await page.waitForFunction(() => {
       const move = document.querySelector('[aria-label="Move Delta up"]');
       return move && !move.disabled;
     });
     await act();
-    const notice = page.locator('.panel', { has: page.getByRole('heading', { name: panel, exact: true }) })
-      .locator('[role=status]').filter({ hasText: /drafted/ });
-    await notice.waitFor({ timeout: 10000 });
-    const box = await notice.boundingBox();
-    out[name] = box.y >= 0 && box.y + box.height <= 740;
+    try {
+      await page.waitForFunction(({panel}) => {
+        const heading = [...document.querySelectorAll('h2')].find(h => h.textContent === panel);
+        const notice = heading?.closest('.panel')?.querySelector('[role=status]');
+        if (!notice || !/Counted\.|can't state as you yet/.test(notice.textContent || '')) return false;
+        const box = notice.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight;
+      }, {panel}, {timeout: 10000});
+      out[name] = true;
+    } catch (error) {
+      out[name] = false;
+      console.error(`notice not in view after ${name}: ${error}`);
+    }
   }
   console.log(JSON.stringify(out));
   await browser.close();

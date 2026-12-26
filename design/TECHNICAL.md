@@ -152,13 +152,34 @@ Realises: F-ITM-*
 | exported target-work file | one item per entry in a versioned JSON object | a file the person picks |
 | GitHub issues (Later) | one item per open issue | network: `api.github.com` |
 
-The target-work export is an unshipped command that reads the local plan and open issues through
-`gh`, and writes one UTF-8 JSON file outside the source repository. Its `format` is
-`triage-target-work-v1`; `entries` is an array
-of objects with string `id`, `title`, `body`, and `link`. A plan entry's link points to its line on
-main; when several slice references share a line, their ids include their slice numbers. An issue's
-link is its own web URL. The export excludes upkeep work and truncates each body
-to 4096 characters before JSON encoding. The parser accepts this version only, treats every body
+The target-work export (`scripts/export_target_work.py`, unshipped, Python 3.11 or later) reads
+plans and ledgers from local checkouts and open issues through `gh`, and writes one UTF-8 JSON
+file outside every repository it reads. It has two forms:
+
+- `--collection <watane-mods checkout> --output <file>` exports every project that the checkout's
+  `projects.toml` lists and does not mark `archived`, and the ledgers in its `initiatives/`. It
+  reads the files as they are on disk, so the checkouts are pulled first.
+- `--repo <owner/repo> --plan <PLAN.md> --output <file>` exports one project's plan and issues.
+
+The file's `format` is `triage-target-work-v1`; `entries` is an array of objects with string `id`,
+`title`, `body`, and `link`. A plan or ledger entry's link points to its line on main, an issue's
+link is its own web URL.
+
+| Entry | Id with `--collection` | Id with `--repo` |
+|---|---|---|
+| ledger part, or story without parts | `ledger:<ledger>:<part or story id>` | none |
+| plan item (`## Slices`, `## In flight`, `## Sketched`) | `<project>:plan:<slice>` | `plan:<line>`, with the slice when several share a line |
+| issue | `<project>:issue:<number>` | `issue:<number>` |
+
+The collection's ids hold no line number, so an item keeps its attitudes when lines move. The two
+forms give different ids: a board stays with the form it was made from. A ledger row is finished
+when its status, outside parentheses, has a clause that starts with done, built and a date,
+dropped, parked or no longer needed. A plan item is left out when a ledger names its slice, when
+its heading names an initiative part, or when `factory/DONE.md` has it as a heading. A ledger row
+with another number of cells is skipped and named on standard error.
+
+The export excludes upkeep work and truncates each body to 4096 characters before JSON encoding.
+The parser accepts this version only, treats every body
 as data, and uses the entry id and source label for stable subject keys. It rejects duplicate ids
 and malformed entries. This format is local to triage, so a later exporter can change it with the
 parser in one slice.

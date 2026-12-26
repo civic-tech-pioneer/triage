@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   PIN_ATTITUDES: c7d575e7be730dfe5f3ab790412a6b9111f7a9a1
-  PIN_RATING: 78ba9e2529587c7c3434a5b77efc77828922c3f8
+  PIN_RATING: 5e4db332d51f2bc7b95da52d95592a281084a7e4
   PIN_RANKING: 682ef365ad393f3ce7a4b2e512d1da44efcbc30a
   PIN_DELIBERATION: dacc4f3d7884449439240dfa90f1eaaee242a636
   PIN_SYSTEM_ONE: 6759f4082a98ecd23b5ec09d4bcda42d187cb2eb

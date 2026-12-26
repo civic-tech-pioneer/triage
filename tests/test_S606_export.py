@@ -158,5 +158,112 @@ class ExportTargetWorkTests(unittest.TestCase):
         self.assertIn("1 passed", result.stdout)
 
 
+class ExportCollectionTests(unittest.TestCase):
+    """F-ITM-4: one file with the open work of every project of a collection."""
+
+    LEDGER = (
+        "# demo\n\n## Stories\n\n"
+        "| rank | story | demo | demand it builds | status |\n|---|---|---|---|---|\n"
+        "| 1 | DT1: split already | page | T1 | agreed |\n\nA paragraph between rows.\n\n"
+        "| 2 | DT8: agents set a status | page | T8 | recorded; not consulted |\n"
+        "| 3 | DT9: waits | page | T9 | parked: see Open questions |\n"
+        "| 4 | CE2: part of a range | page | A2 | agreed |\n\n"
+        "## Parts\n\n"
+        "| DT1 | mod | T0: above the header | V1 | none | no | done 2026-12-19 (mod S5) | |\n"
+        "| story | project | part | charter line cited | builds on | fake | status | slices |\n|---|---|---|---|---|---|---|---|\n"
+        "| DT1 | mod | T1: finished | V1 | none | no | agreed 2026-12-18 (round 1); done 2026-12-20 | S6 |\n"
+        "| DT1 | mod | T2: open \\| escaped | V1 \"why\" | T1 | no | agreed (held until T1, and T3 if any, are done) | |\n"
+        "| DT1 | mod | T3: replaced | V1 | none | no | dropped, replaced by T2 | |\n"
+        "| CE1 to CE3 | host | A2: a range of stories | V2 | none | no | in flight (host S9) | S9 |\n\n"
+        "## Decisions\n\n| DT1 | mod | T7: not a part | V1 | none | no | agreed | |\n"
+    )
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        self.collection = self.root / "mods"
+        (self.collection / "initiatives").mkdir(parents=True)
+        (self.collection / "initiatives/demo.md").write_text(self.LEDGER, encoding="utf-8")
+        (self.collection / "projects.toml").write_text("".join(
+            f'[{name}]\npath = "{path}"\nremote = "https://github.com/owner/{name}"\nstatus = "{status}"\n'
+            for name, path, status in [("host", "../host", "active"), ("mod", "mod", "active"), ("new", "new", "incubating"), ("old", "old", "archived")]
+        ), encoding="utf-8")
+        self.host = self.write_plan(self.root / "host", "## Slices\n\n### S9: the range (host)\n\n### S20: host work\nWhy.\n")
+        self.mod = self.write_plan(
+            self.collection / "mod",
+            "## In flight\n\n### S6: listed in a ledger\n\n### S7: closed work\n\n"
+            "## Sketched\n\n### S8: a part (Initiative part: demo / T2)\n\n### S10: own work\n\n## Done\n\n### S11: old\n",
+        )
+        (self.mod.parent / "DONE.md").write_text("### S7: closed work\n", encoding="utf-8")
+        gh = self.root / "bin/gh"
+        gh.parent.mkdir()
+        gh.write_text(
+            "#!/usr/bin/env python3\nimport json, sys\nrepo = sys.argv[sys.argv.index('--repo') + 1]\n"
+            "label = 'upkeep' if repo == 'owner/new' else 'feature'\n"
+            "print(json.dumps([{'number': 7, 'title': 'Open', 'body': '', 'labels': [{'name': label}], 'url': f'https://github.com/{repo}/issues/7'}]))\n",
+            encoding="utf-8",
+        )
+        gh.chmod(0o755)
+
+    def write_plan(self, project, text):
+        plan = project / "factory/PLAN.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# Plan\n\n" + text, encoding="utf-8")
+        return plan
+
+    def export(self, output=None, extra=()):
+        output = output or self.root / "out.json"
+        env = dict(os.environ, PATH=f"{self.root / 'bin'}:{os.environ['PATH']}", PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--collection", str(self.collection), *extra, "--output", str(output)],
+            cwd=self.root, env=env, text=True, capture_output=True,
+        )
+        return result, output
+
+    def entries(self):
+        result, output = self.export()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.stderr = result.stderr
+        return {entry["id"]: entry for entry in json.loads(output.read_text(encoding="utf-8"))["entries"]}
+
+    def test_open_work_of_every_project_and_nothing_finished(self):
+        self.assertEqual(list(self.entries()), [
+            "ledger:demo:T2", "ledger:demo:A2", "ledger:demo:DT8",
+            "host:plan:S20", "host:issue:7", "mod:plan:S10", "mod:issue:7",
+        ])
+        self.assertIn("only the issues of new are exported", self.stderr)
+
+    def test_a_ledger_part_links_to_its_line_and_says_its_status(self):
+        part = self.entries()["ledger:demo:T2"]
+        line = self.LEDGER.splitlines().index(next(row for row in self.LEDGER.splitlines() if "T2: open" in row)) + 1
+        self.assertEqual(part["title"], "mod: T2: open | escaped")
+        self.assertEqual(part["link"], f"https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/demo.md#L{line}")
+        self.assertIn("Status: agreed (held until T1", part["body"])
+
+    def test_ids_stay_when_lines_move(self):
+        # F-ITM-2: a reload recognises an item by its id.
+        before = list(self.entries())
+        self.host.write_text(self.host.read_text().replace("# Plan\n", "# Plan\n\nA new first line.\n"))
+        ledger = self.collection / "initiatives/demo.md"
+        ledger.write_text(ledger.read_text().replace("# demo\n", "# demo\n\nA new first line.\n"))
+        self.assertEqual(list(self.entries()), before)
+
+    def test_a_malformed_row_is_named_and_the_rest_is_exported(self):
+        ledger = self.collection / "initiatives/demo.md"
+        ledger.write_text(ledger.read_text().replace("| T1 | no | agreed (held", "| T1 | agreed (held"))
+        self.assertNotIn("ledger:demo:T2", self.entries())
+        self.assertIn("skipped a row of 7 cells in Parts", self.stderr)
+
+    def test_refuses_an_output_inside_any_source_and_mixed_modes(self):
+        # F-ITM-3
+        for output in [self.collection / "out.json", self.host.parent / "out.json"]:
+            result, _ = self.export(output)
+            self.assertIn("--output must be outside the source repository", result.stderr)
+            self.assertFalse(output.exists())
+        result, _ = self.export(extra=["--repo", "owner/host"])
+        self.assertIn("--collection replaces --repo and --plan", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

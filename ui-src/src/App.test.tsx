@@ -642,7 +642,7 @@ describe('S632 board status', () => {
     dispose();
   });
 
-  it('regress_S632_use_triage_values_keeps_notes_open', async () => {
+  it('s636_p5_1_use_triage_values_keeps_confirmation_outside_details', async () => {
     localStorage.setItem('triage-board', sample.id);
     let current: Board = { ...sample, 'legacy-confirmed': 1 };
     const call = vi.fn(async (name: string) => {
@@ -657,10 +657,10 @@ describe('S632 board status', () => {
     notes()!.open = true;
     const button = [...notes()!.querySelectorAll('button')].find(b => b.textContent === "Use triage's current values")!;
     button.click();
-    await vi.waitFor(() => expect(notes()!.textContent).toContain('Triage is using its current score values.'));
+    await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toContain('Triage is using its current score values.'));
     await new Promise(r => setTimeout(r, 50));
-    expect(notes()!.open).toBe(true);
-    expect(notes()!.querySelector('summary')).toBeNull();
+    expect(notes()).toBeNull();
+    expect(host.querySelector('[role=status]')?.closest('.legacy-notices')).toBeNull();
     dispose();
   });
 

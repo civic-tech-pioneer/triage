@@ -39,6 +39,17 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .order { padding-left: 1.5rem; }
 .order li { margin: .9rem 0; width: 100%; }
 .order-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem; }
+.blocker-summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; color: var(--kit-muted); margin: .25rem 0; overflow-wrap: anywhere; }
+.overview-title .blocker-summary { max-width: 13rem; white-space: normal; }
+.blocker-control { margin: .3rem 0; }
+.blocker-toggle { font-size: .85rem; cursor: pointer; color: var(--kit-accent); }
+.blocker-editor { display: grid; gap: .45rem; max-width: 26rem; padding: .5rem; border: 1px solid var(--kit-line-strong); border-radius: .4rem; }
+.blocker-editor label { display: grid; gap: .25rem; }
+.blocker-editor select { max-width: 100%; }
+.blocker-pills { display: flex; flex-wrap: wrap; gap: .35rem; }
+.blocker-pill { display: inline-flex; align-items: center; gap: .4rem; white-space: normal; }
+.blocker-pill button { font-size: .75rem; }
+.blocker-notice { margin: 0; }
 .order-controls { display: inline-flex; flex-wrap: wrap; gap: .2rem; }
 .order-controls input[type=button] { padding: .2rem .4rem; min-width: 2rem; width: auto; color: var(--kit-accent); background: transparent; border-color: var(--kit-border); cursor: pointer; }
 .order-controls input[type=button]:hover:not(:disabled) { background: var(--kit-surface-2); }
@@ -49,7 +60,7 @@ textarea { display: block; width: 100%; min-height: 5rem; color: var(--kit-ink);
 .order .rating-detail-toggle:hover { background: var(--kit-surface-2); }
 .draft-notice { background: var(--kit-split-paper); border-left: 4px solid var(--kit-accent); border-radius: var(--kit-r-sm); color: var(--kit-ink); padding: .65rem .8rem; margin: .5rem 0; }
 .order li:has(.move-handle:focus-visible) { outline: 2px solid var(--kit-accent); }
-.order li:focus { outline: 2px solid var(--kit-accent); outline-offset: 3px; border-radius: var(--kit-r-sm); }
+.order li:focus-visible { outline: 2px solid var(--kit-accent); outline-offset: 3px; border-radius: var(--kit-r-sm); }
 .order small { display: block; color: var(--kit-muted); }
 .order li.unplaced { color: var(--kit-muted); }
 .tag { display: inline-block; background: var(--kit-split-paper); color: var(--kit-split-ink); padding: .15rem .5rem; border-radius: var(--kit-r-pill); margin-left: .5rem; }

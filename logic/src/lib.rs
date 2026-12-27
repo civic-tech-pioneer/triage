@@ -3675,6 +3675,43 @@ mod s597_storage_tests {
     }
 
     #[test]
+    fn adv_s636_diamonds_make_set_blocker_linear_f_itm_9() {
+        let k = 20;
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        let item = |n: &str| Item { key: n.into(), subject: n.into(), title: n.into(), body: String::new(), link: String::new(), gone: false };
+        board.items.push(item("X"));
+        for i in 0..=k { for p in ["N", "L", "R"] { board.items.push(item(&format!("{p}{i}"))); } }
+        update_in(&mut store, board.clone()).expect("board");
+        for i in 0..k {
+            for (a, b) in [(format!("N{i}"), format!("L{i}")), (format!("N{i}"), format!("R{i}")),
+                           (format!("L{i}"), format!("N{}", i + 1)), (format!("R{i}"), format!("N{}", i + 1))] {
+                write_blocker_in(&mut store, &board, &a, &b, true, "agent:x", 1).expect("diamond");
+            }
+        }
+        let started = std::time::Instant::now();
+        write_blocker_in(&mut store, &board, "X", "N0", true, "page", 2).expect("page relation");
+        assert!(started.elapsed().as_secs() < 1);
+    }
+
+    #[test]
+    fn s636_r1_1024_relations_cycle_check_stays_under_one_second() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        for i in 0..=1024 {
+            let name = format!("N{i}");
+            board.items.push(Item { key: name.clone(), subject: name.clone(), title: name, body: String::new(), link: String::new(), gone: false });
+        }
+        update_in(&mut store, board.clone()).expect("board");
+        let rows: Vec<_> = (0..1024).map(|i| Blocker { blocker: format!("N{i}"), blocked: format!("N{}", i + 1), by: "page".into(), at: 1 }).collect();
+        store.put(&blocker_key("first"), &serde_json::to_vec(&rows).expect("rows")).expect("stored");
+        let started = std::time::Instant::now();
+        let rows = blockers_in(&mut store, "first").expect("blockers");
+        assert_eq!(cycle_from(&rows, "N0", "N1024").as_ref().map(Vec::len), Some(1025));
+        assert!(started.elapsed().as_secs() < 1);
+    }
+
+    #[test]
     fn s632_ac4_f_itm_8_status_survives_stale_whole_board_save() {
         let mut store = MemoryStore::default();
         let mut original = sample("first");

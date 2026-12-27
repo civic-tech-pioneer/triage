@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [scale, board, proposals, corrections, s629]
+        group: [scale, board, proposals, corrections, s629, s632]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,4 +161,8 @@ jobs:
       - name: S616 F-ITM-6 — no agent turn before proposal grant
         if: matrix.group == 'proposals'
         run: python3 tests/regress_S616_refused_ask_partial.py
+        working-directory: triage
+      - name: S632 F-ITM-8 F-OUT-3 — board status from page and tool
+        if: matrix.group == 's632'
+        run: python3 proof/S632.py
         working-directory: triage

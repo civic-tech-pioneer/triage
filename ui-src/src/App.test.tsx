@@ -451,6 +451,7 @@ describe('S632 board status', () => {
     select.value = 'done'; select.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => expect(host.querySelector('.order li')).toBeNull());
     expect(host.querySelector('.done-items summary')?.textContent).toContain('Done (1)');
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector('.done-items summary')));
     const back = host.querySelector<HTMLSelectElement>('.done-items select')!;
     back.value = 'none'; back.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => expect(host.querySelector('.start-work')).not.toBeNull());

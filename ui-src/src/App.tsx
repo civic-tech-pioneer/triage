@@ -372,10 +372,10 @@ export default function App() {
   const setStatus = (subject: string, value: string) => run(async () => {
     await call<null>('set-status', { board: boardId(), subject, status: value });
     await refresh();
-    queueMicrotask(() => {
+    setTimeout(() => {
       const selector = value === 'done' ? '.order li[data-subject] .status-choice, .order li[data-subject] .start-work, .done-items summary' : `[data-status-subject="${subject}"]`;
       document.querySelector<HTMLElement>(selector)?.focus();
-    });
+    }, 0);
   });
   const statusControl = (entry: Item) => entry.status?.value && entry.status.value !== 'none'
     ? <select class="status-choice status-pill" data-status-subject={entry.subject} aria-label={`Status for ${entry.title}`} value={entry.status.value} disabled={busy()} onChange={event => void setStatus(entry.subject, event.currentTarget.value)}><option value="none">No status</option><option value="start-requested">Start requested</option><option value="in-progress">In progress</option><option value="done">Done</option></select>

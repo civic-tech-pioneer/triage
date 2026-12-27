@@ -2881,6 +2881,28 @@ fn s629_r3_confirmed_old_hold_counts() {
 
 #[cfg(test)]
 #[test]
+fn s629_r4_pending_completion_rechecks_legacy_rows() {
+    let refresh = include_str!("lib.rs")
+        .split_once("async fn refresh_legacy_pending(")
+        .expect("pending refresh")
+        .1
+        .split_once("async fn refresh_legacy(")
+        .expect("pending refresh end")
+        .0;
+    assert!(refresh.contains("refresh_legacy(board).await?"));
+    assert!(!refresh.contains("board.legacy_pending = false"));
+}
+
+#[cfg(test)]
+#[test]
+fn s629_r4_kept_sources_are_exact() {
+    assert!(!old_hold_source("caller:local/triage; deliberation answer@1 question:7", "local/triage", "question:7"));
+    assert!(!old_hold_source("x agent-assisted:a:12", "local/triage", "question:7"));
+    assert!(!old_pending_hold_source("agent-assisted:caller:local/triage; deliberation answer@1 question:7", "local/triage", "question:7"));
+}
+
+#[cfg(test)]
+#[test]
 fn s629_p3_2_pending_hold_source_has_exact_caller_and_question() {
     assert!(old_pending_hold_source(
         "caller:local/triage; deliberation answer@1 question:7",

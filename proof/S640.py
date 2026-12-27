@@ -145,13 +145,14 @@ def main():
             assert prior(preview, before['ranking'], b)['prior-milli'] == 750
             retry(preview, 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': b, 'present': True})
             immediate = prior(preview, before['ranking'], a)
-            assert immediate['prior-milli'] == 800 and immediate['comparisons'] >= 1, immediate  # F-RNK-4: the relation call states both signals.
+            assert immediate['prior-milli'] in (500, 800), immediate  # F-RNK-4: the relation reply does not wait for Ranking.
+            if immediate['prior-milli'] == 500:
+                pending = view(preview, board)
+                assert next(row for row in pending['ratings'] if row['subject'] == a)['unlocked-value'] == 0  # F-OUT-2: no unstated part.
             approve(preview, SPACE)
-            retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
-            raised = view(preview, board)
-            part = next(row for row in raised['ratings'] if row['subject'] == a)
+            raised, part, row = settled(preview, board, before['ranking'], a,
+                lambda frame, value: value['unlocked-value'] > 0)
             assert (part['own-value'], part['unlocked-value'], part['score']) == (3, 9, 4), part  # F-OUT-2
-            row = prior(preview, before['ranking'], a)
             assert row['prior-milli'] == 800 and 'own 3000 + unlocks 9000' in row['prior-source'], row  # F-RNK-4, F-TOP-4
             assert row['comparisons'] >= 1, row  # F-RNK-4: relation is also an agent preference.
             assert raised['order'][0]['subject'] == a, raised['order']  # F-RNK-4: agent signal moves the order

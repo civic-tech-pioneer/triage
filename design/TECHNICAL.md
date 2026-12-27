@@ -107,7 +107,10 @@ person's own stated value on the same item wins under people-first:
   restates it if they return. Status and blocker writes answer after their state commit and
   trigger the bridge in the background. A refused bridge is reported in the board's provider
   notice and retried on the next open or provider event. Each bridge reloads board
-  status and relations after Rating's awaited score read, so an earlier event's late reply uses
+  status and relations after Rating's awaited score read. A short relation burst is coalesced:
+  a detached worker states only the latest graph after half a second, while every relation call
+  answers from its own committed write.
+  An earlier event's late reply uses
   the newer graph. A source removal retracts preferences touching an item before removing that
   item's Ranking entry, and saves the retracts before removal so a retry resumes. An absent
   prior or preference counts as already retracted. A board without effort keeps its prior mapping

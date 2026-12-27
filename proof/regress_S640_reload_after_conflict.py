@@ -56,7 +56,8 @@ def main():
                     flip = not flip
                     raw_tool(preview['mcp']['url'], preview['mcp']['token'], 'set-status', {'board': board, 'subject': c, 'status': 'done' if flip else 'none'})
                     raw_tool(preview['mcp']['url'], preview['mcp']['token'], 'set-blocker', {'board': board, 'blocker': a, 'blocked': c, 'present': flip})
-            worker = threading.Thread(target=agent)
+                    time.sleep(.25)  # Keep a concurrent writer without exhausting the host's inbound task allowance.
+            worker = threading.Thread(target=agent, daemon=True)
             worker.start()
             try:
                 for _ in range(12):
@@ -64,7 +65,7 @@ def main():
                     ok(preview, 'api.reload', {'board': board, 'markdown': FULL})
             finally:
                 stop.set()
-                worker.join()
+                worker.join(timeout=5)
             ok(preview, 'api.rate', {'board': board, 'subject': a, 'dimension': ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['dimensions'][0]['id'], 'milli': 5000})
             print('regress_S640_reload_after_conflict: ok')
         finally:

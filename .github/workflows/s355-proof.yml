@@ -198,6 +198,7 @@ jobs:
       - name: S640 P1.10 — capture page changes at 375 and 1280 px
         if: matrix.group == 's640'
         run: |
+          npm ci --prefix ui-src
           python3 -m venv "$RUNNER_TEMP/s640-playwright"
           "$RUNNER_TEMP/s640-playwright/bin/pip" install playwright==1.62.0
           "$RUNNER_TEMP/s640-playwright/bin/python" proof/S640_screenshots.py

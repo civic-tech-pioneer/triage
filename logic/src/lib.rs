@@ -924,9 +924,29 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
             board.preferred_blockers.clone(),
         )
     {
-        update(board)?;
+        save_bridge_cache(&board)?;
     }
     result
+}
+
+fn save_bridge_cache(written: &Board) -> Result<(), String> {
+    // Ranking emits its own change events during the batch. Retry only the one cache save,
+    // preserving other board fields that those events may have changed.
+    for attempt in 0..3 {
+        let mut current = self::board(&written.id)?;
+        if current.statuses != written.statuses || current.blockers != written.blockers {
+            return Err("conflict".into());
+        }
+        current.bridged = written.bridged.clone();
+        current.bridge_parts = written.bridge_parts.clone();
+        current.bridge_display = written.bridge_display.clone();
+        current.preferred_blockers = written.preferred_blockers.clone();
+        match update(current) {
+            Err(error) if error == "conflict" && attempt < 2 => continue,
+            result => return result,
+        }
+    }
+    Err("conflict".into())
 }
 
 async fn apply_bridge(
@@ -2469,7 +2489,7 @@ mod s640_unlocked_tests {
             preferences_touching_removed(&preferred, &["b".into()]),
             [("a".into(), "b".into()), ("b".into(), "c".into())]
         ); // F-RNK-4
-        assert!(absent(Err("entry_missing".into())).is_ok()); // F-ITM-3: retry after a completed retract.
+        assert_eq!(absent(Err("entry_missing".into())), Ok(())); // F-ITM-3: retry after a completed retract.
         assert_eq!(absent(Err("not_granted".into())), Err("not_granted".into()));
     }
 }
@@ -2728,7 +2748,13 @@ async fn settle_bridge(id: &str) {
         || monotonic_clock::wait_for(20_000_000),
     )
     .await;
-    let issue = result.err();
+    let issue = result.err().map(|error| {
+        if error.contains(": ") {
+            error
+        } else {
+            format!("Triage: {error}")
+        }
+    });
     let _ = retry_top_conflicts(
         || async {
             let mut board = self::board(id)?;
@@ -3132,9 +3158,18 @@ impl api::Guest for Mod {
         )?;
         if current.effort_scale {
             let id = board.clone();
-            drop(wit_bindgen::spawn_local(
-                async move { settle_bridge(&id).await },
-            ));
+            let expected = blockers_in(&mut HostBoardStore, &id).ok();
+            drop(wit_bindgen::spawn_local(async move {
+                // Only the worker for the latest graph sends a burst of relations to Ranking.
+                monotonic_clock::wait_for(500_000_000).await;
+                if self::board(&id).is_ok_and(|latest| {
+                    expected
+                        .as_ref()
+                        .is_none_or(|graph| latest.blockers == *graph)
+                }) {
+                    settle_bridge(&id).await;
+                }
+            }));
         }
         let _ = triage_changes::board_changed(board).await;
         Ok(())

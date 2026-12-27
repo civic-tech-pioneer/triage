@@ -114,9 +114,10 @@ export default function App() {
   };
   let shownBoard = '';
   let focusVersion = 0;
-  let ownStatusPending = false;
+  let ownStatusPending = '';
   const countFocus = () => { focusVersion++; };
   document.addEventListener('focusin', countFocus, true);
+  document.addEventListener('pointerdown', countFocus, true);
   let lensInFlight = false;
   let errorOrigin: 'action' | 'refresh' | null = null;
   const failedTestTop = { current: false as false | 'err' | 'host' };
@@ -162,9 +163,10 @@ export default function App() {
       label: active?.getAttribute('aria-label'),
     };
   };
-  const focusAfterRefresh = (focus: ReturnType<typeof captureFocus>, ownStatus = false) => {
-    setTimeout(() => {
-      if (focus.version !== focusVersion || document.activeElement !== document.body) return;
+  const focusAfterRefresh = (focus: ReturnType<typeof captureFocus>, ownAction?: 'status' | 'blocker') => {
+    const restore = () => {
+      const active = document.activeElement as HTMLElement;
+      if (focus.version !== focusVersion || (active !== document.body && !(ownAction === 'blocker' && focus.add && active.matches('.blocker-add')))) return;
       if (focus.field) { document.querySelector<HTMLElement>(`[data-persist-focus="${focus.field}"]`)?.focus(); return; }
       if (!focus.subject) return;
       const rows = Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'));
@@ -172,7 +174,10 @@ export default function App() {
       if (current) {
         if (focus.pill) {
           const pills = Array.from(current.querySelectorAll<HTMLElement>('[data-remove-blocker]'));
-          (pills.find(node => node.dataset.removeBlocker === focus.pill) ?? pills[focus.pillIndex] ?? current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
+          const same = pills.find(node => node.dataset.removeBlocker === focus.pill);
+          if (same) same.focus();
+          else if (ownAction === 'blocker') (pills[focus.pillIndex] ?? current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
+          else (current.querySelector<HTMLSelectElement>('[data-blocker-subject]')?.value ? current.querySelector<HTMLElement>('.blocker-toggle') : current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
         } else if (focus.status) current.querySelector<HTMLElement>('[data-status-subject]')?.focus();
         else if (focus.summary) current.querySelector<HTMLElement>('.blocker-toggle')?.focus();
         else if (focus.add || focus.blockerSelect) current.querySelector<HTMLElement>('[data-blocker-subject]')?.focus();
@@ -181,11 +186,13 @@ export default function App() {
         return;
       }
       const next = rows.find(row => row.dataset.subject === focus.neighbour);
-      if (next) { if (ownStatus) next.querySelector<HTMLElement>('[data-status-subject]')?.focus(); else { next.tabIndex = -1; next.focus(); } }
+      if (next) { if (ownAction === 'status') next.querySelector<HTMLElement>('[data-status-subject]')?.focus(); else { next.tabIndex = -1; next.focus(); } }
       else document.querySelector<HTMLElement>('.done-items summary')?.focus();
-    }, 0);
+    };
+    if (ownAction === 'blocker') queueMicrotask(restore);
+    else setTimeout(restore, 0);
   };
-  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focus = captureFocus(); const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if ((focus.subject && !ownStatusPending) || focus.field) focusAfterRefresh(focus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
+  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focus = captureFocus(); const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if ((focus.subject && focus.subject !== ownStatusPending) || focus.field) focusAfterRefresh(focus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => {
@@ -412,7 +419,7 @@ export default function App() {
     // a kept board stays shown, else the newest; the Board choice switches between them.
     void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
-  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); document.removeEventListener('focusin', countFocus, true); clearTimeout(eventRefreshTimer); });
+  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); document.removeEventListener('focusin', countFocus, true); document.removeEventListener('pointerdown', countFocus, true); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone && item.status?.value !== 'done') ?? [];
   const doneItems = () => board()?.items.filter(item => !item.gone && item.status?.value === 'done') ?? [];
   const overviewItems = () => {
@@ -442,11 +449,17 @@ export default function App() {
     return first ? `blocked by ${first}${rows.length > 2 ? ` +${rows.length - 1}` : rows.length === 2 ? `, ${item$(rows[1].blocker)?.title ?? 'another item'}` : ''}` : '';
   };
   const blockerName = (subject: string) => item$(subject)?.title ?? 'that item';
+  const blockerChoices = (subject: string) => activeItems().filter(entry => entry.subject !== subject && !blockersFor(subject).some(row => row.blocker === entry.subject) && !wouldCycle(entry.subject, subject));
+  const validBlockerPick = (subject: string) => blockerChoices(subject).some(entry => entry.subject === pickedBlocker()[subject]);
   const blockerRefusal = (code: string) => {
     if (code === 'conflict') return 'Someone changed the blockers at the same moment. Try again.';
     if (code.startsWith('item_not_on_board:')) return `${blockerName(code.slice('item_not_on_board:'.length))} is no longer on this board.`;
     if (code.startsWith('item_done:')) return `${blockerName(code.slice('item_done:'.length))} is done. Set it back before adding a blocker.`;
-    if (code.startsWith('blocker_limit:1024:')) return `This board has reached its limit of 1024 blockers; ${code.slice('blocker_limit:1024:'.length)} are hidden while done or gone.`;
+    if (code.startsWith('blocker_limit:1024:')) {
+      const hidden = Number(code.slice('blocker_limit:1024:'.length));
+      if (hidden === 0) return 'This board has reached its limit of 1024 blockers. Remove an existing blocker before adding another.';
+      return `This board has reached its limit of 1024 blockers. ${hidden} ${hidden === 1 ? 'relation is hidden while an item is' : 'relations are hidden while items are'} done or gone. Remove a blocker to make room; an allowed caller can remove a hidden relation, or set its item back and remove it here.`;
+    }
     if (code.startsWith('blocker_cycle:')) {
       const [path, hidden] = code.slice('blocker_cycle:'.length).split(';hidden:');
       const names = path.split(' -> ').map(blockerName).join(' → ');
@@ -462,7 +475,7 @@ export default function App() {
       setBlockerNotice({ subject: blocked, text: present ? 'Blocker added.' : 'Blocker removed.', error: false });
       await refresh();
       if (present) setPickedBlocker(choices => ({ ...choices, [blocked]: '' }));
-      focusAfterRefresh(focus);
+      focusAfterRefresh(focus, 'blocker');
     } catch (reason) {
       const code = failureCode(reason);
       setBlockerNotice({ subject: blocked, text: blockerRefusal(code), error: true });
@@ -471,7 +484,7 @@ export default function App() {
   const BlockerControl = (props: { subject: string }) => <details class="blocker-control" open={openBlocker() === props.subject}>
     <summary class="blocker-toggle" onClick={event => { event.preventDefault(); setOpenBlocker(openBlocker() === props.subject ? '' : props.subject); }}>Blocked by…</summary>
     <Show when={openBlocker() === props.subject}><div class="blocker-editor">
-      <div class="blocker-picker"><label>Choose blocker <select data-blocker-subject={props.subject} aria-label={`Blocked by for ${item$(props.subject)?.title ?? 'item'}`} value={pickedBlocker()[props.subject] ?? ''} onChange={event => setPickedBlocker(choices => ({ ...choices, [props.subject]: event.currentTarget.value }))} onKeyDown={event => { if (event.key === 'Enter' && event.currentTarget.value) { event.preventDefault(); void setBlocker(event.currentTarget.value, props.subject, true); } }}><option value="">Choose an item</option><For each={activeItems().filter(entry => entry.subject !== props.subject && !blockersFor(props.subject).some(row => row.blocker === entry.subject) && !wouldCycle(entry.subject, props.subject))}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><button type="button" class="blocker-add" disabled={!pickedBlocker()[props.subject]} onClick={() => { const chosen = pickedBlocker()[props.subject]; if (chosen) void setBlocker(chosen, props.subject, true); }}>Add</button></div>
+      <div class="blocker-picker"><label>Choose blocker <select data-blocker-subject={props.subject} aria-label={`Blocked by for ${item$(props.subject)?.title ?? 'item'}`} value={pickedBlocker()[props.subject] ?? ''} onChange={event => setPickedBlocker(choices => ({ ...choices, [props.subject]: event.currentTarget.value }))} onKeyDown={event => { if (event.key === 'Enter' && validBlockerPick(props.subject) && event.currentTarget.value === pickedBlocker()[props.subject]) { event.preventDefault(); void setBlocker(event.currentTarget.value, props.subject, true); } }}><option value="" selected={!validBlockerPick(props.subject)}>Choose an item</option><For each={blockerChoices(props.subject)}>{entry => <option value={entry.subject} selected={entry.subject === pickedBlocker()[props.subject]}>{entry.title}</option>}</For></select></label><button type="button" class="blocker-add" disabled={!validBlockerPick(props.subject)} onClick={() => { const chosen = pickedBlocker()[props.subject]; if (validBlockerPick(props.subject)) void setBlocker(chosen, props.subject, true); }}>Add</button></div>
       <div class="blocker-pills"><For each={blockersFor(props.subject)}>{row => <span class="tag blocker-pill">{item$(row.blocker)?.title ?? row.blocker} <button type="button" data-remove-blocker={row.blocker} aria-label={`Remove ${item$(row.blocker)?.title ?? row.blocker} as blocker of ${item$(props.subject)?.title ?? 'item'}`} onClick={() => void setBlocker(row.blocker, props.subject, false)}>Remove</button></span>}</For></div>
       <Show when={blockerNotice()?.subject === props.subject ? blockerNotice() : null}>{notice => <p role={notice().error ? 'alert' : 'status'} class="blocker-notice">{notice().text}</p>}</Show>
     </div></Show>
@@ -491,13 +504,13 @@ export default function App() {
     focus.subject = subject;
     focus.status = true;
     focus.neighbour = index < 0 ? undefined : rows[index + 1]?.dataset.subject ?? rows[index - 1]?.dataset.subject;
-    ownStatusPending = true;
+    ownStatusPending = subject;
     return run(async () => {
       try {
         await call<null>('set-status', { board: boardId(), subject, status: value });
         await refresh();
-        focusAfterRefresh(focus, true);
-      } finally { ownStatusPending = false; }
+        focusAfterRefresh(focus, 'status');
+      } finally { ownStatusPending = ''; }
     });
   };
   function StatusControl(props: { subject: string }) {

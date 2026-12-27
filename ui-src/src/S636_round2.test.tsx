@@ -104,6 +104,8 @@ it('s636_f2_1_arrow_keys_keep_the_pick_through_refreshes', async () => {
   const select = view.host.querySelector<HTMLSelectElement>('.order li[data-subject="c"] [data-blocker-subject]')!;
   select.focus();
   for (const picked of ['a', 'b', 'a', 'b']) {
+    select.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    // jsdom does not implement the native select's arrow default, so apply its resulting change.
     select.value = picked;
     select.dispatchEvent(new Event('change', { bubbles: true }));
     current.items[0].status = { value: 'in-progress', by: 'agent:builder', at: Date.now() };

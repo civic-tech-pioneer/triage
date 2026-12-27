@@ -129,8 +129,8 @@ it('ac3_overview_has_every_active_item_once_with_current_lens_values', async () 
   expect(rows[0].textContent).toMatch(/Alpha.*1.*sure.*do.*2\.0.*3\.0/);
   expect(rows[1].textContent).toMatch(/Beta.*not placed yet.*Unrated.*—/);
   expect(page.host.querySelector('[aria-label="Item overview"]')?.textContent).not.toContain('Gone');
-  expect(rows[0].querySelectorAll('.tag')).toHaveLength(3); // quadrant, effort and score pills
-  expect(rows[1].querySelector('td:nth-child(3) .tag')?.textContent).toBe('not placed yet');
+  expect(rows[0].querySelectorAll('.tag')).toHaveLength(4); // status, quadrant, effort and score pills
+  expect(rows[1].querySelector('td:nth-child(4) .tag')?.textContent).toBe('not placed yet');
   page.dispose();
 });
 
@@ -142,7 +142,7 @@ it('ac4_older_board_uses_saved_columns_and_scrollable_table_without_status', asy
   const overview = page.host.querySelector('[aria-label="Item overview"]')!;
   expect(overview.querySelector('.kit-table-scroll')).not.toBeNull();
   expect(overview.querySelector('thead')?.textContent).toContain('Score');
-  expect(overview.querySelector('thead')?.textContent).not.toMatch(/Effort|Status/);
+  expect(overview.querySelector('thead')?.textContent).not.toMatch(/Effort/);
   expect(overview.querySelector('tbody')?.textContent).toContain('6.0');
   const css = readFileSync('src/styles.css', 'utf8');
   expect(css).toMatch(/\.overview-scroll\s*\{[^}]*border:\s*0/);

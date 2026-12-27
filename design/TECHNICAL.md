@@ -524,12 +524,17 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
    A done item is refused by `run-rater` as `item_done`, and `run-comparer`
    skips pairs with a done item on either side before starting a turn.
+   A rater or comparer turn that ends after its item is set done still counts;
+   its result stays hidden while the item is done (P2.7).
    `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary
    under their own names; `session-limit` stops the batch, `claim-held` skips one item (F-AGT-4).
    Files: `logic/src/lib.rs` (`run_rater`, `run_comparer`, `rater_failure`, `comparer_failure`).
 
 4. **Judge grants per space.** The owner enables Deliberation's `judge-claim` and `judge-edge` roles in Attitudes for one space at a time; triage never enables either role. A board's Judge choice governs only that board's questions, naming Jev when checked and no judge when unchecked. A claim impression requires `judge-claim`, an edge impression requires `judge-edge`, and an enabled role in one space does not grant another. Files: `ui-src/src/App.tsx` (the choice and space link), `logic/src/deliberation_adapter.rs` (`govern`), `tests/regress_S613_judge.py` (served grant proof).
 
+   Not protected: if governing a question succeeds but saving the cleared
+   `ungoverned` marker conflicts, retry can govern it again and may start another
+   round if the prior one ended, bounded by the number of conflicts (R2.4).
    Not protected: Deliberation opens a question with Jev as its default judge and schedules its first step one second later. Triage now governs each question immediately after its open, but a delayed or interrupted call between open and govern can still leave the default judge active. Deliberation needs governance as part of open to close this interval.
 
 `logic/src/source.rs` only parses text handed to it and holds no read or write authority.
@@ -572,6 +577,11 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    limits which functions its token may call. A stale board read or save cannot
    overwrite the separate status map. Not protected: a toolset agent with the
    host's token can set the status of any item on every board triage holds.
+   Not protected: a background top test started by a toolset caller can make a
+   person's concurrent set-lens or add-item write return `conflict`; no write is
+   lost (R2.2). Setting items done in sequence lets that caller choose when each
+   next item enters the top, at most one question and round per item under the
+   board's roles (R2.3).
    A preview checks host refusal by sending the real `set-status` with an invalid
    bearer (401) and a token on another toolset endpoint (403), then reading the
    unchanged status. Not protected: a call through another mod importing this

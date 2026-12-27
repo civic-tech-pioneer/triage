@@ -550,6 +550,81 @@ describe('S632 board status', () => {
     dispose();
   });
 
+  it('regress_S632_unplaced_focus_kept', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const current: Board = { ...sample, order: [], items: [
+      { subject: 'item:1', title: 'Alpha', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:3', title: 'Gamma', body: '', link: '', gone: false, status: null } ] };
+    let fire = (_e: { type: string; function?: string }) => {};
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: h => { fire = h; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]');
+    await vi.waitFor(() => expect(ctl()).not.toBeNull());
+    ctl()!.focus();
+    fire({ type: 'event', function: 'board-changed' }); await new Promise(r => setTimeout(r, 100));
+    expect(document.activeElement).toBe(ctl());
+    dispose();
+  });
+
+  it('regress_S632_agent_change_keeps_focus_on_another_unplaced_row', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, order: [], items: [
+      { ...sample.items[0], title: 'Alpha', status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:3', title: 'Gamma', body: '', link: '', gone: false, status: null } ] };
+    let fire = (_e: { type: string; function?: string }) => {};
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: h => { fire = h; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]');
+    await vi.waitFor(() => expect(ctl()).not.toBeNull());
+    ctl()!.focus();
+    current = { ...current, items: current.items.map(item => item.subject === 'item:3' ? { ...item, status: { value: 'in-progress', by: 'agent:builder', at: 2 } } : item) };
+    fire({ type: 'event', function: 'board-changed' });
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('[aria-label="Status for Gamma"]')).not.toBeNull());
+    await new Promise(r => setTimeout(r, 100));
+    expect(document.activeElement).toBe(ctl());
+    dispose();
+  });
+
+  async function mountLegacyNotes(updating: boolean) {
+    localStorage.setItem('triage-board', sample.id);
+    const current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-updating': updating };
+    let fire = (_e: { type: string; function?: string }) => {};
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null }));
+    window.watane = { call, on: h => { fire = h; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const notes = () => host.querySelector<HTMLDetailsElement>('.legacy-notices');
+    await vi.waitFor(() => expect(notes()).not.toBeNull());
+    const changed = async () => {
+      const reads = call.mock.calls.filter(([name]) => name === 'api.get').length;
+      fire({ type: 'event', function: 'board-changed' });
+      await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get').length).toBeGreaterThan(reads));
+      await new Promise(r => setTimeout(r, 50));
+    };
+    return { notes, changed, dispose };
+  }
+
+  it('regress_S632_legacy_notes_kept_open', async () => {
+    const { notes, changed, dispose } = await mountLegacyNotes(false);
+    notes()!.open = true;
+    await changed();
+    expect(notes()!.open).toBe(true);
+    dispose();
+  });
+
+  it('regress_S632_legacy_notes_kept_closed', async () => {
+    const { notes, changed, dispose } = await mountLegacyNotes(true);
+    expect(notes()!.open).toBe(true);
+    notes()!.open = false;
+    await changed();
+    expect(notes()!.open).toBe(false);
+    dispose();
+  });
+
   it('s632_r1_p1_2_older_board_notice_is_before_add_item', async () => {
     localStorage.setItem('triage-board', sample.id);
     const current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-holds': 1, 'legacy-pending': true };

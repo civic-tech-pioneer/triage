@@ -25,8 +25,8 @@ are async.
 
 `read-order(board)` exports the current order through one call. It uses the board's stored
 population, reads rating scores and ranking standings for that board, and returns active placed
-items in standings order followed by active unplaced items in board order. Each row has title,
-link, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
+items in standings order followed by active unplaced items in board order. Each row has item id,
+title, link, status, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
 unplaced item). It returns no bodies. Both provider reads must succeed before any rows are
 returned. The call writes no state or provider data (F-OUT-3).
 Under the people-first lens, a ranking row is placed when it has a fused score,
@@ -487,8 +487,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `inspect-ratings`, the worklist), `logic/src/ranking_adapter.rs`,
    `logic/src/deliberation_adapter.rs`.
    `read-order` also crosses this boundary: it must complete both checked rating and ranking
-   reads under the saved lens before returning active board items. Its rows carry only titles,
-   links, places and sureness, so this call avoids returning bodies.
+   reads under the saved lens before returning active board items. Its rows carry only item ids,
+   titles, links, places, sureness and status, so this call avoids returning bodies.
    Not protected: a toolset agent with the host's token reads every board triage holds;
    the grant is the providers', per space. Board ids can be worked out from space and source,
    and `list-boards` also names them. Withdrawing a read kind not needed by rating or ranking

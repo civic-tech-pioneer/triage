@@ -62,6 +62,58 @@ def settled(preview, board, ranking, subject, expected_unlocked):
     raise AssertionError((frame['ratings'], frame['blockers'], row))
 
 
+def triage_prior_sequences(preview, ranking, subjects):
+    sequences = {}
+    for subject in subjects:
+        result = call(preview, 'ranking', 'api.inspect', {
+            'ranking': ranking, 'target': subject, 'lens': FULL})
+        assert 'ok' in result, result
+        sequences[subject] = max((row['seq'] for row in result['ok']
+            if row['voice'].endswith('for:local/triage') and row['state'] == 'stated'
+            and 'rating scores@1' in row['source']), default=0)
+    return sequences
+
+
+def check_change_cost(preview):
+    # F-RNK-4: the measured call runs on forty items and one hundred active relations.
+    markdown = ''.join(f'## Item {n}\n\n' for n in range(40))
+    board = retry(preview, 'api.open-board', {'space': SPACE, 'source': 'many.md',
+        'markdown': markdown, 'rater-profile': None, 'comparer-profile': None,
+        'deliberation-roles': []})
+    approve(preview, SPACE)
+    for _ in range(12):
+        if retry(preview, 'api.continue-import', {'board': board}):
+            break
+    frame = view(preview, board)
+    ids = [row['subject'] for row in frame['items']]
+    assert len(ids) == 40, len(ids)
+    edges = [(a, b) for a in range(20) for b in range(a + 1, 20)][:99] + [(38, 39)]
+    for a, b in edges:
+        retry(preview, 'api.set-blocker', {'board': board, 'blocker': ids[a],
+            'blocked': ids[b], 'present': True})
+    assert len(view(preview, board)['blockers']) == 100
+    dims = {row['name']: row['id'] for row in frame['dimensions']}
+    for subject, value in [(ids[38], 3000), (ids[39], 9000)]:
+        for name, milli in [('importance', value), ('urgency', value), ('effort', 3000)]:
+            retry(preview, 'api.rate', {'board': board, 'subject': subject,
+                'dimension': dims[name], 'milli': milli})
+    settled(preview, board, frame['ranking'], ids[38],
+        lambda current, part: part['unlocked-value'] > 0)
+    before = triage_prior_sequences(preview, frame['ranking'], ids)
+    started = time.perf_counter()
+    retry(preview, 'api.set-blocker', {'board': board, 'blocker': ids[38],
+        'blocked': ids[39], 'present': False})
+    _, part, row = settled(preview, board, frame['ranking'], ids[38],
+        lambda current, value: value['unlocked-value'] == 0)
+    elapsed = time.perf_counter() - started
+    after = triage_prior_sequences(preview, frame['ranking'], ids)
+    changed = [subject for subject in ids if before[subject] != after[subject]]
+    assert changed == [ids[38]], changed  # F-RNK-4: one prior write, not forty.
+    assert row['comparisons'] == 0  # F-RNK-4: one preference retract.
+    assert elapsed < 4.0, elapsed  # F-RNK-4: about two seconds with pinned providers.
+    print(f'S640 40 items, 100 relations: {elapsed:.2f}s; 1 prior and 1 preference changed', flush=True)
+
+
 def main():
     check_pins()
     with tempfile.TemporaryDirectory(prefix='triage-s640-', dir=ROOT.parent) as directory:
@@ -114,6 +166,7 @@ def main():
             assert removed_part['unlocked-value'] == 0, removed_part
             assert removed_prior['prior-milli'] == expected_prior(removed_part)  # F-RNK-4: removal retracts
             assert removed_prior['comparisons'] == 0  # F-RNK-4: preference retracts
+            check_change_cost(preview)
             print('S640 pinned provider proof: ok')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

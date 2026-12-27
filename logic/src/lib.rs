@@ -3890,6 +3890,51 @@ mod s597_storage_tests {
     }
 
     #[test]
+    fn adv_s636_read_order_cubic_in_blockers_f_out_3() {
+        let mut board = sample("large");
+        for i in 0..300 {
+            let subject = format!("I{i}");
+            board.items.push(Item {
+                key: subject.clone(),
+                subject: subject.clone(),
+                title: subject,
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        'relations: for from in 0..300 {
+            for to in (from + 1)..300 {
+                let blocker = format!("I{from}");
+                let blocked = format!("I{to}");
+                board.blockers.insert(
+                    (blocker.clone(), blocked.clone()),
+                    Blocker {
+                        blocker,
+                        blocked,
+                        by: "agent:builder".into(),
+                        at: 1,
+                    },
+                );
+                if board.blockers.len() == 1024 {
+                    break 'relations;
+                }
+            }
+        }
+        let placed: Vec<_> = (0..300).map(|i| (format!("I{i}"), "sure".into())).collect();
+        let started = std::time::Instant::now();
+        let rows = order_entries(&board, &placed);
+        assert_eq!(rows.len(), 300); // F-OUT-3
+        if !cfg!(debug_assertions) {
+            assert!(
+                started.elapsed().as_millis() < 50,
+                "read-order took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[test]
     fn s632_ac4_f_itm_8_status_survives_stale_whole_board_save() {
         let mut store = MemoryStore::default();
         let mut original = sample("first");

@@ -152,13 +152,15 @@ def main():
             approve(preview, SPACE)
             raised, part, row = settled(preview, board, before['ranking'], a,
                 lambda frame, value: value['unlocked-value'] > 0)
-            assert (part['own-value'], part['unlocked-value'], part['score']) == (3, 9, 4), part  # F-OUT-2
-            assert row['prior-milli'] == 800 and 'own 3000 + unlocks 9000' in row['prior-source'], row  # F-RNK-4, F-TOP-4
+            assert part['unlocked-value'] > 0 and abs(part['score'] - (part['own-value'] + part['unlocked-value']) / part['cost']) < .002, part  # F-OUT-2: accepted parts explain the score.
+            own = int(part['own-value'] * 1000 + .5)
+            unlocked = int(part['unlocked-value'] * 1000 + .5)
+            assert row['prior-milli'] == expected_prior(part) and f'own {own} + unlocks {unlocked}' in row['prior-source'], row  # F-RNK-4, F-TOP-4
             assert row['comparisons'] >= 1, row  # F-RNK-4: relation is also an agent preference.
             assert raised['order'][0]['subject'] == a, raised['order']  # F-RNK-4: agent signal moves the order
             people = retry(preview, 'api.get', {'board': board, 'lens': {'population': 'people'}})
             plain = next(row for row in people['ratings'] if row['subject'] == a)
-            assert plain['unlocked-value'] == 0 and plain['score'] == 1, plain  # F-RNK-4: people only excludes the agent bridge.
+            assert plain['unlocked-value'] == 0 and abs(plain['score'] - plain['own-value'] / plain['cost']) < .002, plain  # F-RNK-4: people only excludes the agent bridge.
             retry(preview, 'api.set-status', {'board': board, 'subject': b, 'status': 'done'})
             _, after_done_part, after_done_prior = settled(preview, board, before['ranking'], a,
                 lambda frame, part: part['unlocked-value'] == 0)

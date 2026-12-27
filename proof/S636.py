@@ -2,8 +2,21 @@
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
-from S632 import check_pins, serve, call, tool, tool_write, raw_tool, ok, approve
+from S632 import check_pins, serve, call, tool, tool_write, raw_tool, approve
+
+
+def ok(preview, name, args):
+    # A blocker preference can move the top while a reload is reading the same board.
+    for _ in range(12):
+        result = call(preview, 'triage', name, args)
+        if 'ok' in result:
+            return result['ok']
+        if result.get('err') != 'conflict':
+            break
+        time.sleep(.02)
+    raise AssertionError((name, result))
 
 
 def main():

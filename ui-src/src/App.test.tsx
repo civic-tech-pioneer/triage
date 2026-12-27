@@ -433,6 +433,54 @@ describe('triage page', () => {
 });
 
 describe('S632 board status', () => {
+  it('regress_S632_agent_status_on_another_item_keeps_focus', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, items: [
+      { ...sample.items[0], title: 'Alpha', status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: null },
+      { subject: 'item:3', title: 'Gamma', body: '', link: '', gone: false, status: null },
+    ], order: [
+      { ...sample.order[0], title: 'Alpha' },
+      { subject: 'item:2', title: 'Beta', 'score-milli': 700, certainty: 'likely', comparisons: 0 },
+      { subject: 'item:3', title: 'Gamma', 'score-milli': 600, certainty: 'likely', comparisons: 0 },
+    ] };
+    let fire = (_event: { type: string; function?: string }) => {};
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: handler => { fire = handler; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Alpha"]');
+    await vi.waitFor(() => expect(ctl()).not.toBeNull());
+    ctl()!.focus();
+    current = { ...current, items: current.items.map(item => item.subject === 'item:3' ? { ...item, status: { value: 'in-progress', by: 'agent:builder', at: 2 } } : item) };
+    fire({ type: 'event', function: 'board-changed' });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect((document.activeElement as HTMLElement).closest('li')?.dataset.subject).toBe('item:1');
+    dispose();
+  });
+
+  it('regress_S632_focus_moves_to_the_next_row_when_done_leaves', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, items: [
+      { ...sample.items[0], subject: 'a', title: 'Alpha', status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'b', title: 'Beta', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'c', title: 'Gamma', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+    ], order: ['a', 'b', 'c'].map((subject, index) => ({ subject, title: ['Alpha', 'Beta', 'Gamma'][index], 'score-milli': 900 - index * 100, certainty: 'likely', comparisons: 0 })) };
+    const call = vi.fn(async (name: string, args: { subject?: string; status?: string }) => {
+      if (name === 'api.set-status') current = { ...current, items: current.items.map(item => item.subject === args.subject ? { ...item, status: { value: args.status!, by: 'page', at: 2 } } : item), order: current.order.filter(row => row.subject !== args.subject) };
+      return { ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null };
+    });
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]');
+    await vi.waitFor(() => expect(ctl()).not.toBeNull());
+    ctl()!.value = 'done'; ctl()!.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(ctl()).toBeNull());
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect((document.activeElement as HTMLElement | null)?.closest('li')?.dataset.subject).toBe('c');
+    dispose();
+  });
+
   it('s632_ac1_f_itm_8_page_sets_status_and_done_can_return', async () => {
     localStorage.setItem('triage-board', sample.id);
     let current = sample;

@@ -5,6 +5,7 @@ interface api {
   enum population { people, agents, both, people-first }
   record lens { population: population, basis: option<string> }
   record item-status { value: string, by: string, at: u64 }
+  record blocker { blocker: string, blocked: string, by: string, at: u64 }
   /// Active status is null before a change and after none; set-back carries that last caller and time.
   record item { status: option<item-status>, set-back: option<item-status>, subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
   record dimension { id: string, name: string }
@@ -12,11 +13,11 @@ interface api {
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
   record carried-value { subject: string, kind: string, source: string }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
-  record order-entry { subject: string, status: option<string>, title: string, link: string, place: option<u32>, sureness: string }
+  record order-entry { subject: string, status: option<string>, blocked-by: list<string>, title: string, link: string, place: option<u32>, sureness: string }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32>, judge-waiting: bool }
   record proposal { subject: string, title: string, body: string, status: string }
-  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, basis: string, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string>, carried: list<carried-value>, legacy-confirmed: u32, legacy-holds: u32, legacy-pending: bool, legacy-updating: bool, legacy-issue: option<string>, triage-voice: string }
+  record board-view { id: string, source: string, space: string, scale: string, ranking: string, items: list<item>, blockers: list<blocker>, proposals: list<proposal>, dimensions: list<dimension>, ratings: list<rating>, order: list<ordered>, work: list<work>, rater-profile: option<string>, comparer-profile: option<string>, population: population, basis: string, import-pending: u32, tested: list<tested>, test-issue: option<string>, deliberation-roles: list<string>, carried: list<carried-value>, legacy-confirmed: u32, legacy-holds: u32, legacy-pending: bool, legacy-updating: bool, legacy-issue: option<string>, triage-voice: string }
   /// A board this mod holds, so a page that kept no board id (mod windows keep no storage) can find it again.
   record board-ref { id: string, space: string, source: string }
   list-boards: async func() -> result<list<board-ref>, string>;
@@ -27,6 +28,8 @@ interface api {
   propose: async func(board: string, profile: string, prompt: string, key: string) -> result<u32, string>;
   /// Set none, start-requested, in-progress or done. The host records the caller and time.
   set-status: async func(board: string, subject: string, status: string) -> result<_, string>;
+  /// State or remove a directed blocker. The host supplies caller and time.
+  set-blocker: async func(board: string, blocker: string, blocked: string, present: bool) -> result<_, string>;
   get: async func(board: string, lens: lens) -> result<board-view, string>;
   inspect-ratings: async func(board: string, subject: string) -> result<list<rating-detail>, string>;
   set-lens: async func(board: string, lens: lens) -> result<_, string>;

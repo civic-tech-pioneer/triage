@@ -29,6 +29,7 @@ items in standings order followed by active unplaced items in board order. Each 
 title, link, status, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
 unplaced item). It returns no bodies. Both provider reads must succeed before any rows are
 returned. The call writes no state or provider data (F-OUT-3).
+Each row also lists the ids of its currently active blockers, so a caller can find work free to start in one read.
 Under the people-first lens, a ranking row is placed when it has a fused score,
 ranking marks it `sure`, or its `places` include the person's current place
 (`self`, place above zero) from confirmed relations or pins. Triage keeps
@@ -55,6 +56,8 @@ closed overview group with a Set back action. Crossing into or out of done
 starts the top test in a detached async task after the status commit; a slow or
 refused deliberation cannot delay or fail `set-status`. The task emits a later
 board event when it finishes.
+
+**Board blockers (F-ITM-9).** `set-blocker(board, blocker, blocked, present)` stores or removes one directed relation. The key `board-blockers:<board-id>` holds at most 1024 relations, independent of whole-board saves. The host supplies caller and wall-clock milliseconds. A read after provider awaits reloads that key, so late status and blocker changes survive a stale board response. The writer refuses unknown, foreign or gone items, self-blocking and any relation that closes a path back to its blocker. The conflict-checked state commit prevents two simultaneous writes from both making a cycle. The error names the titles in the cycle. Removing an absent relation succeeds; restating one updates its caller and time. Done and gone endpoints make a stored relation inactive until they return. The board view lists active relations with caller and time; `read-order` lists active blocker ids. No relation changes a rating, order, top test or source.
 
 ## 2. The flow
 
@@ -304,7 +307,7 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8, F-ITM-9
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table; the host-derived triage voice identifies its carried answer rows. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -598,6 +601,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `set-status` on upgrade without a new approval (R1.3).
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
+
+7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. It never writes a provider or source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
 
 ## Decisions
 

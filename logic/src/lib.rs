@@ -45,11 +45,20 @@ struct ItemStatus {
     by: String,
     at: u64,
 }
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+struct Blocker {
+    blocker: String,
+    blocked: String,
+    by: String,
+    at: u64,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Board {
     #[serde(skip)]
     statuses: BTreeMap<String, ItemStatus>,
+    #[serde(skip)]
+    blockers: BTreeMap<(String, String), Blocker>,
     id: String,
     source: String,
     space: String,
@@ -209,6 +218,128 @@ fn statuses_in(
         })
 }
 
+fn blocker_key(id: &str) -> String {
+    format!("board-blockers:{id}")
+}
+
+fn blockers_in(
+    store: &mut impl BoardStore,
+    id: &str,
+) -> Result<BTreeMap<(String, String), Blocker>, String> {
+    let rows: Vec<Blocker> = store
+        .get(&blocker_key(id))?
+        .map_or(Ok(Vec::new()), |bytes| {
+            serde_json::from_slice(&bytes).map_err(|_| "invalid_state".to_string())
+        })?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ((row.blocker.clone(), row.blocked.clone()), row))
+        .collect())
+}
+
+fn active_blockers(board: &Board) -> Vec<Blocker> {
+    board
+        .blockers
+        .values()
+        .filter(|row| {
+            item_on_board(board, &row.blocker)
+                && item_on_board(board, &row.blocked)
+                && !done(board, &row.blocker)
+                && !done(board, &row.blocked)
+        })
+        .cloned()
+        .collect()
+}
+
+fn blocked_by(board: &Board, subject: &str) -> Vec<String> {
+    active_blockers(board)
+        .into_iter()
+        .filter(|row| row.blocked == subject)
+        .map(|row| row.blocker)
+        .collect()
+}
+
+fn cycle_from(
+    rows: &BTreeMap<(String, String), Blocker>,
+    start: &str,
+    goal: &str,
+) -> Option<Vec<String>> {
+    let mut paths = vec![vec![start.to_string()]];
+    while let Some(path) = paths.pop() {
+        let last = path.last()?;
+        if last == goal {
+            return Some(path);
+        }
+        for (_, next) in rows.keys().filter(|(from, _)| from == last) {
+            if !path.contains(next) {
+                let mut extended = path.clone();
+                extended.push(next.clone());
+                paths.push(extended);
+            }
+        }
+    }
+    None
+}
+
+fn write_blocker_in(
+    store: &mut impl BoardStore,
+    board: &Board,
+    blocker: &str,
+    blocked: &str,
+    present: bool,
+    by: &str,
+    at: u64,
+) -> Result<(), String> {
+    if !item_on_board(board, blocker) {
+        return Err(format!("item_not_on_board:{blocker}"));
+    }
+    if !item_on_board(board, blocked) {
+        return Err(format!("item_not_on_board:{blocked}"));
+    }
+    let mut rows = blockers_in(store, &board.id)?;
+    let key = (blocker.to_string(), blocked.to_string());
+    if present {
+        if rows.len() >= 1024 && !rows.contains_key(&key) {
+            return Err("blocker_limit:1024".into());
+        }
+        let path = if blocker == blocked {
+            Some(vec![blocked.to_string()])
+        } else {
+            cycle_from(&rows, blocked, blocker)
+        };
+        if let Some(path) = path {
+            let names = std::iter::once(blocker)
+                .chain(path.iter().map(String::as_str))
+                .map(|subject| {
+                    board
+                        .items
+                        .iter()
+                        .find(|item| item.subject == subject)
+                        .map_or(subject, |item| item.title.as_str())
+                })
+                .collect::<Vec<_>>()
+                .join(" -> ");
+            return Err(format!("blocker_cycle:{names}"));
+        }
+        rows.insert(
+            key,
+            Blocker {
+                blocker: blocker.into(),
+                blocked: blocked.into(),
+                by: by.into(),
+                at,
+            },
+        );
+    } else {
+        rows.remove(&key);
+    }
+    store.put(
+        &blocker_key(&board.id),
+        &serde_json::to_vec(&rows.into_values().collect::<Vec<_>>()).map_err(|_| "encode_error")?,
+    )?;
+    store.commit()
+}
+
 fn status_on<'a>(board: &'a Board, subject: &str) -> Option<&'a ItemStatus> {
     board.statuses.get(subject)
 }
@@ -291,6 +422,7 @@ fn board_in(store: &mut impl BoardStore, id: &str) -> Result<Board, String> {
         let bytes = store.get(&board_key(id))?.ok_or("invalid_state")?;
         let mut board: Board = serde_json::from_slice(&bytes).map_err(|_| "invalid_state")?;
         board.statuses = statuses_in(store, id)?;
+        board.blockers = blockers_in(store, id)?;
         return Ok(board);
     }
     let mut board = legacy_boards_in(store)?
@@ -298,6 +430,7 @@ fn board_in(store: &mut impl BoardStore, id: &str) -> Result<Board, String> {
         .find(|board| board.id == id)
         .ok_or("board_missing")?;
     board.statuses = statuses_in(store, id)?;
+    board.blockers = blockers_in(store, id)?;
     Ok(board)
 }
 
@@ -1362,6 +1495,7 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
+                blocked_by: blocked_by(board, subject),
                 status: status_on(board, subject)
                     .filter(|status| status.value != "none")
                     .map(|status| status.value.clone()),
@@ -1384,6 +1518,7 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         if !seen.contains(item.subject.as_str()) {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
+                blocked_by: blocked_by(board, &item.subject),
                 status: status_on(board, &item.subject)
                     .filter(|status| status.value != "none")
                     .map(|status| status.value.clone()),
@@ -2270,6 +2405,7 @@ impl api::Guest for Mod {
         .await?;
         let mut board = Board {
             statuses: BTreeMap::new(),
+            blockers: BTreeMap::new(),
             id: id.clone(),
             source,
             space,
@@ -2497,6 +2633,29 @@ impl api::Guest for Mod {
         let _ = triage_changes::board_changed(board).await;
         Ok(())
     }
+    async fn set_blocker(
+        board: String,
+        blocker: String,
+        blocked: String,
+        present: bool,
+    ) -> Result<(), String> {
+        let current = self::board(&board)?;
+        let who = caller::who().map_err(|_| "caller_unavailable")?;
+        let now = system_clock::now();
+        let at =
+            u64::try_from(now.seconds).unwrap_or(0) * 1000 + u64::from(now.nanoseconds / 1_000_000);
+        write_blocker_in(
+            &mut HostBoardStore,
+            &current,
+            &blocker,
+            &blocked,
+            present,
+            &who,
+            at,
+        )?;
+        let _ = triage_changes::board_changed(board).await;
+        Ok(())
+    }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let mut loaded = self::board(&board)?;
         // A kept board remains readable when an old value cannot yet be replayed.
@@ -2516,7 +2675,7 @@ impl api::Guest for Mod {
             let _ = refresh_legacy_pending(&mut loaded).await;
         }
         let loaded = self::board(&board)?;
-        let (board, proposals) = sync_proposals(loaded).await?;
+        let (mut board, proposals) = sync_proposals(loaded).await?;
         let pending_board: BTreeSet<_> = board
             .items
             .iter()
@@ -2642,6 +2801,17 @@ impl api::Guest for Mod {
             }))
             .collect();
         let latest_statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+        board.statuses = latest_statuses.clone();
+        board.blockers = blockers_in(&mut HostBoardStore, &board.id)?;
+        let blockers = active_blockers(&board)
+            .into_iter()
+            .map(|row| api::Blocker {
+                blocker: row.blocker,
+                blocked: row.blocked,
+                by: row.by,
+                at: row.at,
+            })
+            .collect();
         let is_done = |subject: &str| {
             latest_statuses
                 .get(subject)
@@ -2653,6 +2823,7 @@ impl api::Guest for Mod {
             space: board.space,
             scale: board.scale,
             ranking: board.ranking,
+            blockers,
             items: board
                 .items
                 .into_iter()
@@ -2783,6 +2954,7 @@ impl api::Guest for Mod {
         let mut board = self::board(&board)?;
         let mut order = board_order(&board).await?;
         board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+        board.blockers = blockers_in(&mut HostBoardStore, &board.id)?;
         for item in board
             .items
             .iter()
@@ -2991,6 +3163,7 @@ impl api::Guest for Mod {
         rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+        board.blockers = blockers_in(&mut HostBoardStore, &board.id)?;
         let placed: Vec<_> = standings
             .into_iter()
             .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
@@ -3404,6 +3577,101 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn s636_ac1_ac2_f_itm_9_blockers_refuse_cycles_and_unknown_items() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        for name in ["A", "B", "C"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        update_in(&mut store, board.clone()).expect("board");
+        write_blocker_in(&mut store, &board, "A", "B", true, "page", 100).expect("first");
+        write_blocker_in(&mut store, &board, "B", "C", true, "agent", 200).expect("second");
+        let before = store.values.clone();
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "C", "A", true, "page", 300),
+            Err("blocker_cycle:C -> A -> B -> C".into())
+        ); // F-ITM-9
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "A", "A", true, "page", 300),
+            Err("blocker_cycle:A -> A".into())
+        ); // F-ITM-9
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "A", "foreign", true, "page", 300),
+            Err("item_not_on_board:foreign".into())
+        ); // F-ITM-9
+        assert_eq!(store.values, before);
+        let restored = board_in(&mut store, "first").expect("restored");
+        assert_eq!(blocked_by(&restored, "C"), vec!["B"]); // F-OUT-3
+        assert_eq!(
+            restored
+                .blockers
+                .get(&("B".into(), "C".into()))
+                .map(|row| (row.by.as_str(), row.at)),
+            Some(("agent", 200))
+        );
+        write_blocker_in(&mut store, &restored, "B", "C", false, "page", 400).expect("remove");
+        assert!(blocked_by(&board_in(&mut store, "first").expect("restored"), "C").is_empty());
+    }
+
+    #[test]
+    fn s636_ac3_f_itm_9_blocker_survives_stale_save_and_inactive_item() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        for name in ["A", "B"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        update_in(&mut store, board.clone()).expect("board");
+        write_blocker_in(&mut store, &board, "A", "B", true, "page", 100).expect("relation");
+        update_in(&mut store, board.clone()).expect("stale board write");
+        let mut restored = board_in(&mut store, "first").expect("restored");
+        assert_eq!(blocked_by(&restored, "B"), vec!["A"]); // F-ITM-9
+        write_status_in(
+            &mut store,
+            &restored,
+            "A",
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 200,
+            },
+        )
+        .expect("done");
+        restored = board_in(&mut store, "first").expect("restored");
+        assert!(blocked_by(&restored, "B").is_empty());
+        write_status_in(
+            &mut store,
+            &restored,
+            "A",
+            ItemStatus {
+                value: "none".into(),
+                by: "page".into(),
+                at: 300,
+            },
+        )
+        .expect("set back");
+        restored = board_in(&mut store, "first").expect("restored");
+        assert_eq!(blocked_by(&restored, "B"), vec!["A"]);
+        restored.items[0].gone = true;
+        assert!(blocked_by(&restored, "B").is_empty());
+        restored.items[0].gone = false;
+        assert_eq!(blocked_by(&restored, "B"), vec!["A"]);
     }
 
     #[test]

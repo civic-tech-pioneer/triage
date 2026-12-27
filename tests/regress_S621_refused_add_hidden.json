@@ -225,7 +225,8 @@
             "sureness": "not placed yet",
             "title": "Alpha",
             "subject": "item:1",
-            "status": null
+            "status": null,
+            "blocked-by": []
           }
         ]
       }

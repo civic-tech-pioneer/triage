@@ -393,7 +393,8 @@
           "legacy-pending": false,
           "legacy-updating": false,
           "legacy-issue": null,
-          "triage-voice": "agent:local/triage"
+          "triage-voice": "agent:local/triage",
+          "blockers": []
         }
       }
     },
@@ -529,7 +530,8 @@
           "legacy-pending": false,
           "legacy-updating": false,
           "legacy-issue": null,
-          "triage-voice": "agent:local/triage"
+          "triage-voice": "agent:local/triage",
+          "blockers": []
         }
       }
     },

@@ -407,7 +407,7 @@
         "present": true
       },
       "returns": {
-        "err": "blocker_cycle:Alpha -> Alpha"
+        "err": "blocker_cycle:item:1 -> item:1"
       }
     }
   ]

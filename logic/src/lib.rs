@@ -17,7 +17,7 @@ use mods::ranking::api as ranking;
 use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use wasi::clocks::{monotonic_clock, system_clock};
 use watane::host::{caller, state};
 
@@ -264,18 +264,43 @@ fn cycle_from(
     start: &str,
     goal: &str,
 ) -> Option<Vec<String>> {
-    let mut paths = vec![vec![start.to_string()]];
-    while let Some(path) = paths.pop() {
-        let last = path.last()?;
-        if last == goal {
+    let mut edges: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (from, to) in rows.keys() {
+        edges.entry(from).or_default().push(to);
+    }
+    let mut parents: BTreeMap<&str, Option<&str>> = BTreeMap::new();
+    parents.insert(start, None);
+    let mut queue = VecDeque::from([start]);
+    while let Some(node) = queue.pop_front() {
+        if node == goal {
+            let mut path = Vec::new();
+            let mut current = Some(node);
+            while let Some(part) = current {
+                path.push(part.to_string());
+                current = *parents.get(part)?;
+            }
+            path.reverse();
             return Some(path);
         }
-        for (_, next) in rows.keys().filter(|(from, _)| from == last) {
-            if !path.contains(next) {
-                let mut extended = path.clone();
-                extended.push(next.clone());
-                paths.push(extended);
+        for &next in edges.get(node).into_iter().flatten() {
+            if !parents.contains_key(next) {
+                parents.insert(next, Some(node));
+                queue.push_back(next);
             }
+        }
+    }
+    None
+}
+
+fn hidden_reason<'a>(board: &Board, row: &'a Blocker) -> Option<(&'static str, &'a str)> {
+    for subject in [&row.blocker, &row.blocked] {
+        if let Some(item) = board.items.iter().find(|item| item.subject == *subject)
+            && item.gone
+        {
+            return Some(("gone", subject));
+        }
+        if done(board, subject) {
+            return Some(("done", subject));
         }
     }
     None
@@ -290,17 +315,35 @@ fn write_blocker_in(
     by: &str,
     at: u64,
 ) -> Result<(), String> {
-    if !item_on_board(board, blocker) {
-        return Err(format!("item_not_on_board:{blocker}"));
-    }
-    if !item_on_board(board, blocked) {
-        return Err(format!("item_not_on_board:{blocked}"));
-    }
     let mut rows = blockers_in(store, &board.id)?;
     let key = (blocker.to_string(), blocked.to_string());
     if present {
+        if rows.contains_key(&key)
+            && (!item_on_board(board, blocker)
+                || !item_on_board(board, blocked)
+                || done(board, blocker)
+                || done(board, blocked))
+        {
+            return Ok(());
+        }
+        if !item_on_board(board, blocker) {
+            return Err(format!("item_not_on_board:{blocker}"));
+        }
+        if !item_on_board(board, blocked) {
+            return Err(format!("item_not_on_board:{blocked}"));
+        }
+        if done(board, blocker) {
+            return Err(format!("item_done:{blocker}"));
+        }
+        if done(board, blocked) {
+            return Err(format!("item_done:{blocked}"));
+        }
         if rows.len() >= 1024 && !rows.contains_key(&key) {
-            return Err("blocker_limit:1024".into());
+            let hidden = rows
+                .values()
+                .filter(|row| hidden_reason(board, row).is_some())
+                .count();
+            return Err(format!("blocker_limit:1024:{hidden}"));
         }
         let path = if blocker == blocked {
             Some(vec![blocked.to_string()])
@@ -308,18 +351,25 @@ fn write_blocker_in(
             cycle_from(&rows, blocked, blocker)
         };
         if let Some(path) = path {
-            let names = std::iter::once(blocker)
+            let ids = std::iter::once(blocker)
                 .chain(path.iter().map(String::as_str))
-                .map(|subject| {
-                    board
-                        .items
-                        .iter()
-                        .find(|item| item.subject == subject)
-                        .map_or(subject, |item| item.title.as_str())
-                })
                 .collect::<Vec<_>>()
                 .join(" -> ");
-            return Err(format!("blocker_cycle:{names}"));
+            let hidden = path
+                .windows(2)
+                .find_map(|edge| {
+                    rows.get(&(edge[0].clone(), edge[1].clone()))
+                        .and_then(|row| {
+                            hidden_reason(board, row).map(|(reason, subject)| {
+                                format!(
+                                    ";hidden:{} -> {}:{reason}:{subject}",
+                                    row.blocker, row.blocked
+                                )
+                            })
+                        })
+                })
+                .unwrap_or_default();
+            return Err(format!("blocker_cycle:{ids}{hidden}"));
         }
         rows.insert(
             key,
@@ -3679,13 +3729,28 @@ mod s597_storage_tests {
         let k = 20;
         let mut store = MemoryStore::default();
         let mut board = sample("first");
-        let item = |n: &str| Item { key: n.into(), subject: n.into(), title: n.into(), body: String::new(), link: String::new(), gone: false };
+        let item = |n: &str| Item {
+            key: n.into(),
+            subject: n.into(),
+            title: n.into(),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        };
         board.items.push(item("X"));
-        for i in 0..=k { for p in ["N", "L", "R"] { board.items.push(item(&format!("{p}{i}"))); } }
+        for i in 0..=k {
+            for p in ["N", "L", "R"] {
+                board.items.push(item(&format!("{p}{i}")));
+            }
+        }
         update_in(&mut store, board.clone()).expect("board");
         for i in 0..k {
-            for (a, b) in [(format!("N{i}"), format!("L{i}")), (format!("N{i}"), format!("R{i}")),
-                           (format!("L{i}"), format!("N{}", i + 1)), (format!("R{i}"), format!("N{}", i + 1))] {
+            for (a, b) in [
+                (format!("N{i}"), format!("L{i}")),
+                (format!("N{i}"), format!("R{i}")),
+                (format!("L{i}"), format!("N{}", i + 1)),
+                (format!("R{i}"), format!("N{}", i + 1)),
+            ] {
                 write_blocker_in(&mut store, &board, &a, &b, true, "agent:x", 1).expect("diamond");
             }
         }
@@ -3700,15 +3765,128 @@ mod s597_storage_tests {
         let mut board = sample("first");
         for i in 0..=1024 {
             let name = format!("N{i}");
-            board.items.push(Item { key: name.clone(), subject: name.clone(), title: name, body: String::new(), link: String::new(), gone: false });
+            board.items.push(Item {
+                key: name.clone(),
+                subject: name.clone(),
+                title: name,
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
         }
         update_in(&mut store, board.clone()).expect("board");
-        let rows: Vec<_> = (0..1024).map(|i| Blocker { blocker: format!("N{i}"), blocked: format!("N{}", i + 1), by: "page".into(), at: 1 }).collect();
-        store.put(&blocker_key("first"), &serde_json::to_vec(&rows).expect("rows")).expect("stored");
+        let rows: Vec<_> = (0..1024)
+            .map(|i| Blocker {
+                blocker: format!("N{i}"),
+                blocked: format!("N{}", i + 1),
+                by: "page".into(),
+                at: 1,
+            })
+            .collect();
+        store
+            .put(
+                &blocker_key("first"),
+                &serde_json::to_vec(&rows).expect("rows"),
+            )
+            .expect("stored");
         let started = std::time::Instant::now();
         let rows = blockers_in(&mut store, "first").expect("blockers");
-        assert_eq!(cycle_from(&rows, "N0", "N1024").as_ref().map(Vec::len), Some(1025));
+        assert_eq!(
+            cycle_from(&rows, "N0", "N1024").as_ref().map(Vec::len),
+            Some(1025)
+        );
         assert!(started.elapsed().as_secs() < 1);
+    }
+
+    #[test]
+    fn s636_r1_f_itm_9_remove_gone_and_refuse_done_with_hidden_reason() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        for name in ["A", "B", "C"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        update_in(&mut store, board.clone()).expect("board");
+        write_blocker_in(&mut store, &board, "A", "B", true, "page", 1).expect("first");
+        write_blocker_in(&mut store, &board, "B", "C", true, "page", 1).expect("second");
+        board.statuses.insert(
+            "B".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 2,
+            },
+        );
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "B", "A", true, "page", 3),
+            Err("item_done:B".into())
+        ); // F-ITM-9
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "C", "A", true, "page", 3),
+            Err("blocker_cycle:C -> A -> B -> C;hidden:A -> B:done:B".into())
+        ); // F-ITM-9
+        board.items[0].gone = true;
+        write_blocker_in(&mut store, &board, "A", "B", false, "page", 4).expect("remove gone"); // F-ITM-9
+        assert_eq!(blockers_in(&mut store, "first").expect("blockers").len(), 1);
+    }
+
+    #[test]
+    fn s636_r1_f_itm_9_limit_names_hidden_relations() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        for i in 0..1024 {
+            let name = format!("A{i}");
+            board.items.push(Item {
+                key: name.clone(),
+                subject: name.clone(),
+                title: name,
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        for name in ["B", "C"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        update_in(&mut store, board.clone()).expect("board");
+        let rows: Vec<_> = (0..1024)
+            .map(|i| Blocker {
+                blocker: format!("A{i}"),
+                blocked: "B".into(),
+                by: "page".into(),
+                at: 1,
+            })
+            .collect();
+        store
+            .put(
+                &blocker_key("first"),
+                &serde_json::to_vec(&rows).expect("rows"),
+            )
+            .expect("stored");
+        board.items[1024].gone = true;
+        assert_eq!(
+            write_blocker_in(&mut store, &board, "C", "A0", true, "page", 2),
+            Err("blocker_limit:1024:1024".into())
+        ); // F-ITM-9
+        board.items[0].gone = true;
+        write_blocker_in(&mut store, &board, "A0", "B", false, "page", 3).expect("remove hidden");
+        assert_eq!(
+            blockers_in(&mut store, "first").expect("blockers").len(),
+            1023
+        );
     }
 
     #[test]

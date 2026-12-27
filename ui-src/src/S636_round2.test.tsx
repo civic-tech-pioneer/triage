@@ -221,8 +221,22 @@ it('regress_S636_own_last_remove_with_pick_next_enter_states_nothing', async () 
   await vi.waitFor(() => expect(removals()).toHaveLength(1));
   await new Promise(resolve => setTimeout(resolve, 50));
   const landed = document.activeElement as HTMLElement;
+  expect(landed).toBe(row().querySelector('.blocker-toggle'));
   landed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); // next Enter, meant as "remove"
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(current.blockers.map(row => row.blocker).sort()).toEqual(['a']); // the pending pick "d" must not be stated
+  view.dispose();
+});
+
+it('s636_p3_1_own_last_remove_without_pick_focuses_list', async () => {
+  const current = board();
+  current.blockers = [{ blocker: 'a', blocked: 'c', by: 'page', at: 1 }];
+  const view = mount(current);
+  await view.open('c');
+  const row = view.host.querySelector<HTMLElement>('.order li[data-subject="c"]')!;
+  row.querySelector<HTMLButtonElement>('[data-remove-blocker]')!.focus();
+  row.querySelector<HTMLButtonElement>('[data-remove-blocker]')!.click();
+  await vi.waitFor(() => expect(row.querySelector('[data-remove-blocker]')).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(row.querySelector('[data-blocker-subject]')));
   view.dispose();
 });

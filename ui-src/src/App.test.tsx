@@ -494,7 +494,7 @@ describe('S632 board status', () => {
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector('.done-items summary')).not.toBeNull());
     expect(host.querySelector('.overview')?.textContent).toContain('by you');
-    expect(host.querySelector('.done-items')?.textContent).toContain('by builder, agent');
+    expect(host.querySelector('.done-items')?.textContent).toContain('by agent builder');
     expect(host.querySelector('.done-items')?.textContent).not.toContain('Old task');
     expect(host.textContent).toContain('Gone from source');
     current = { ...current, items: current.items.map(item => item.subject === 'item:1' ? { ...item, status: null, 'set-back': { value: 'none', by: 'page', at: 1735000000000 } } : item) };
@@ -558,8 +558,22 @@ describe('S632 board status', () => {
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector('.legacy-notices')?.textContent).toContain('earlier score'));
     const notices = host.querySelector('.legacy-notices')!;
+    expect(notices.tagName).toBe('DETAILS');
+    expect((notices as HTMLDetailsElement).open).toBe(false);
+    expect(notices.querySelector('summary')?.textContent).toContain('3 notes');
     const add = host.querySelector('.add-item')!;
     expect(notices.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    dispose();
+  });
+
+  it('s632_r2_p2_6_keeps_older_board_notes_open_while_updating', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-holds': 1, 'legacy-pending': true, 'legacy-updating': true };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : current })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector<HTMLDetailsElement>('.legacy-notices')?.open).toBe(true));
+    expect(host.querySelector('.legacy-notices summary')?.textContent).toContain('4 notes');
     dispose();
   });
 

@@ -18,7 +18,7 @@ use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use wasi::clocks::system_clock;
+use wasi::clocks::{monotonic_clock, system_clock};
 use watane::host::{caller, state};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -1467,6 +1467,27 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
         .map(|row| row.subject)
         .collect())
 }
+/// Retry a background test only when a whole-board commit conflicts. The status was already
+/// stored, so this never makes set-status wait for the test or its judge.
+async fn retry_top_conflicts<Run, RunFuture, Pause, PauseFuture>(
+    mut run: Run,
+    mut pause: Pause,
+) -> Result<(), String>
+where
+    Run: FnMut() -> RunFuture,
+    RunFuture: Future<Output = Result<(), String>>,
+    Pause: FnMut() -> PauseFuture,
+    PauseFuture: Future<Output = ()>,
+{
+    for attempt in 0..3 {
+        match run().await {
+            Err(reason) if reason == "conflict" && attempt < 2 => pause().await,
+            result => return result,
+        }
+    }
+    unreachable!()
+}
+
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
 async fn test_top(id: &str) -> Result<(), String> {
@@ -2464,7 +2485,9 @@ impl api::Guest for Mod {
             // Status is committed before the top test. A slow or refused question cannot
             // hold or fail this status call; its later event refreshes the page.
             drop(wit_bindgen::spawn_local(async move {
-                let _ = test_top(&id).await;
+                let _ =
+                    retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))
+                        .await;
                 let _ = triage_changes::board_changed(id).await;
             }));
         }
@@ -2895,15 +2918,28 @@ impl api::Guest for Mod {
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         let rank_lens = ranking_lens(&lens);
         let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
-        let pairs = ranking::next_pairs(
-            board.ranking.to_owned(),
-            rank_lens.to_owned(),
-            taker.to_owned(),
-            20,
-        )
-        .await?;
-        let statuses = statuses_in(&mut HostBoardStore, &board.id)?;
-        let pair = choose_pair(pairs, &skip, &statuses)?;
+        let item_count = board.items.iter().filter(|item| !item.gone).count();
+        let all_pairs = item_count.saturating_mul(item_count.saturating_sub(1)) / 2;
+        let limit = u32::try_from(all_pairs).unwrap_or(u32::MAX).max(20);
+        let mut count = 20u32;
+        let pair = loop {
+            let pairs = ranking::next_pairs(
+                board.ranking.to_owned(),
+                rank_lens.to_owned(),
+                taker.to_owned(),
+                count,
+            )
+            .await?;
+            let exhausted = pairs.len() < count as usize;
+            let statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+            match choose_pair(pairs, &skip, &statuses) {
+                Ok(pair) => break pair,
+                Err(reason) if reason == "no-pair" && !exhausted && count < limit => {
+                    count = count.saturating_mul(2).min(limit);
+                }
+                Err(reason) => return Err(reason),
+            }
+        };
         ranking::role_turn(
             board.ranking.to_owned(),
             format!("comparer-{profile}"),
@@ -3133,6 +3169,55 @@ fn s629_f1_2_removed_scored_item_does_not_block_retract() {
     }));
     assert_eq!(result, Ok(()));
     assert!(bridged.is_empty());
+}
+
+#[cfg(test)]
+#[test]
+fn s632_r2_r2_1_background_top_retries_only_conflicts_three_times() {
+    use std::cell::Cell;
+    let attempts = Cell::new(0);
+    let pauses = Cell::new(0);
+    let result = run_ready(retry_top_conflicts(
+        || async {
+            attempts.set(attempts.get() + 1);
+            if attempts.get() < 3 {
+                Err("conflict".into())
+            } else {
+                Ok(())
+            }
+        },
+        || async {
+            pauses.set(pauses.get() + 1);
+        },
+    ));
+    assert_eq!(result, Ok(()));
+    assert_eq!((attempts.get(), pauses.get()), (3, 2));
+    attempts.set(0);
+    pauses.set(0);
+    let result = run_ready(retry_top_conflicts(
+        || async {
+            attempts.set(attempts.get() + 1);
+            Err("refused".into())
+        },
+        || async {
+            pauses.set(pauses.get() + 1);
+        },
+    ));
+    assert_eq!(result, Err("refused".into()));
+    assert_eq!((attempts.get(), pauses.get()), (1, 0));
+    attempts.set(0);
+    pauses.set(0);
+    let result = run_ready(retry_top_conflicts(
+        || async {
+            attempts.set(attempts.get() + 1);
+            Err("conflict".into())
+        },
+        || async {
+            pauses.set(pauses.get() + 1);
+        },
+    ));
+    assert_eq!(result, Err("conflict".into()));
+    assert_eq!((attempts.get(), pauses.get()), (3, 2));
 }
 
 #[cfg(test)]

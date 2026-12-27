@@ -9,13 +9,14 @@ type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>;
 declare global { interface Window { watane: Watane } }
 const HOLDS_UP = 'holds up';
 const formatScore = (score: number | null | undefined): string => score == null ? '—' : score.toFixed(1);
+const formatPart = (value: number): string => Number.isInteger(value) ? String(value) : value.toFixed(1);
 type Population = 'people' | 'agents' | 'both' | 'people-first';
 type Basis = 'opinion' | 'assessment' | 'both';
 type ItemStatus = { value: string; by: string; at: number };
 type Blocker = { blocker: string; blocked: string; by: string; at: number };
 type Item = { status?: ItemStatus | null; 'set-back'?: ItemStatus | null; subject: string; title: string; body: string; link: string; gone: boolean; proposed?: boolean; 'made-on-board'?: boolean };
 type Dimension = { id: string; name: string };
-type Rating = { subject: string; score: number | null; quadrant: string | null; cost?: number | null; missing?: string[] };
+type Rating = { subject: string; score: number | null; quadrant: string | null; cost?: number | null; missing?: string[]; 'own-value'?: number | null; 'unlocked-value'?: number | null };
 type RatingDetail = { subject: string; dimension: string; author: string; voice: string; basis: string; state: string; value: number | null; source: string };
 type Ordered = { subject: string; title: string; 'score-milli': number; certainty: string; comparisons: number };
 type Work = { subject: string; other: string | null; need: string; reason: string; priority: number; source: string };
@@ -642,6 +643,7 @@ export default function App() {
       </section>
       <section class="panel overview" aria-label="Item overview">
         <h2>Item overview</h2>
+        <Show when={!current().dimensions.some(dimension => dimension.name === 'effort') && (current().blockers?.length ?? 0) > 0}><p class="hint">Unlocked value needs effort scores. This older board keeps its current order.</p></Show>
         <div class="kit-table-scroll overview-scroll">
           <table><thead><tr><th>Item</th><th>Status</th><th>Place</th><th>Sureness</th><th>Quadrant</th><Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><th>Effort</th></Show><th>{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'}</th></tr></thead>
             <tbody><For each={overviewItems()}>{entry => {
@@ -655,7 +657,7 @@ export default function App() {
                 <td>{standing()?.certainty ?? <span class="tag">not placed yet</span>}</td>
                 <td><span class="tag">{score()?.quadrant ?? 'Unrated'}</span></td>
                 <Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><td><span class="tag">Effort {formatScore(score()?.cost)}</span></td></Show>
-                <td><span class="tag">{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'} {formatScore(score()?.score)}</span><Show when={missingScore(score())}>{missing => <small>Missing {missing()}</small>}</Show></td>
+                <td><span class="tag">{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'} {formatScore(score()?.score)}</span><Show when={(score()?.['unlocked-value'] ?? 0) > 0}><small class="unlocked-parts">value {formatPart(score()?.['own-value'] ?? 0)} + unlocks {formatPart(score()?.['unlocked-value'] ?? 0)}</small></Show><Show when={missingScore(score())}>{missing => <small>Missing {missing()}</small>}</Show></td>
               </tr>;
             }}</For></tbody>
           </table>

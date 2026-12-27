@@ -111,7 +111,8 @@ def main():
                     approve(preview, "s621-old")
                 assert "ok" in result, result
                 reopened = result["ok"]
-                assert [{k: v for k, v in item.items() if k != "made-on-board"} for item in reopened["items"]] == kept_view["items"], (kept_view, reopened)
+                assert all(item["status"] is None for item in reopened["items"]), reopened  # F-ITM-8: old boards begin without statuses.
+                assert [{k: v for k, v in item.items() if k not in ("made-on-board", "status")} for item in reopened["items"]] == kept_view["items"], (kept_view, reopened)
                 assert reopened["dimensions"] == kept_view["dimensions"]
                 assert reopened["order"] == kept_view["order"]
                 assert all(not item["made-on-board"] for item in reopened["items"])

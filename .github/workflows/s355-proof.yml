@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [scale, board, proposals, corrections]
+        group: [scale, board, proposals, corrections, s629]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,20 +131,24 @@ jobs:
         run: python3 tests/regress_S620_kept.py
         working-directory: triage
       - name: S629 F-AGT-2 F-TOP-4 — old confirmed values survive the upgrade
-        if: matrix.group == 'corrections'
+        if: matrix.group == 's629'
         env:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s629
         run: python3 proof/S629_kept.py
         working-directory: triage
       - name: S629 F2.1 — another mod's confirmed prior is never reclaimed
-        if: matrix.group == 'corrections'
+        if: matrix.group == 's629'
         env:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s629
         run: python3 tests/adv_S629_reclaims_other_source_prior.py
         working-directory: triage
       - name: S629 P2.1 — a gone item loses triage's prior
-        if: matrix.group == 'corrections'
+        if: matrix.group == 's629'
         run: python3 tests/regress_S629_gone_item_prior.py
+        working-directory: triage
+      - name: S629 R3.1 — a refused batched retract stays retryable
+        if: matrix.group == 's629'
+        run: python3 tests/regress_S629_batched_retract_retry.py
         working-directory: triage
       - name: S618 F2.2 — draft notices visible at 375 px
         if: matrix.group == 'corrections'

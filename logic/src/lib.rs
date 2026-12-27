@@ -592,13 +592,16 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
     after_import(&board.id).await
 }
 async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result<(), String> {
-    // Ranking will refuse a prior retract once the entry has been removed.
+    // Ranking refuses a prior retract once the entry is removed. Only priors triage stated are
+    // retracted; the caller saves after the removal, so a refusal leaves the import retryable.
     for subject in removed {
+        if !board.bridged.contains_key(subject) {
+            continue;
+        }
         retract_unscored_prior(&mut board.bridged, subject, || {
             ranking_adapter::retract_prior(&board.ranking, subject)
         })
         .await?;
-        update(board.clone())?;
     }
     Ok(())
 }
@@ -714,6 +717,7 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
                 .map_err(|error| provider_issue("Ranking", error, true))?
             {
                 if row.voice == "self"
+                    && row.author == "self"
                     && row.state == "stated"
                     && board.bridged.contains_key(&item.subject)
                     && old_prior_source(&row.value, &board.scale, &self_mod)
@@ -731,10 +735,15 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
                 .await
                 .map_err(|error| provider_issue("Rating", error, true))?
                 {
-                    if row.state == "draft" && row.source.contains("deliberation answer@1") {
+                    if row.state == "draft"
+                        && board.questions.get(&item.subject).is_some_and(|question| {
+                            old_pending_hold_source(&row.source, &self_mod, question)
+                        })
+                    {
                         pending = true;
                     }
                     if row.voice == "self"
+                        && row.author == "self"
                         && row.state == "stated"
                         && board.held.contains_key(&item.subject)
                         && board.questions.get(&item.subject).is_some_and(|question| {
@@ -813,6 +822,47 @@ fn legacy_targets(board: &Board, recorded: &[String]) -> BTreeSet<String> {
     }
     subjects
 }
+fn old_pending_hold_source(source: &str, self_mod: &str, question: &str) -> bool {
+    source == format!("caller:{self_mod}; deliberation answer@1 {question}")
+}
+async fn legacy_pending_now(board: &Board, self_mod: &str) -> Result<bool, String> {
+    let ranking_pending = ranking::pending_drafts(board.ranking.clone())
+        .await?
+        .iter()
+        .any(|row| row.source == format!("{self_mod}: rating scores@1 {}", board.scale));
+    if ranking_pending {
+        return Ok(true);
+    }
+    if let Some(dimension) = &board.holds_up {
+        for (subject, question) in &board.questions {
+            if rating::inspect(
+                board.scale.clone(),
+                subject.clone(),
+                Some(dimension.clone()),
+            )
+            .await?
+            .iter()
+            .any(|row| {
+                row.state == "draft" && old_pending_hold_source(&row.source, self_mod, question)
+            }) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+async fn refresh_legacy_pending(board: &mut Board) -> Result<(), String> {
+    if !board.legacy_pending {
+        return Ok(());
+    }
+    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+    let pending = legacy_pending_now(board, &self_mod).await?;
+    if !pending {
+        board.legacy_pending = false;
+        update(board.clone())?;
+    }
+    Ok(())
+}
 async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
     if board.legacy_priors.is_empty() && board.legacy_holds.is_empty() && !board.legacy_pending {
         return Ok(());
@@ -826,6 +876,7 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
             .iter()
             .any(|row| {
                 row.voice == "self"
+                    && row.author == "self"
                     && row.state == "stated"
                     && old_prior_source(&row.value, &board.scale, &self_mod)
             })
@@ -845,7 +896,9 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
             .iter()
             .any(|row| {
                 row.voice == "self"
+                    && row.author == "self"
                     && row.state == "stated"
+                    && board.held.contains_key(&subject)
                     && board
                         .questions
                         .get(&subject)
@@ -856,33 +909,7 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
         }
     }
     let pending = if board.legacy_pending {
-        let ranking_pending = ranking::pending_drafts(board.ranking.clone())
-            .await?
-            .iter()
-            .any(|row| row.source == format!("{self_mod}: rating scores@1 {}", board.scale));
-        let mut rating_pending = false;
-        if let Some(dimension) = &board.holds_up {
-            for subject in board.questions.keys() {
-                if rating::inspect(
-                    board.scale.clone(),
-                    subject.clone(),
-                    Some(dimension.clone()),
-                )
-                .await?
-                .iter()
-                .any(|row| {
-                    row.state == "draft"
-                        && board.questions.get(subject).is_some_and(|question| {
-                            row.source
-                                .contains(&format!("deliberation answer@1 {question}"))
-                        })
-                }) {
-                    rating_pending = true;
-                    break;
-                }
-            }
-        }
-        ranking_pending || rating_pending
+        legacy_pending_now(board, &self_mod).await?
     } else {
         false
     };
@@ -906,11 +933,8 @@ fn old_prior_source(value: &[u8], scale: &str, self_mod: &str) -> bool {
                 .is_some_and(|source| source == format!("{self_mod}: rating scores@1 {scale}"))
         })
 }
-fn old_hold_source(source: &str, self_mod: &str, question: &str) -> bool {
+fn old_hold_source(source: &str, _self_mod: &str, _question: &str) -> bool {
     source.starts_with("agent-assisted:")
-        && source.contains(&format!(
-            "caller:{self_mod}; deliberation answer@1 {question}"
-        ))
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
 /// top keeps its question, so on re-entry it is not opened again (F-TOP-3).
@@ -2350,7 +2374,7 @@ impl api::Guest for Mod {
         }
         let mut loaded = self::board(&board)?;
         if loaded.legacy_pending {
-            let _ = refresh_legacy(&mut loaded).await;
+            let _ = refresh_legacy_pending(&mut loaded).await;
         }
         let loaded = self::board(&board)?;
         let (board, proposals) = sync_proposals(loaded).await?;
@@ -2629,6 +2653,7 @@ impl api::Guest for Mod {
                 .iter()
                 .any(|row| {
                     row.voice == "self"
+                        && row.author == "self"
                         && row.state == "stated"
                         && old_prior_source(&row.value, &board.scale, &self_mod)
                 });
@@ -2844,19 +2869,11 @@ fn s629_r2_1_refused_prior_is_retried_on_later_bridge() {
 
 #[cfg(test)]
 #[test]
-fn s629_r2_2_legacy_hold_needs_its_own_answer_source() {
-    assert!(!old_hold_source(
-        "agent-assisted:a:7",
-        "local/triage",
-        "question:7"
-    ));
-    assert!(!old_hold_source(
-        "agent-assisted:caller:local/evil; deliberation answer@1 question:7",
-        "local/triage",
-        "question:7"
-    ));
+fn s629_r3_confirmed_old_hold_counts() {
+    // Attitudes' confirm rewrites the stated copy's source to "agent-assisted:<draft id>"
+    // (attitudes logic/src/lib.rs:3335); rating's inspect returns it unchanged.
     assert!(old_hold_source(
-        "agent-assisted:caller:local/triage; deliberation answer@1 question:7",
+        "agent-assisted:a:12",
         "local/triage",
         "question:7"
     ));
@@ -2864,10 +2881,22 @@ fn s629_r2_2_legacy_hold_needs_its_own_answer_source() {
 
 #[cfg(test)]
 #[test]
-fn s629_r3_confirmed_old_hold_counts() {
-    // Attitudes' confirm rewrites the stated copy's source to "agent-assisted:<draft id>"
-    // (attitudes logic/src/lib.rs:3335); rating's inspect returns it unchanged.
-    assert!(old_hold_source("agent-assisted:a:12", "local/triage", "question:7"));
+fn s629_p3_2_pending_hold_source_has_exact_caller_and_question() {
+    assert!(old_pending_hold_source(
+        "caller:local/triage; deliberation answer@1 question:7",
+        "local/triage",
+        "question:7"
+    ));
+    assert!(!old_pending_hold_source(
+        "caller:local/evil; deliberation answer@1 question:7",
+        "local/triage",
+        "question:7"
+    ));
+    assert!(!old_pending_hold_source(
+        "caller:local/triage; deliberation answer@1 question:70",
+        "local/triage",
+        "question:7"
+    ));
 }
 
 #[cfg(test)]
@@ -2912,9 +2941,10 @@ fn s629_p2_7_get_never_refreshes_completed_legacy_state() {
         .split_once("async fn set_lens")
         .expect("get end")
         .0;
-    assert_eq!(get.matches("refresh_legacy(").count(), 1);
+    assert_eq!(get.matches("refresh_legacy(").count(), 0);
+    assert_eq!(get.matches("refresh_legacy_pending(").count(), 1);
     assert!(get.contains(
-        "if loaded.legacy_pending {\n            let _ = refresh_legacy(&mut loaded).await;"
+        "if loaded.legacy_pending {\n            let _ = refresh_legacy_pending(&mut loaded).await;"
     ));
 }
 

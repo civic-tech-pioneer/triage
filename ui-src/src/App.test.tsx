@@ -516,7 +516,8 @@ describe('S632 board status', () => {
       { subject: 'item:3', title: 'Gamma', 'score-milli': 600, certainty: 'likely', comparisons: 0 },
     ] };
     let fire = (_event: { type: string; function?: string }) => {};
-    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: handler => { fire = handler; } };
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null }));
+    window.watane = { call, on: handler => { fire = handler; } };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]');
@@ -528,7 +529,11 @@ describe('S632 board status', () => {
     fire({ type: 'event', function: 'board-changed' });
     await vi.waitFor(() => expect(ctl()).toBeNull());
     await new Promise(resolve => setTimeout(resolve, 100));
-    expect((document.activeElement as HTMLElement | null)?.closest('li')?.dataset.subject).toBe('item:3');
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toBe(host.querySelector('.order li[data-subject="item:3"]'));
+    expect(focused.tabIndex).toBe(-1);
+    focused.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(call.mock.calls.some(([name]) => name === 'api.set-status')).toBe(false);
     dispose();
   });
 
@@ -611,7 +616,7 @@ describe('S632 board status', () => {
 
   it('regress_S632_legacy_notes_kept_open', async () => {
     const { notes, changed, dispose } = await mountLegacyNotes(false);
-    expect(notes()!.querySelector('summary')?.textContent).toContain('1 note');
+    expect(notes()!.querySelector('summary')?.textContent).toBe('Older board: 1 note');
     notes()!.open = true;
     await changed();
     expect(notes()!.open).toBe(true);
@@ -634,6 +639,110 @@ describe('S632 board status', () => {
     notes()!.open = false;
     await changed();
     expect(notes()!.open).toBe(false);
+    dispose();
+  });
+
+  it('regress_S632_use_triage_values_keeps_notes_open', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, 'legacy-confirmed': 1 };
+    const call = vi.fn(async (name: string) => {
+      if (name === 'api.use-triage-values') { current = { ...current, 'legacy-confirmed': 0 }; return { ok: null }; }
+      return { ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null };
+    });
+    window.watane = { call, on: () => {} };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const notes = () => host.querySelector<HTMLDetailsElement>('.legacy-notices');
+    await vi.waitFor(() => expect(notes()).not.toBeNull());
+    notes()!.open = true;
+    const button = [...notes()!.querySelectorAll('button')].find(b => b.textContent === "Use triage's current values")!;
+    button.click();
+    await vi.waitFor(() => expect(notes()!.textContent).toContain('Triage is using its current score values.'));
+    await new Promise(r => setTimeout(r, 50));
+    expect(notes()!.open).toBe(true);
+    expect(notes()!.querySelector('summary')).toBeNull();
+    dispose();
+  });
+
+  async function mountAgentStatusFocus(value: string | null, placed: boolean) {
+    localStorage.setItem('triage-board', sample.id);
+    const beta = { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false,
+      status: value ? { value, by: 'page', at: 1 } : null };
+    let current: Board = { ...sample, items: [sample.items[0], beta], order: placed ? [
+      { subject: 'item:2', title: 'Beta', 'score-milli': 700, certainty: 'likely', comparisons: 0 },
+    ] : [] };
+    let fire = (_event: { type: string; function?: string }) => {};
+    const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null }));
+    window.watane = { call, on: handler => { fire = handler; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const control = () => host.querySelector<HTMLElement>('.order li[data-subject="item:2"] [data-status-subject="item:2"]');
+    await vi.waitFor(() => expect(control()).not.toBeNull());
+    const changed = async (next: Board) => {
+      current = next;
+      fire({ type: 'event', function: 'board-changed' });
+      await new Promise(r => setTimeout(r, 100));
+    };
+    const board = () => current;
+    return { host, dispose, control, changed, board, call };
+  }
+
+  it('s632_p4_2_agent_button_to_list_restores_same_item_focus', async () => {
+    const { control, changed, board, dispose } = await mountAgentStatusFocus(null, false);
+    const old = control()!;
+    expect(old.tagName).toBe('INPUT'); old.focus();
+    await changed({ ...board(), items: board().items.map(item => item.subject === 'item:2' ? { ...item, status: { value: 'start-requested', by: 'agent:builder', at: 2 } } : item) });
+    expect(control()?.tagName).toBe('SELECT');
+    expect(document.activeElement).toBe(control());
+    dispose();
+  });
+
+  it('s632_p4_2_agent_list_to_button_restores_same_item_focus', async () => {
+    const { control, changed, board, dispose } = await mountAgentStatusFocus('in-progress', false);
+    expect(control()?.tagName).toBe('SELECT'); control()!.focus();
+    await changed({ ...board(), items: board().items.map(item => item.subject === 'item:2' ? { ...item, status: null } : item) });
+    expect(control()?.tagName).toBe('INPUT');
+    expect(document.activeElement).toBe(control());
+    dispose();
+  });
+
+  it('s632_p4_2_agent_unplaced_to_placed_restores_same_item_focus', async () => {
+    const { control, changed, board, dispose } = await mountAgentStatusFocus('in-progress', false);
+    control()!.focus();
+    await changed({ ...board(), order: [{ subject: 'item:2', title: 'Beta', 'score-milli': 700, certainty: 'likely', comparisons: 0 }] });
+    expect(control()?.closest('li')?.classList.contains('unplaced')).toBe(false);
+    expect(document.activeElement).toBe(control());
+    dispose();
+  });
+
+  it('s632_p4_2_agent_placed_to_unplaced_restores_same_item_focus', async () => {
+    const { control, changed, board, dispose } = await mountAgentStatusFocus('in-progress', true);
+    control()!.focus();
+    await changed({ ...board(), order: [] });
+    expect(control()?.closest('li')?.classList.contains('unplaced')).toBe(true);
+    expect(document.activeElement).toBe(control());
+    dispose();
+  });
+
+  it('s632_p4_2_refresh_does_not_take_focus_from_another_field', async () => {
+    const { host, control, changed, board, dispose } = await mountAgentStatusFocus(null, false);
+    control()!.focus();
+    const other = host.querySelector<HTMLInputElement>('.add-item input')!;
+    other.focus();
+    await changed({ ...board(), items: board().items.map(item => item.subject === 'item:2' ? { ...item, status: { value: 'start-requested', by: 'agent:builder', at: 2 } } : item) });
+    expect(document.activeElement).toBe(other);
+    dispose();
+  });
+
+  it('s632_p4_4_agent_done_unplaced_item_focuses_neighbour_row', async () => {
+    const { host, control, changed, board, call, dispose } = await mountAgentStatusFocus('in-progress', false);
+    control()!.focus();
+    await changed({ ...board(), items: board().items.map(item => item.subject === 'item:2' ? { ...item, status: { value: 'done', by: 'agent:builder', at: 2 } } : item) });
+    const row = host.querySelector<HTMLElement>('.order li[data-subject="item:1"]');
+    expect(document.activeElement).toBe(row);
+    expect(row?.tabIndex).toBe(-1);
+    row!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(call.mock.calls.some(([name]) => name === 'api.set-status')).toBe(false);
     dispose();
   });
 

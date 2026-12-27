@@ -41,17 +41,18 @@ def main():
             assert by_agent['by'].startswith('agent:') and by_agent['at'] >= by_page['at'], by_agent  # F-ITM-9
             rows = tool(preview, 'read-order', {'board': board})
             assert next(row for row in rows if row['subject'] == b)['blocked-by'] == [a], rows  # F-OUT-3
-            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': b, 'blocked': a, 'present': True})['err'].startswith('blocker_cycle:')
+            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': b, 'blocked': a, 'present': True}) == {'err': f'blocker_cycle:{b} -> {a} -> {b}'}
             ok(preview, 'api.set-blocker', {'board': board, 'blocker': b, 'blocked': c, 'present': True})
             cycle = call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': c, 'blocked': a, 'present': True})
-            assert cycle['err'].startswith('blocker_cycle:') and 'Repair bridge' in cycle['err'], cycle  # F-ITM-9
-            for endpoint in [(a, a), ('foreign', b)]:
-                assert 'err' in call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': endpoint[0], 'blocked': endpoint[1], 'present': True})
+            assert cycle == {'err': f'blocker_cycle:{c} -> {a} -> {b} -> {c}'}, cycle  # F-ITM-9
+            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': a, 'present': True}) == {'err': f'blocker_cycle:{a} -> {a}'}
+            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': 'foreign', 'blocked': b, 'present': True}) == {'err': 'item_not_on_board:foreign'}
             assert len(ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})['blockers']) == 2
             other = ok(preview, 'api.open-board', {**args, 'source': 'other.md', 'markdown': '## Other\n'})
             foreign = ok(preview, 'api.get', {'board': other, 'lens': {'population': 'people-first'}})['items'][0]['subject']
-            assert 'err' in call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': foreign, 'blocked': b, 'present': True})
+            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': foreign, 'blocked': b, 'present': True}) == {'err': f'item_not_on_board:{foreign}'}
             ok(preview, 'api.set-status', {'board': board, 'subject': a, 'status': 'done'})
+            assert call(preview, 'triage', 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': c, 'present': True}) == {'err': f'item_done:{a}'}
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == []
             ok(preview, 'api.set-status', {'board': board, 'subject': a, 'status': 'none'})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == [a]

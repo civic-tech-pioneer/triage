@@ -86,6 +86,7 @@ export default function App() {
   const [compareB, setCompareB] = createSignal('');
   const [openDetail, setOpenDetail] = createSignal('');
   const [openBlocker, setOpenBlocker] = createSignal('');
+  const [pickedBlocker, setPickedBlocker] = createSignal<Record<string, string>>({});
   const [blockerNotice, setBlockerNotice] = createSignal<{ subject: string; text: string; error: boolean } | null>(null);
   const [detailRows, setDetailRows] = createSignal<RatingDetail[]>([]);
   const [detailLoading, setDetailLoading] = createSignal(false);
@@ -112,7 +113,10 @@ export default function App() {
     requestAnimationFrame(() => document.getElementById(`${kind}-draft-${subject}`)?.scrollIntoView?.({ block: 'nearest' }));
   };
   let shownBoard = '';
-  let lastFocusedField: string | null = null;
+  let focusVersion = 0;
+  let ownStatusPending = false;
+  const countFocus = () => { focusVersion++; };
+  document.addEventListener('focusin', countFocus, true);
   let lensInFlight = false;
   let errorOrigin: 'action' | 'refresh' | null = null;
   const failedTestTop = { current: false as false | 'err' | 'host' };
@@ -136,22 +140,52 @@ export default function App() {
   const shownTarget = () => board()?.space === space() && board()?.source === sourceLabel();
   const item$ = (subject: string) => board()?.items.find(entry => entry.subject === subject);
   const lens = () => ({ population: population(), basis: basis() });
-  const focusAfterRefresh = (subject: string, neighbour: string | undefined, wasStatusControl: boolean) => {
+  const captureFocus = () => {
+    const active = document.activeElement as HTMLElement | null;
+    const row = active?.closest<HTMLElement>('.order li[data-subject]');
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'));
+    const index = rows.findIndex(item => item === row);
+    const pill = active?.closest<HTMLElement>('[data-remove-blocker]');
+    const pills = row ? Array.from(row.querySelectorAll<HTMLElement>('[data-remove-blocker]')) : [];
+    return {
+      version: focusVersion,
+      subject: row?.dataset.subject,
+      neighbour: index < 0 ? undefined : rows[index + 1]?.dataset.subject ?? rows[index - 1]?.dataset.subject,
+      field: active?.dataset.persistFocus,
+      status: active?.dataset.statusSubject === row?.dataset.subject,
+      pill: pill?.dataset.removeBlocker,
+      pillIndex: pill ? pills.indexOf(pill) : -1,
+      summary: active?.matches('.blocker-toggle'),
+      blockerSelect: active?.matches('[data-blocker-subject]'),
+      add: active?.matches('.blocker-add'),
+      ratings: active?.matches('.rating-detail-toggle'),
+      label: active?.getAttribute('aria-label'),
+    };
+  };
+  const focusAfterRefresh = (focus: ReturnType<typeof captureFocus>, ownStatus = false) => {
     setTimeout(() => {
-      if (document.activeElement !== document.body) return;
-      if (lastFocusedField) { document.querySelector<HTMLElement>(`[data-persist-focus="${lastFocusedField}"]`)?.focus(); return; }
+      if (focus.version !== focusVersion || document.activeElement !== document.body) return;
+      if (focus.field) { document.querySelector<HTMLElement>(`[data-persist-focus="${focus.field}"]`)?.focus(); return; }
+      if (!focus.subject) return;
       const rows = Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'));
-      const current = rows.find(row => row.dataset.subject === subject);
+      const current = rows.find(row => row.dataset.subject === focus.subject);
       if (current) {
-        if (wasStatusControl) current.querySelector<HTMLElement>('[data-status-subject]')?.focus();
+        if (focus.pill) {
+          const pills = Array.from(current.querySelectorAll<HTMLElement>('[data-remove-blocker]'));
+          (pills.find(node => node.dataset.removeBlocker === focus.pill) ?? pills[focus.pillIndex] ?? current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
+        } else if (focus.status) current.querySelector<HTMLElement>('[data-status-subject]')?.focus();
+        else if (focus.summary) current.querySelector<HTMLElement>('.blocker-toggle')?.focus();
+        else if (focus.add || focus.blockerSelect) current.querySelector<HTMLElement>('[data-blocker-subject]')?.focus();
+        else if (focus.ratings) current.querySelector<HTMLElement>('.rating-detail-toggle')?.focus();
+        else if (focus.label) Array.from(current.querySelectorAll<HTMLElement>('[aria-label]')).find(node => node.getAttribute('aria-label') === focus.label)?.focus();
         return;
       }
-      const next = rows.find(row => row.dataset.subject === neighbour);
-      if (next) { next.tabIndex = -1; next.focus(); }
+      const next = rows.find(row => row.dataset.subject === focus.neighbour);
+      if (next) { if (ownStatus) next.querySelector<HTMLElement>('[data-status-subject]')?.focus(); else { next.tabIndex = -1; next.focus(); } }
       else document.querySelector<HTMLElement>('.done-items summary')?.focus();
     }, 0);
   };
-  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focusedRow = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.order li[data-subject]'); const focusedSubject = focusedRow?.dataset.subject; const focusedStatus = (document.activeElement as HTMLElement | null)?.dataset.statusSubject === focusedSubject; const focusRows = Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')); const focusIndex = focusRows.findIndex(row => row.dataset.subject === focusedSubject); const focusNext = focusIndex < 0 ? undefined : focusRows[focusIndex + 1]?.dataset.subject ?? focusRows[focusIndex - 1]?.dataset.subject; const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if (focusedSubject) focusAfterRefresh(focusedSubject, focusNext, focusedStatus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); const focusedField = (document.activeElement as HTMLElement | null)?.dataset.persistFocus; setBoard(next); if (focusedField) setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-persist-focus="${focusedField}"]`)?.focus(); }, 0); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
+  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focus = captureFocus(); const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if ((focus.subject && !ownStatusPending) || focus.field) focusAfterRefresh(focus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => {
@@ -367,7 +401,7 @@ export default function App() {
     const newest = known[known.length - 1];
     if (newest && !boardId()) showBoard(newest.id);
   };
-  const switchBoard = (id: string) => { if (!busy()) void run(async () => { setProposalKey(''); pendingAdd = null; setAddError(''); setAddSuccess(''); showBoard(id); await finishImport(id); await refresh(id); }); };
+  const switchBoard = (id: string) => { if (!busy()) void run(async () => { setProposalKey(''); setLegacyNotice(''); pendingAdd = null; setAddError(''); setAddSuccess(''); showBoard(id); await finishImport(id); await refresh(id); }); };
   onMount(() => {
     window.addEventListener('focus', comeBack);
     window.addEventListener('blur', leftPage);
@@ -378,7 +412,7 @@ export default function App() {
     // a kept board stays shown, else the newest; the Board choice switches between them.
     void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
-  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); clearTimeout(eventRefreshTimer); });
+  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); document.removeEventListener('focusin', countFocus, true); clearTimeout(eventRefreshTimer); });
   const activeItems = () => board()?.items.filter(item => !item.gone && item.status?.value !== 'done') ?? [];
   const doneItems = () => board()?.items.filter(item => !item.gone && item.status?.value === 'done') ?? [];
   const overviewItems = () => {
@@ -390,30 +424,59 @@ export default function App() {
   };
   const blockersFor = (subject: string) => board()?.blockers?.filter(row => row.blocked === subject) ?? [];
   const unlocksFor = (subject: string) => board()?.blockers?.filter(row => row.blocker === subject) ?? [];
+  const wouldCycle = (blocker: string, blocked: string) => {
+    const seen = new Set<string>();
+    const pending = [blocked];
+    while (pending.length) {
+      const current = pending.pop()!;
+      if (current === blocker) return true;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      for (const row of board()?.blockers ?? []) if (row.blocker === current) pending.push(row.blocked);
+    }
+    return false;
+  };
   const blockerSummary = (subject: string) => {
     const rows = blockersFor(subject);
     const first = rows[0] && item$(rows[0].blocker)?.title;
     return first ? `blocked by ${first}${rows.length > 2 ? ` +${rows.length - 1}` : rows.length === 2 ? `, ${item$(rows[1].blocker)?.title ?? 'another item'}` : ''}` : '';
   };
+  const blockerName = (subject: string) => item$(subject)?.title ?? 'that item';
+  const blockerRefusal = (code: string) => {
+    if (code === 'conflict') return 'Someone changed the blockers at the same moment. Try again.';
+    if (code.startsWith('item_not_on_board:')) return `${blockerName(code.slice('item_not_on_board:'.length))} is no longer on this board.`;
+    if (code.startsWith('item_done:')) return `${blockerName(code.slice('item_done:'.length))} is done. Set it back before adding a blocker.`;
+    if (code.startsWith('blocker_limit:1024:')) return `This board has reached its limit of 1024 blockers; ${code.slice('blocker_limit:1024:'.length)} are hidden while done or gone.`;
+    if (code.startsWith('blocker_cycle:')) {
+      const [path, hidden] = code.slice('blocker_cycle:'.length).split(';hidden:');
+      const names = path.split(' -> ').map(blockerName).join(' → ');
+      const reason = hidden?.match(/^(.*?) -> (.*?):(done|gone):(.+)$/);
+      return `That makes a circle: ${names}.${reason ? ` ${blockerName(reason[1])} blocks ${blockerName(reason[2])} is hidden while ${blockerName(reason[4])} is ${reason[3]}.` : ''}`;
+    }
+    return `Could not change blocker: ${code}`;
+  };
   const setBlocker = async (blocker: string, blocked: string, present: boolean) => {
+    const focus = captureFocus();
     try {
       await call<null>('set-blocker', { board: boardId(), blocker, blocked, present });
       setBlockerNotice({ subject: blocked, text: present ? 'Blocker added.' : 'Blocker removed.', error: false });
       await refresh();
+      if (present) setPickedBlocker(choices => ({ ...choices, [blocked]: '' }));
+      focusAfterRefresh(focus);
     } catch (reason) {
       const code = failureCode(reason);
-      setBlockerNotice({ subject: blocked, text: code.startsWith('blocker_cycle:') ? `That makes a circle: ${code.slice('blocker_cycle:'.length).replaceAll(' -> ', ' → ')}.` : code.startsWith('item_not_on_board:') ? `Item ${code.slice('item_not_on_board:'.length)} is no longer on this board.` : code === 'blocker_limit:1024' ? 'This board has reached its limit of 1024 blockers.' : `Could not change blocker: ${code}`, error: true });
+      setBlockerNotice({ subject: blocked, text: blockerRefusal(code), error: true });
     }
   };
   const BlockerControl = (props: { subject: string }) => <details class="blocker-control" open={openBlocker() === props.subject}>
     <summary class="blocker-toggle" onClick={event => { event.preventDefault(); setOpenBlocker(openBlocker() === props.subject ? '' : props.subject); }}>Blocked by…</summary>
     <Show when={openBlocker() === props.subject}><div class="blocker-editor">
-      <label>Choose blocker <select data-blocker-subject={props.subject} aria-label={`Blocked by for ${item$(props.subject)?.title ?? 'item'}`} value="" onChange={event => { const chosen = event.currentTarget.value; if (chosen) void setBlocker(chosen, props.subject, true); event.currentTarget.value = ''; }}><option value="">Choose an item</option><For each={activeItems().filter(entry => entry.subject !== props.subject && !blockersFor(props.subject).some(row => row.blocker === entry.subject))}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label>
-      <div class="blocker-pills"><For each={blockersFor(props.subject)}>{row => <span class="tag blocker-pill">{item$(row.blocker)?.title ?? row.blocker} <button type="button" aria-label={`Remove ${item$(row.blocker)?.title ?? row.blocker} as blocker of ${item$(props.subject)?.title ?? 'item'}`} onClick={() => void setBlocker(row.blocker, props.subject, false)}>Remove</button></span>}</For></div>
+      <div class="blocker-picker"><label>Choose blocker <select data-blocker-subject={props.subject} aria-label={`Blocked by for ${item$(props.subject)?.title ?? 'item'}`} value={pickedBlocker()[props.subject] ?? ''} onChange={event => setPickedBlocker(choices => ({ ...choices, [props.subject]: event.currentTarget.value }))} onKeyDown={event => { if (event.key === 'Enter' && event.currentTarget.value) { event.preventDefault(); void setBlocker(event.currentTarget.value, props.subject, true); } }}><option value="">Choose an item</option><For each={activeItems().filter(entry => entry.subject !== props.subject && !blockersFor(props.subject).some(row => row.blocker === entry.subject) && !wouldCycle(entry.subject, props.subject))}>{entry => <option value={entry.subject}>{entry.title}</option>}</For></select></label><button type="button" class="blocker-add" disabled={!pickedBlocker()[props.subject]} onClick={() => { const chosen = pickedBlocker()[props.subject]; if (chosen) void setBlocker(chosen, props.subject, true); }}>Add</button></div>
+      <div class="blocker-pills"><For each={blockersFor(props.subject)}>{row => <span class="tag blocker-pill">{item$(row.blocker)?.title ?? row.blocker} <button type="button" data-remove-blocker={row.blocker} aria-label={`Remove ${item$(row.blocker)?.title ?? row.blocker} as blocker of ${item$(props.subject)?.title ?? 'item'}`} onClick={() => void setBlocker(row.blocker, props.subject, false)}>Remove</button></span>}</For></div>
       <Show when={blockerNotice()?.subject === props.subject ? blockerNotice() : null}>{notice => <p role={notice().error ? 'alert' : 'status'} class="blocker-notice">{notice().text}</p>}</Show>
     </div></Show>
   </details>;
-  const BlockerSummary = (props: { subject: string }) => <Show when={Boolean(blockerSummary(props.subject) || unlocksFor(props.subject).length)}><small class="blocker-summary"><Show when={blockerSummary(props.subject)}>{summary => <span>{summary()}</span>}</Show><Show when={unlocksFor(props.subject).length}>{count => <span>unlocks {count()}</span>}</Show></small></Show>;
+  const BlockerSummary = (props: { subject: string }) => <Show when={Boolean(blockerSummary(props.subject) || unlocksFor(props.subject).length)}><small class="blocker-summary"><Show when={blockerSummary(props.subject)}>{summary => <span>{summary()}</span>}</Show><Show when={blockerSummary(props.subject) && unlocksFor(props.subject).length}>{' '}</Show><Show when={unlocksFor(props.subject).length}>{count => <span>unlocks {count()}</span>}</Show></small></Show>;
   const statusLabel = (value: string | undefined) => ({ none: 'No status', 'start-requested': 'Start requested', 'in-progress': 'In progress', done: 'Done' }[value ?? 'none'] ?? 'No status');
   const statusBy = (status: ItemStatus | null | undefined) => {
     if (!status) return '';
@@ -421,24 +484,22 @@ export default function App() {
     const when = new Date(status.at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
     return `${status.value === 'none' ? 'set back by' : 'by'} ${who}, ${when}`;
   };
-  const setStatus = (subject: string, value: string) => run(async () => {
-    lastFocusedField = null;
-    const actionFocus = document.activeElement;
+  const setStatus = (subject: string, value: string) => {
+    const focus = captureFocus();
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'));
     const index = rows.findIndex(row => row.dataset.subject === subject);
-    const next = index < 0 ? undefined : rows[index + 1]?.dataset.subject ?? rows[index - 1]?.dataset.subject;
-    await call<null>('set-status', { board: boardId(), subject, status: value });
-    await refresh();
-    setTimeout(() => {
-      if (lastFocusedField) { if (document.activeElement === document.body || document.activeElement?.closest?.('.done-items')) document.querySelector<HTMLElement>(`[data-persist-focus="${lastFocusedField}"]`)?.focus(); return; }
-      const target = value === 'done' ? next : subject;
-      const focusedTarget = (document.activeElement as HTMLElement | null)?.closest?.('.order li[data-subject]')?.getAttribute('data-subject') === target;
-      if (document.activeElement !== document.body && document.activeElement !== actionFocus && !focusedTarget) return;
-      const control = Array.from(document.querySelectorAll<HTMLElement>('.order li [data-status-subject]'))
-        .find(node => node.dataset.statusSubject === target);
-      (control ?? document.querySelector<HTMLElement>('.done-items summary'))?.focus();
-    }, 0);
-  });
+    focus.subject = subject;
+    focus.status = true;
+    focus.neighbour = index < 0 ? undefined : rows[index + 1]?.dataset.subject ?? rows[index - 1]?.dataset.subject;
+    ownStatusPending = true;
+    return run(async () => {
+      try {
+        await call<null>('set-status', { board: boardId(), subject, status: value });
+        await refresh();
+        focusAfterRefresh(focus, true);
+      } finally { ownStatusPending = false; }
+    });
+  };
   function StatusControl(props: { subject: string }) {
     const entry = () => item(props.subject);
     return <Show when={entry()?.status?.value && entry()?.status?.value !== 'none'} fallback={<input type="button" class="start-work" value="Start work" data-status-subject={props.subject} disabled={busy()} onClick={() => void setStatus(props.subject, 'start-requested')} />}>
@@ -558,9 +619,9 @@ export default function App() {
         <h2>Add item</h2>
         <p class="hint">Add work directly to this board. It stays here when you reload the source.</p>
         <form noValidate onSubmit={event => { event.preventDefault(); void addItem(); }}>
-          <label>Title <input data-persist-focus="new-title" onFocus={() => { lastFocusedField = "new-title"; }} value={newTitle()} maxLength={200} required onInput={event => { setNewTitle(event.currentTarget.value); setAddSuccess(''); }} /></label>
-          <label>Body (optional) <textarea data-persist-focus="new-body" onFocus={() => { lastFocusedField = "new-body"; }} value={newBody()} onInput={event => { setNewBody(event.currentTarget.value); setAddSuccess(''); }} /></label>
-          <label>Link (optional) <input data-persist-focus="new-link" onFocus={() => { lastFocusedField = "new-link"; }} type="url" value={newLink()} onInput={event => { setNewLink(event.currentTarget.value); setAddSuccess(''); }} /></label>
+          <label>Title <input data-persist-focus="new-title" value={newTitle()} maxLength={200} required onInput={event => { setNewTitle(event.currentTarget.value); setAddSuccess(''); }} /></label>
+          <label>Body (optional) <textarea data-persist-focus="new-body" value={newBody()} onInput={event => { setNewBody(event.currentTarget.value); setAddSuccess(''); }} /></label>
+          <label>Link (optional) <input data-persist-focus="new-link" type="url" value={newLink()} onInput={event => { setNewLink(event.currentTarget.value); setAddSuccess(''); }} /></label>
           <button type="submit" disabled={busy() || !newTitle().trim()}>Add item</button>
         </form>
         <Show when={addError()}>{message => <p role="alert" class="error">{message()}</p>}</Show>
@@ -589,7 +650,7 @@ export default function App() {
         <Show when={doneItems().length}>{count => <details class="done-items"><summary>Done ({count()})</summary><ul><For each={doneItems().map(entry => entry.subject)}>{subject => <li><Title text={item(subject)?.title ?? 'Item'} /> <span class="tag status-pill">Done</span><small>{statusBy(item(subject)?.status)}</small><select class="status-choice status-pill" data-status-subject={subject} aria-label={`Set back ${item(subject)?.title ?? 'item'}`} value="done" disabled={busy()} onChange={event => void setStatus(subject, event.currentTarget.value)}><option value="done">Set back…</option><option value="none">No status</option><option value="start-requested">Start requested</option><option value="in-progress">In progress</option></select></li>}</For></ul></details>}</Show>
       </section>
       <section class="panel" aria-label="Proposals"><h2>Proposals</h2><p class="hint">Ask a permitted agent for new work. Review each draft in Attitudes; only what you confirm joins the order.</p><label>Proposal profile <input value={proposalProfile()} onInput={event => { setProposalKey(''); setProposalProfile(event.currentTarget.value); }} /></label><label>What work should the agent suggest? <textarea value={proposalPrompt()} onInput={event => { setProposalKey(''); setProposalPrompt(event.currentTarget.value); }} /></label><button disabled={busy() || !proposalProfile().trim() || !proposalPrompt().trim()} onClick={requestProposals}>Ask for proposals</button><ul class="proposals"><For each={current().proposals ?? []}>{proposal => <li><strong>{proposal.title}</strong><p>{proposal.body}</p><Show when={proposal.status === 'pending'} fallback={<small>Not sent for review. Approve triage proposals in Attitudes, then return to retry.</small>}><small>Waiting for your decision</small><a href={attitudesDraftsUrl()}>Accept or drop in Attitudes</a></Show></li>}</For></ul></section>
-<section class="grid"><div class="panel"><h2>Order</h2><Show when={unplaced().length}>{count => <p class="hint">{count()} {count() === 1 ? 'item' : 'items'} not placed yet: compare {count() === 1 ? 'it' : 'them'}, or score {count() === 1 ? 'it' : 'them'} on the board. <a href={ratingUrl()}>Open Rating</a>.</p>}</Show><ol class="order"><For each={stableOrder}>{row => <li data-subject={row.subject} class={movement()[row.subject] ? "moved" : ""} onDragOver={event => { if (event.dataTransfer?.types.includes(ORDER_DRAG)) event.preventDefault(); }} onDrop={event => orderDrop(event, row.subject)}><div class="order-heading"><LinkBack link={item(row.subject)?.link}><Title text={itemLabel(row.subject, row.title)} /></LinkBack>{orderControls(row.subject, row.title)}<StatusControl subject={row.subject} /></div><BlockerSummary subject={row.subject} /><BlockerControl subject={row.subject} /><Show when={orderNotice()?.subject === row.subject}><p id={`order-draft-${row.subject}`} role="status" class="draft-notice">{orderNotice()?.text} <Show when={orderNotice()?.text.includes("can't")}><a href={attitudesSpaceUrl()}>Attitudes</a></Show></p></Show><span class="tag">{row.certainty}</span><For each={carriedFor(row.subject)}>{value => <small>{carriedLink(value)}</small>}</For><small>{row.comparisons} {row.comparisons === 1 ? "comparison" : "comparisons"}</small><Show when={movement()[row.subject]}>{distance => <small role="status">Moved {distance() > 0 ? "up" : "down"} {Math.abs(distance())} {Math.abs(distance()) === 1 ? "place" : "places"}</small>}</Show><button id={`ratings-${row.subject}`} class="rating-detail-toggle" aria-expanded={openDetail() === row.subject} onClick={() => showDetail(row.subject)}>Ratings for {row.title}</button><Show when={openDetail() === row.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For><For each={stableUnplaced}>{entry => <li class="unplaced" data-subject={entry.subject} onDragOver={event => { if (event.dataTransfer?.types.includes(ORDER_DRAG)) event.preventDefault(); }} onDrop={event => orderDrop(event, entry.subject)}><div class="order-heading"><LinkBack link={entry.link}><Title text={itemLabel(entry.subject, entry.title)} /></LinkBack>{orderControls(entry.subject, entry.title)}<StatusControl subject={entry.subject} /></div><BlockerSummary subject={entry.subject} /><BlockerControl subject={entry.subject} /><Show when={orderNotice()?.subject === entry.subject}><p id={`order-draft-${entry.subject}`} role="status" class="draft-notice">{orderNotice()?.text} <Show when={orderNotice()?.text.includes("can't")}><a href={attitudesSpaceUrl()}>Attitudes</a></Show></p></Show><span class="tag">not placed yet</span><For each={carriedFor(entry.subject)}>{value => <small>{carriedLink(value)}</small>}</For><button id={`ratings-${entry.subject}`} class="rating-detail-toggle" aria-expanded={openDetail() === entry.subject} onClick={() => showDetail(entry.subject)}>Ratings for {entry.title}</button><Show when={openDetail() === entry.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: [] }); await refresh(); })}>Run comparer</button><button disabled={busy()} onClick={runPairs}>Run up to 20 pairs</button></Show><Show when={activeItems().length > 1}><div class="compare"><h3>Compare two items</h3><label>First item <select aria-label="First item" value={compareA()} onChange={event => setCompareA(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{itemLabel(entry.subject, entry.title)}</option>}</For></select></label><label>Second item <select aria-label="Second item" value={compareB()} onChange={event => setCompareB(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{itemLabel(entry.subject, entry.title)}</option>}</For></select></label><div><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer first: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'a')}>Prefer first</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer second: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'b')}>Prefer second</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Equal: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'equal')}>Equal</button></div></div></Show></div>
+<section class="grid"><div class="panel"><h2>Order</h2><Show when={unplaced().length}>{count => <p class="hint">{count()} {count() === 1 ? 'item' : 'items'} not placed yet: compare {count() === 1 ? 'it' : 'them'}, or score {count() === 1 ? 'it' : 'them'} on the board. <a href={ratingUrl()}>Open Rating</a>.</p>}</Show><ol class="order"><For each={stableOrder}>{row => <li data-subject={row.subject} class={movement()[row.subject] ? "moved" : ""} onDragOver={event => { if (event.dataTransfer?.types.includes(ORDER_DRAG)) event.preventDefault(); }} onDrop={event => orderDrop(event, row.subject)}><div class="order-heading"><LinkBack link={item(row.subject)?.link}><Title text={itemLabel(row.subject, row.title)} /></LinkBack>{orderControls(row.subject, row.title)}<StatusControl subject={row.subject} /></div><BlockerSummary subject={row.subject} /><Show when={openDetail() === row.subject}><BlockerControl subject={row.subject} /></Show><Show when={orderNotice()?.subject === row.subject}><p id={`order-draft-${row.subject}`} role="status" class="draft-notice">{orderNotice()?.text} <Show when={orderNotice()?.text.includes("can't")}><a href={attitudesSpaceUrl()}>Attitudes</a></Show></p></Show><span class="tag">{row.certainty}</span><For each={carriedFor(row.subject)}>{value => <small>{carriedLink(value)}</small>}</For><small>{row.comparisons} {row.comparisons === 1 ? "comparison" : "comparisons"}</small><Show when={movement()[row.subject]}>{distance => <small role="status">Moved {distance() > 0 ? "up" : "down"} {Math.abs(distance())} {Math.abs(distance()) === 1 ? "place" : "places"}</small>}</Show><button id={`ratings-${row.subject}`} class="rating-detail-toggle" aria-expanded={openDetail() === row.subject} onClick={() => showDetail(row.subject)}>Ratings for {row.title}</button><Show when={openDetail() === row.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For><For each={stableUnplaced}>{entry => <li class="unplaced" data-subject={entry.subject} onDragOver={event => { if (event.dataTransfer?.types.includes(ORDER_DRAG)) event.preventDefault(); }} onDrop={event => orderDrop(event, entry.subject)}><div class="order-heading"><LinkBack link={entry.link}><Title text={itemLabel(entry.subject, entry.title)} /></LinkBack>{orderControls(entry.subject, entry.title)}<StatusControl subject={entry.subject} /></div><BlockerSummary subject={entry.subject} /><Show when={openDetail() === entry.subject}><BlockerControl subject={entry.subject} /></Show><Show when={orderNotice()?.subject === entry.subject}><p id={`order-draft-${entry.subject}`} role="status" class="draft-notice">{orderNotice()?.text} <Show when={orderNotice()?.text.includes("can't")}><a href={attitudesSpaceUrl()}>Attitudes</a></Show></p></Show><span class="tag">not placed yet</span><For each={carriedFor(entry.subject)}>{value => <small>{carriedLink(value)}</small>}</For><button id={`ratings-${entry.subject}`} class="rating-detail-toggle" aria-expanded={openDetail() === entry.subject} onClick={() => showDetail(entry.subject)}>Ratings for {entry.title}</button><Show when={openDetail() === entry.subject}><div class="row-detail">{detailTable()}</div></Show></li>}</For></ol><Show when={current()['comparer-profile']}><button disabled={busy()} onClick={() => run(async () => { await call<string>('run-comparer', { board: boardId(), lens: lens(), skip: [] }); await refresh(); })}>Run comparer</button><button disabled={busy()} onClick={runPairs}>Run up to 20 pairs</button></Show><Show when={activeItems().length > 1}><div class="compare"><h3>Compare two items</h3><label>First item <select aria-label="First item" value={compareA()} onChange={event => setCompareA(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{itemLabel(entry.subject, entry.title)}</option>}</For></select></label><label>Second item <select aria-label="Second item" value={compareB()} onChange={event => setCompareB(event.currentTarget.value)}><option value="">Choose an item</option><For each={activeItems()}>{entry => <option value={entry.subject}>{itemLabel(entry.subject, entry.title)}</option>}</For></select></label><div><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer first: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'a')}>Prefer first</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Prefer second: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'b')}>Prefer second</button><button disabled={busy() || !compareA() || !compareB() || compareA() === compareB()} aria-label={`Equal: ${activeItems().find(item => item.subject === compareA())?.title ?? "first item"} and ${activeItems().find(item => item.subject === compareB())?.title ?? "second item"}`} onClick={() => compare(compareA(), compareB(), 'equal')}>Equal</button></div></div></Show></div>
       <div class="panel"><h2>Rating</h2><label>Add dimension <input value={dimensionName()} onInput={event => setDimensionName(event.currentTarget.value)} /></label><button disabled={busy() || !dimensionName().trim()} onClick={() => run(async () => { await call<string>('add-dimension', { board: boardId(), name: dimensionName(), direction: 'value', weight: 1000 }); setDimensionName(''); await refresh(); })}>Add</button><Show when={current()['rater-profile']}><button disabled={busy()} onClick={runAllRaters}>Run raters for all items</button></Show><Show when={current()['rater-profile'] && current()['comparer-profile']}><button disabled={busy()} onClick={runUntilPlaced}>Run until placed</button></Show><div class="items"><For each={activeItems()}>{entry => <article id={`item-${entry.subject}`}><LinkBack link={entry.link}><Title text={entry.title} /></LinkBack><p>{entry.body}</p><div class="carried-values"><For each={carriedFor(entry.subject)}>{value => <small>{carriedLink(value)}</small>}</For></div><Show when={ratingNotice()?.subject === entry.subject}><p id={`rating-draft-${entry.subject}`} role="status" class="draft-notice">{ratingNotice()?.text} <Show when={ratingNotice()?.text.includes("can't")}><a href={attitudesSpaceUrl()}>Attitudes</a></Show></p></Show><Show when={current().dimensions.some(dimension => dimension.name === 'effort')} fallback={<p><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong> · Score {formatScore(rating(entry.subject)?.score)}</p>}><p class="rating-badges"><span class="tag"><strong>{rating(entry.subject)?.quadrant ?? 'Unrated'}</strong></span><Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><span class="tag">Effort {formatScore(rating(entry.subject)?.cost)}</span></Show><span class="tag">{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'} {formatScore(rating(entry.subject)?.score)}</span><Show when={missingScore(rating(entry.subject))}>{missing => <span class="tag">Missing {missing()}</span>}</Show></p></Show><For each={current().dimensions.filter(rateable)}>{dimension => <label>{dimension.name} <select aria-label={`${entry.title}: ${dimension.name}`} onChange={event => { if (event.currentTarget.value) void rate(entry.subject, dimension.id, Number(event.currentTarget.value)); }}><option value="">Rate…</option><For each={[1,2,3,4,5,6,7,8,9]}>{value => <option value={value * 1000}>{value}</option>}</For></select></label>}</For><Show when={current()['rater-profile']}><button disabled={busy()} onClick={() => run(async () => { for (const dimension of current().dimensions.filter(rateable)) { try { await runRater(entry.subject, dimension.id); } catch (reason) { if (failureCode(reason) !== 'claim-held') throw reason; } } await refresh(); })}>Run rater</button></Show></article>}</For></div><Show when={current().items.some(entry => entry.gone)}><h3>Gone from source</h3><ul><For each={current().items.filter(entry => entry.gone)}>{entry => <li>{entry.title}</li>}</For></ul></Show></div></section>
       <section class="panel" aria-label="Top, tested"><h2>Top, tested</h2><Show when={error() && failedTestTop.current === 'host' ? null : current()['test-issue']}>{issue => <p role={error() && failedTestTop.current !== 'err' ? undefined : 'alert'} class="error"><Show when={issue().includes('not_granted')} fallback={errorMessage(issue(), true)}>Approve deliberation's access to triage items in <a href={attitudesUrl()}>Attitudes</a>, then try again.</Show></p>}</Show><ul class="tested"><For each={current().tested}>{row => <li><strong>{item$(row.subject)?.title ?? 'Unknown item'}</strong> <span>{row.answer === null ? 'no answer yet' : `answer ${(row.answer / 1000).toFixed(2)}`}</span><Show when={row['holds-up'] !== null}><span> holds up {((row['holds-up'] as number) / 1000).toFixed(1)}</span></Show> <a href={deliberationQuestionUrl(row.question)}>Open in Deliberation</a><Show when={row['judge-waiting']}><small class="judge-waiting">Waiting for Jev. Enable judge-claim and judge-edge for this space in <a href={attitudesSpaceUrl()}>Attitudes</a>; no further click is needed.</small></Show></li>}</For></ul><button disabled={busy()} onClick={() => run(async () => { try { const result = await window.watane.call('api.test-top', { board: boardId() }); if ('err' in result) { failedTestTop.current = 'err'; throw new Error(result.err); } } catch (reason) { if (failedTestTop.current !== 'err') failedTestTop.current = 'host'; await refresh().catch(() => undefined); if (failedTestTop.current === 'err' && String(reason).includes('not_granted') && board()?.['test-issue']?.includes('not_granted')) return; throw reason; } await refresh(); }, 'test-top')}>{current().tested.length || current()['test-issue'] ? 'Test the top again' : 'Test the top'}</button></section>
       <section class="panel" aria-label="Worklist"><h2>Worklist</h2><ol class="work"><For each={current().work}>{work => <li><button onClick={() => document.getElementById(`item-${work.subject}`)?.scrollIntoView()}>{work.need}: {item(work.subject)?.title ?? 'Unknown item'}<Show when={work.other}>{other => <> ↔ {item(other())?.title ?? 'Unknown item'}</>}</Show></button><p>{work.reason}</p><small>{work.source} · priority {(work.priority / 1000).toFixed(2)}</small><Show when={work.source === 'deliberation'}><p><strong>crux</strong></p><Show when={current().tested.find(row => row.subject === work.subject)} fallback={<a href={deliberationUrl()}>Open in Deliberation</a>}>{tested => <a href={deliberationQuestionUrl(tested().question)}>Open in Deliberation</a>}</Show></Show><Show when={work.source === 'deliberation' ? null : work.other}>{other => <div class="compare"><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Prefer ${item(work.subject)?.title ?? 'Unknown item'} over ${item(other())?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'a')}>Prefer {item(work.subject)?.title ?? 'Unknown item'}</button><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Prefer ${item(other())?.title ?? 'Unknown item'} over ${item(work.subject)?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'b')}>Prefer {item(other())?.title ?? 'Unknown item'}</button><button disabled={busy() || !item(work.subject) || !item(other())} aria-label={`Equal: ${item(work.subject)?.title ?? 'Unknown item'} and ${item(other())?.title ?? 'Unknown item'}`} onClick={() => compare(work.subject, other(), 'equal')}>Equal</button></div>}</Show></li>}</For></ol></section>

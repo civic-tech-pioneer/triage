@@ -27,6 +27,7 @@ it.each(['before', 'after', 'mixed'])('s636_ac3_f_itm_9_events_%s_keep_note_numb
     if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
     if (name === 'api.continue-import') return { ok: true };
     if (name === 'api.get') return { ok: structuredClone(board) };
+    if (name === 'api.inspect-ratings') return { ok: [] };
     if (name === 'api.set-blocker') {
       await gate;
       const request = args as { blocker: string; blocked: string };
@@ -39,9 +40,12 @@ it.each(['before', 'after', 'mixed'])('s636_ac3_f_itm_9_events_%s_keep_note_numb
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelectorAll('.order li[data-subject]')).toHaveLength(2));
   const row = host.querySelector<HTMLElement>('.order li[data-subject="b"]')!;
-  row.querySelector<HTMLButtonElement>('.blocker-toggle')!.click();
+  row.querySelector<HTMLButtonElement>('.rating-detail-toggle')!.click();
+  row.querySelector<HTMLElement>('.blocker-toggle')!.click();
   const select = row.querySelector<HTMLSelectElement>('[data-blocker-subject]')!;
   select.value = 'a'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  select.focus();
+  row.querySelector<HTMLButtonElement>('.blocker-add')!.click();
   if (order !== 'after') handler({ type: 'event', function: 'board-changed' });
   release();
   await vi.waitFor(() => expect(row.textContent).toContain('Blocker added.'));
@@ -57,6 +61,7 @@ it.each(['before', 'after', 'mixed'])('s636_ac3_f_itm_9_events_%s_keep_note_numb
   expect(row.textContent).toContain('blocked by Repair bridge'); // F-OUT-2
   expect(title.value).toBe('42');
   expect(note.value).toBe('A note after the action');
+  expect(document.activeElement).toBe(select); // F-ITM-9: change events keep focus on the row's control.
   dispose();
 });
 

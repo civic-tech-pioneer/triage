@@ -17,7 +17,11 @@ function mount(current: Board) {
   window.watane = { on: vi.fn(handler => { eventHandler = handler; }), call: vi.fn(async (name: string, args: unknown) => {
     if (name === 'api.list-boards') return { ok: [{ id: current.id, space: current.space, source: current.source }] };
     if (name === 'api.continue-import') return { ok: true };
-    if (name === 'api.get') return { ok: structuredClone(current) };
+    if (name === 'api.get') {
+      const visible = structuredClone(current);
+      visible.blockers = visible.blockers?.filter(row => [row.blocker, row.blocked].every(id => visible.items.some(item => item.subject === id && !item.gone && item.status?.value !== 'done')));
+      return { ok: visible };
+    }
     if (name === 'api.inspect-ratings') return { ok: [] };
     if (name === 'api.set-blocker') {
       const request = args as { blocker: string; blocked: string; present: boolean };
@@ -101,7 +105,7 @@ it('s636_f1_5_own_and_agent_pill_removal_keep_focus_in_row', async () => {
   current.items[1].status = { value: 'done', by: 'agent:builder', at: 3 };
   view.event();
   await vi.waitFor(() => expect(removals()).toHaveLength(1));
-  expect(document.activeElement).toBe(row().querySelector('[data-blocker-subject]'));
+  await vi.waitFor(() => expect(document.activeElement).toBe(row().querySelector('[data-blocker-subject]')));
   view.dispose();
 });
 

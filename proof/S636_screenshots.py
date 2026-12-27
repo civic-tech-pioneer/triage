@@ -15,10 +15,12 @@ const board = {
  items:[
   {subject:'a',title:'Repair bridge',body:'Make the crossing safe.',link:'https://example.org/plan#L2',gone:false,status:null},
   {subject:'b',title:'Restore lights',body:'The lamps are failing.',link:'https://example.org/plan#L4',gone:false,status:null},
-  {subject:'c',title:'Paint signs',body:'Improve visibility.',link:'https://example.org/plan#L6',gone:false,status:null}
- ],blockers:[{blocker:'a',blocked:'b',by:'agent:builder',at:1735272000000}],proposals:[],dimensions:[{id:'importance',name:'importance'},{id:'effort',name:'effort'}],
+  {subject:'c',title:'Paint signs',body:'Improve visibility.',link:'https://example.org/plan#L6',gone:false,status:null},
+  {subject:'d',title:'Clear drains',body:'Stop flooding.',link:'https://example.org/plan#L8',gone:false,status:null},
+  {subject:'e',title:'Repair steps',body:'Make access safe.',link:'https://example.org/plan#L10',gone:false,status:null}
+ ],blockers:[{blocker:'a',blocked:'b',by:'agent:builder',at:1735272000000},{blocker:'d',blocked:'b',by:'page',at:1735272000001},{blocker:'e',blocked:'b',by:'page',at:1735272000002},{blocker:'b',blocked:'c',by:'page',at:1735272000003}],proposals:[],dimensions:[{id:'importance',name:'importance'},{id:'effort',name:'effort'}],
  ratings:[{subject:'a',score:5.4,quadrant:'do',cost:2,missing:[]},{subject:'b',score:4.2,quadrant:'schedule',cost:3,missing:[]}],
- order:[{subject:'a',title:'Repair bridge','score-milli':820,certainty:'likely',comparisons:2},{subject:'b',title:'Restore lights','score-milli':680,certainty:'likely',comparisons:1},{subject:'c',title:'Paint signs','score-milli':500,certainty:'likely',comparisons:1}],
+ order:[{subject:'a',title:'Repair bridge','score-milli':820,certainty:'likely',comparisons:2},{subject:'b',title:'Restore lights','score-milli':680,certainty:'likely',comparisons:1},{subject:'c',title:'Paint signs','score-milli':500,certainty:'likely',comparisons:1},{subject:'d',title:'Clear drains','score-milli':470,certainty:'likely',comparisons:1},{subject:'e',title:'Repair steps','score-milli':450,certainty:'likely',comparisons:1}],
  work:[], 'rater-profile':null,'comparer-profile':null,population:'people-first',basis:'both',
  'import-pending':0,'test-issue':null,'deliberation-roles':[],tested:[],carried:[],
  'legacy-confirmed':0,'legacy-holds':0,'legacy-pending':false,'legacy-updating':false,'legacy-issue':null,'triage-voice':'agent:local/triage'
@@ -51,9 +53,18 @@ def main():
                 page = context.new_page()
                 page.goto(f'http://127.0.0.1:{PORT}/')
                 row = page.locator('.order li[data-subject="b"]')
-                row.locator('.blocker-toggle').wait_for()
+                row.locator('.rating-detail-toggle').wait_for()
+                summary = row.locator('.blocker-summary')
+                assert 'blocked by Repair bridge' in summary.inner_text()
+                assert '+2' in summary.inner_text()
+                assert 'unlocks 1' in summary.inner_text()
+                assert 'blocked by Repair bridge' in page.locator('.overview').inner_text()
                 page.locator('.order').screenshot(path=str(OUT/f'order-{width}.png'), animations='disabled')
+                row.locator('.rating-detail-toggle').click()
+                row.locator('.blocker-toggle').wait_for()
                 row.locator('.blocker-toggle').click()
+                assert row.locator('.blocker-pill').count() == 3
+                assert row.locator('.blocker-pill button').first.bounding_box()['height'] >= 24
                 row.screenshot(path=str(OUT/f'editor-{width}.png'), animations='disabled')
                 page.locator('.overview').screenshot(path=str(OUT/f'overview-{width}.png'), animations='disabled')
                 context.close()

@@ -496,6 +496,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    only stored prior subjects that the old bridge left stated as the person.
    This "only" covers triage's own paths; another mod with C3's grant and the person's self-state consent may state as `self` through Ranking or Rating directly.
    Any caller of `get`, including another mod, may start a kept-board replay, which writes only in triage's agent voice and configures only triage's judge.
+   Not protected: the 'holds up' count may include a person's own agent-assisted value on a bridged item. It feeds only the count and the Attitudes link, never a retract.
+   Not protected: a person may edit the per-mille when confirming an old triage draft; the source remains triage's, so the reclaim button takes it back.
    Files: `logic/src/lib.rs`, `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`.
    Not protected: a page from another origin can set triage's drag type;
    the person must drop it, and triage checks that the subject is on the board.
@@ -527,6 +529,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: a partial grant (proposal write or item read withheld) passes the
    pre-turn check; the turn is spent and one row waits as `not-sent` until the grant
    is complete (S616 R3.1, #180).
+   Not protected: a self prior stated between use-triage-values' inspect and retract may be taken back.
    Files: `logic/src/lib.rs` (`propose`, `sync_proposals`, `reconcile`,
    `advance_import`), `logic/src/proposals.rs`, `ui-src/src/App.tsx`,
    `proof/S616.py`.

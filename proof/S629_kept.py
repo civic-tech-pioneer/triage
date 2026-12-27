@@ -5,13 +5,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import regress_S345_triage_item_read as stack  # noqa: E402
-from regress_S613_judge import approve, call, confirm  # noqa: E402
+from regress_S613_judge import approve, call, confirm, ok, roots, test_top, wait_for_jev  # noqa: E402
 
 SPACE = "s629-kept"
 LENS = {"population": "people-first"}
@@ -30,6 +31,7 @@ def retry(preview, name, args):
 def main():
     stack.check_pins()
     old = Path(os.environ["TRIAGE_OLD_DIR"]).resolve()
+    os.environ["SYSTEM_ONE_MOD_DIR"] = str(Path(os.environ.get("PROVIDERS_DIR", ROOT.parent)) / "system-one" / "fake")
     with tempfile.TemporaryDirectory(prefix="triage-s629-kept-", dir=ROOT.parent) as directory:
         tmp = Path(directory)
         env = dict(os.environ, WATANE_HOME=str(tmp / "home"))
@@ -38,7 +40,7 @@ def main():
         try:
             board = retry(preview, "api.open-board", {
                 "space": SPACE, "source": "old.md", "markdown": "- Repair bridge\n- Restore lights\n",
-                "rater-profile": None, "comparer-profile": None, "deliberation-roles": [],
+                "rater-profile": None, "comparer-profile": None, "deliberation-roles": ["judge"],
             })
             for _ in range(10):
                 approve(preview, SPACE)
@@ -46,15 +48,33 @@ def main():
                     break
             before = retry(preview, "api.get", {"board": board, "lens": LENS})
             subject = before["items"][0]["subject"]
-            for dimension in before["dimensions"]:
-                if dimension["name"] in ("importance", "urgency", "effort"):
-                    retry(preview, "api.rate", {"board": board, "subject": subject,
-                        "dimension": dimension["id"], "milli": 6000})
+            for item in before["items"]:
+                for dimension in before["dimensions"]:
+                    if dimension["name"] in ("importance", "urgency", "effort"):
+                        retry(preview, "api.rate", {"board": board, "subject": item["subject"],
+                            "dimension": dimension["id"], "milli": 6000})
+            for _ in range(15):
+                if not confirm(preview, SPACE):
+                    break
+            test_top(preview, board, SPACE)
+            for name in ("judge-claim", "judge-edge"):
+                ok(preview, "attitudes", "owner.enable-role", {
+                    "space": SPACE, "identity": "local/deliberation", "name": name, "enabled": True})
+            question = retry(preview, "api.get", {"board": board, "lens": LENS})["tested"][0]["question"]
+            wait_for_jev(preview, SPACE, question)
+            draft = ok(preview, "deliberation", "api.stance", {"space": SPACE,
+                "node": roots(preview, SPACE, question)[0], "per-mille": 100,
+                "basis": "opinion", "mode": "draft"})
+            ok(preview, "attitudes", "owner.confirm", {"space": SPACE, "decisions": [
+                {"id": draft, "action": "confirm", "value": None}]})
+            test_top(preview, board, SPACE)
+            time.sleep(5)
             for _ in range(15):
                 if not confirm(preview, SPACE):
                     break
             before = retry(preview, "api.get", {"board": board, "lens": LENS})
             assert before["items"] and before["ratings"], before
+            assert any(row["holds-up"] is not None for row in before["tested"]), before["tested"]
             saved = (tmp / "triage/.watane-dev.json").read_text()
             shutil.rmtree(tmp / "triage")
             stack.ROOT = ROOT
@@ -77,6 +97,7 @@ def main():
             assert after["items"] == before["items"], (before, after)  # F-AGT-2: stored items survive
             assert after["ratings"][0]["score"] == before["ratings"][0]["score"], (before, after)
             assert after["legacy-confirmed"] >= 1, after  # F-TOP-4: person-confirmed prior stays theirs
+            assert after["legacy-holds"] >= 1, after  # F-TOP-4: confirmed old holds-up stays theirs
             assert any(row["kind"] == "rating score" for row in after["carried"]), after
             lens = {"voices": [], "basis": "both", "weights": []}
             prior_before = retry(preview, "api.get", {"board": board, "lens": LENS})

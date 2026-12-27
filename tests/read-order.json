@@ -327,15 +327,6 @@
       }
     },
     {
-      "call": "api.get",
-      "args": {
-        "board": "board:7785a7ea461677a6",
-        "lens": {
-          "population": "people-first"
-        }
-      }
-    },
-    {
       "call": "api.read-order",
       "args": {
         "board": "board:7785a7ea461677a6"

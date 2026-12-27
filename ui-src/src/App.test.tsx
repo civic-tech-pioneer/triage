@@ -504,14 +504,43 @@ describe('S632 board status', () => {
     dispose();
   });
 
+  it('regress_S632_agent_done_on_focused_row_moves_focus_to_next_row', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, items: [
+      { ...sample.items[0], title: 'Alpha', status: null },
+      { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: { value: 'in-progress', by: 'page', at: 1 } },
+      { subject: 'item:3', title: 'Gamma', body: '', link: '', gone: false, status: null },
+    ], order: [
+      { ...sample.order[0], title: 'Alpha' },
+      { subject: 'item:2', title: 'Beta', 'score-milli': 700, certainty: 'likely', comparisons: 0 },
+      { subject: 'item:3', title: 'Gamma', 'score-milli': 600, certainty: 'likely', comparisons: 0 },
+    ] };
+    let fire = (_event: { type: string; function?: string }) => {};
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: handler => { fire = handler; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    const ctl = () => host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]');
+    await vi.waitFor(() => expect(ctl()).not.toBeNull());
+    ctl()!.focus();
+    current = { ...current,
+      items: current.items.map(item => item.subject === 'item:2' ? { ...item, status: { value: 'done', by: 'agent:builder', at: 2 } } : item),
+      order: current.order.filter(row => row.subject !== 'item:2') };
+    fire({ type: 'event', function: 'board-changed' });
+    await vi.waitFor(() => expect(ctl()).toBeNull());
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect((document.activeElement as HTMLElement | null)?.closest('li')?.dataset.subject).toBe('item:3');
+    dispose();
+  });
+
   it('s632_r1_f1_4_start_work_keeps_focus_in_its_row', async () => {
     localStorage.setItem('triage-board', sample.id);
     let current: Board = { ...sample, items: [sample.items[0], { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: null }], order: [...sample.order, { subject: 'item:2', title: 'Beta', 'score-milli': 600, certainty: 'likely', comparisons: 0 }] };
+    let fire = (_event: { type: string; function?: string }) => {};
     const call = vi.fn(async (name: string, args: { subject?: string; status?: string }) => {
-      if (name === 'api.set-status') current = { ...current, items: current.items.map(item => item.subject === args.subject ? { ...item, status: { value: args.status!, by: 'page', at: 2 } } : item) };
+      if (name === 'api.set-status') { current = { ...current, items: current.items.map(item => item.subject === args.subject ? { ...item, status: { value: args.status!, by: 'page', at: 2 } } : item) }; queueMicrotask(() => fire({ type: 'event', function: 'board-changed' })); }
       return { ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null };
     });
-    window.watane = { call, on: vi.fn() };
+    window.watane = { call, on: handler => { fire = handler; } };
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(host.querySelector('.order li[data-subject="item:2"] .start-work')).not.toBeNull());

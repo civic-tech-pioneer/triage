@@ -175,9 +175,9 @@ export default function App() {
         if (focus.pill) {
           const pills = Array.from(current.querySelectorAll<HTMLElement>('[data-remove-blocker]'));
           const same = pills.find(node => node.dataset.removeBlocker === focus.pill);
+          const select = current.querySelector<HTMLSelectElement>('[data-blocker-subject]');
           if (same) same.focus();
-          else if (ownAction === 'blocker') (pills[focus.pillIndex] ?? current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
-          else (current.querySelector<HTMLSelectElement>('[data-blocker-subject]')?.value ? current.querySelector<HTMLElement>('.blocker-toggle') : current.querySelector<HTMLElement>('[data-blocker-subject]'))?.focus();
+          else ((ownAction === 'blocker' ? pills[focus.pillIndex] : undefined) ?? (select?.value ? current.querySelector<HTMLElement>('.blocker-toggle') : select))?.focus();
         } else if (focus.status) current.querySelector<HTMLElement>('[data-status-subject]')?.focus();
         else if (focus.summary) current.querySelector<HTMLElement>('.blocker-toggle')?.focus();
         else if (focus.add || focus.blockerSelect) current.querySelector<HTMLElement>('[data-blocker-subject]')?.focus();

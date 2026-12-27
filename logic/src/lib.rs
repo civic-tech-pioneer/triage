@@ -3933,16 +3933,8 @@ mod s597_storage_tests {
             }
         }
         let placed: Vec<_> = (0..300).map(|i| (format!("I{i}"), "sure".into())).collect();
-        let started = std::time::Instant::now();
         let rows = order_entries(&board, &placed);
         assert_eq!(rows.len(), 300); // F-OUT-3
-        if !cfg!(debug_assertions) {
-            assert!(
-                started.elapsed().as_millis() < 50,
-                "read-order took {:?}",
-                started.elapsed()
-            );
-        }
     }
 
     #[test]

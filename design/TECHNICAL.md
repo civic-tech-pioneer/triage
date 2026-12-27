@@ -386,8 +386,11 @@ deliberation, the merged worklist order.
 rating, ranking, deliberation, agent, and through them system-one, gateway and vault),
 the host's, `watane-workflow`, and the WASI 0.3 packages. They are
 what `watane-dev add` writes from the exact provider set pinned in `provider-wit.yml`,
-with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0). The provider pin moves only
-explicitly, so a provider's `main` moving does not break every triage PR.
+with the watane-dev that triage's CI pins (`factory-ci.yml`, host 0.2.0).
+The provider pin moves only explicitly, so a provider's `main` moving does
+not break every triage PR. The background top test uses the imported
+`wasi:clocks/monotonic-clock` for 20 ms pauses between `conflict` retries,
+up to three attempts after status is committed (P3.2).
 `scripts/provider_pins.py` materializes the set for both the drift job and the item-read proof
 job (`tests/regress_S345_triage_item_read.py`); `scripts/provider_wit.py --write` refreshes the
 copies, and without `--write` checks them, failing with the name of each provider whose copy
@@ -524,6 +527,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
    A done item is refused by `run-rater` as `item_done`, and `run-comparer`
    skips pairs with a done item on either side before starting a turn.
+   Pinned ranking `next-pairs` calls `worklist`, whose `count.min(100)` caps
+   agent results at 100 even for a larger count; on a larger board, 100
+   ineligible pairs can still hide a usable one (P3.6).
    A rater or comparer turn that ends after its item is set done still counts;
    its result stays hidden while the item is done (P2.7).
    `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary
@@ -535,6 +541,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: if governing a question succeeds but saving the cleared
    `ungoverned` marker conflicts, retry can govern it again and may start another
    round if the prior one ended, bounded by the number of conflicts (R2.4).
+   If the save immediately after `deliberation::open` conflicts, the question
+   is not recorded and a retry can open a second question for that item (P3.3).
    Not protected: Deliberation opens a question with Jev as its default judge and schedules its first step one second later. Triage now governs each question immediately after its open, but a delayed or interrupted call between open and govern can still leave the default judge active. Deliberation needs governance as part of open to close this interval.
 
 `logic/src/source.rs` only parses text handed to it and holds no read or write authority.
@@ -580,8 +588,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: a background top test started by a toolset caller can make a
    person's concurrent set-lens or add-item write return `conflict`; no write is
    lost (R2.2). Setting items done in sequence lets that caller choose when each
-   next item enters the top, at most one question and round per item under the
-   board's roles (R2.3).
+   next item enters the top under the board's roles (R2.3). A conflicting
+   save after open can repeat the question and round for that item (P3.3).
    A preview checks host refusal by sending the real `set-status` with an invalid
    bearer (401) and a token on another toolset endpoint (403), then reading the
    unchanged status. Not protected: a call through another mod importing this

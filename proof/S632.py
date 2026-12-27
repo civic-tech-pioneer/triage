@@ -37,6 +37,7 @@ def tool_write(preview, name, args):
     assert result.get('isError') is False, result
 
 from regress_S613_judge import approve  # noqa: E402
+from regress_S285_slow_agent import input_for, script  # noqa: E402
 
 
 def ok(preview, name, args):
@@ -222,9 +223,15 @@ def main():
                 'lens': rank_lens, 'taker': 'agent:local/ranking/comparer-careful/careful', 'count': 100})['ok']
             active = [pair['id'] for pair in nine_pairs if pair['a'] in active_subjects and pair['b'] in active_subjects]
             assert active and [pair['id'] for pair in nine_pairs].index(active[0]) >= 20, nine_pairs
+            roles = call(preview, 'attitudes', 'api.roles', {'space': 's632'})['ok']
+            comparer_role = next(role for role in roles if role['name'] == 'comparer-careful')
+            enabled = call(preview, 'attitudes', 'owner.enable-role', {'space': 's632',
+                'identity': comparer_role['identity'], 'name': comparer_role['name'], 'enabled': True})
+            assert 'ok' in enabled, enabled
+            script(preview, 'careful', input_for(preview, active[0], False), 'a')
             compared = call(preview, 'triage', 'api.run-comparer', {'board': nine_board,
                 'lens': {'population': 'people-first'}, 'skip': []})
-            assert compared != {'err': 'no-pair'}, (compared, [pair['id'] for pair in nine_pairs].index(active[0]))
+            assert compared == {'ok': active[0]}, (compared, [pair['id'] for pair in nine_pairs].index(active[0]))
             assert source.read_bytes() == original  # F-ITM-3
             print('S632: page and tool status, done, reload, refusal, source: ok')
         finally:

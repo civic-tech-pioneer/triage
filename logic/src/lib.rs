@@ -2864,6 +2864,14 @@ fn s629_r2_2_legacy_hold_needs_its_own_answer_source() {
 
 #[cfg(test)]
 #[test]
+fn s629_r3_confirmed_old_hold_counts() {
+    // Attitudes' confirm rewrites the stated copy's source to "agent-assisted:<draft id>"
+    // (attitudes logic/src/lib.rs:3335); rating's inspect returns it unchanged.
+    assert!(old_hold_source("agent-assisted:a:12", "local/triage", "question:7"));
+}
+
+#[cfg(test)]
+#[test]
 fn s629_p2_2_pending_board_rechecks_all_active_items() {
     let mut board = Board {
         items: (0..100)

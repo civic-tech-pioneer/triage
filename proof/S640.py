@@ -88,7 +88,8 @@ def main():
             assert prior(preview, before['ranking'], a)['prior-milli'] == 500  # F-RNK-4: own 3 / effort 3
             assert prior(preview, before['ranking'], b)['prior-milli'] == 750
             retry(preview, 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': b, 'present': True})
-            assert prior(preview, before['ranking'], a)['prior-milli'] == 800  # F-RNK-4: the relation call restates its blocker.
+            immediate = prior(preview, before['ranking'], a)
+            assert immediate['prior-milli'] == 800 and immediate['comparisons'] >= 1, immediate  # F-RNK-4: the relation call states both signals.
             approve(preview, SPACE)
             retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
             raised = view(preview, board)

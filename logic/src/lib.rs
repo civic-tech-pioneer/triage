@@ -856,7 +856,23 @@ async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result
         })
         .await?;
     }
+    // Ranking will refuse a preference retract after either endpoint leaves its entries.
+    for (blocker, blocked) in preferences_touching_removed(&board.preferred_blockers, removed) {
+        ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await?;
+        board.preferred_blockers.remove(&(blocker, blocked));
+    }
     Ok(())
+}
+
+fn preferences_touching_removed(
+    preferred: &BTreeSet<(String, String)>,
+    removed: &[String],
+) -> Vec<(String, String)> {
+    preferred
+        .iter()
+        .filter(|(blocker, blocked)| removed.contains(blocker) || removed.contains(blocked))
+        .cloned()
+        .collect()
 }
 /// Bridges the scores, then tests the top. A refused deliberation never fails the import: it is
 /// kept as the board's `test-issue`, and `test-top` retries it.
@@ -2308,6 +2324,19 @@ mod s640_unlocked_tests {
             .count();
         assert_eq!(calls, 1); // F-RNK-4: one changed relation restates only item:38.
         assert!(started.elapsed().as_secs_f64() < 2.0); // F-RNK-4: integer plan for 40/100.
+    }
+
+    #[test]
+    fn ac5_f_rnk_4_retract_preferences_before_removed_entry_leaves_ranking() {
+        let preferred = BTreeSet::from([
+            ("a".into(), "b".into()),
+            ("b".into(), "c".into()),
+            ("d".into(), "e".into()),
+        ]);
+        assert_eq!(
+            preferences_touching_removed(&preferred, &["b".into()]),
+            [("a".into(), "b".into()), ("b".into(), "c".into())]
+        ); // F-RNK-4
     }
 }
 

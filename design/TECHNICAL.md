@@ -99,7 +99,8 @@ person's own stated value on the same item wins under people-first:
   The bridge caches the last parts and preferences, restating only changes. Status and blocker
   writes trigger the same bridge after their own state is committed. Each bridge reloads board
   status and relations after Rating's awaited score read, so an earlier event's late reply uses
-  the newer graph. A board without effort keeps
+  the newer graph. A source removal retracts preferences touching an item before removing that
+  item's Ranking entry, which would otherwise refuse the retract. A board without effort keeps
   its prior mapping and has no blocker preferences.
   A kept board recognises a person-confirmed old score prior only when its source is exactly
   `<triage host identity>: rating scores@1 <this board's scale>`. The scan, later refresh and

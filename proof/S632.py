@@ -208,13 +208,20 @@ def main():
             nine_view = ok(preview, 'api.get', {'board': nine_board, 'lens': {'population': 'people-first'}})
             nine_subjects = [item['subject'] for item in nine_view['items']]
             assert len(nine_subjects) == 9, nine_subjects
-            for subject in nine_subjects[2:]:
-                tool_write(preview, 'set-status', {'board': nine_board, 'subject': subject, 'status': 'done'})
+            nine_pairs = call(preview, 'ranking', 'api.next-pairs', {'ranking': nine_view['ranking'],
+                'lens': rank_lens, 'taker': 'agent:local/ranking/comparer-careful/careful', 'count': 100})['ok']
+            assert len(nine_pairs) > 20, nine_pairs
+            active_pair = nine_pairs[-1]
+            active_subjects = {active_pair['a'], active_pair['b']}
+            assert active_subjects <= set(nine_subjects), active_pair
+            for subject in nine_subjects:
+                if subject not in active_subjects:
+                    tool_write(preview, 'set-status', {'board': nine_board, 'subject': subject, 'status': 'done'})
             nine_view = ok(preview, 'api.get', {'board': nine_board, 'lens': {'population': 'people-first'}})
             nine_pairs = call(preview, 'ranking', 'api.next-pairs', {'ranking': nine_view['ranking'],
                 'lens': rank_lens, 'taker': 'agent:local/ranking/comparer-careful/careful', 'count': 100})['ok']
-            active = [pair['id'] for pair in nine_pairs if pair['a'] in nine_subjects[:2] and pair['b'] in nine_subjects[:2]]
-            assert active, nine_pairs
+            active = [pair['id'] for pair in nine_pairs if pair['a'] in active_subjects and pair['b'] in active_subjects]
+            assert active and [pair['id'] for pair in nine_pairs].index(active[0]) >= 20, nine_pairs
             compared = call(preview, 'triage', 'api.run-comparer', {'board': nine_board,
                 'lens': {'population': 'people-first'}, 'skip': []})
             assert compared != {'err': 'no-pair'}, (compared, [pair['id'] for pair in nine_pairs].index(active[0]))

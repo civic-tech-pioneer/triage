@@ -746,9 +746,8 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
                         && row.author == "self"
                         && row.state == "stated"
                         && board.held.contains_key(&item.subject)
-                        && board.questions.get(&item.subject).is_some_and(|question| {
-                            old_hold_source(&row.source, &self_mod, question)
-                        })
+                        && board.questions.contains_key(&item.subject)
+                        && old_hold_source(&row.source)
                     {
                         holds.push(item.subject.clone());
                         break;
@@ -858,8 +857,7 @@ async fn refresh_legacy_pending(board: &mut Board) -> Result<(), String> {
     let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
     let pending = legacy_pending_now(board, &self_mod).await?;
     if !pending {
-        board.legacy_pending = false;
-        update(board.clone())?;
+        refresh_legacy(board).await?;
     }
     Ok(())
 }
@@ -898,11 +896,9 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
                 row.voice == "self"
                     && row.author == "self"
                     && row.state == "stated"
-                    && board.held.contains_key(&subject)
-                    && board
-                        .questions
-                        .get(&subject)
-                        .is_some_and(|question| old_hold_source(&row.source, &self_mod, question))
+                    && board.answers.contains_key(&subject)
+                    && board.questions.contains_key(&subject)
+                    && old_hold_source(&row.source)
             }) {
                 holds.push(subject);
             }
@@ -933,7 +929,7 @@ fn old_prior_source(value: &[u8], scale: &str, self_mod: &str) -> bool {
                 .is_some_and(|source| source == format!("{self_mod}: rating scores@1 {scale}"))
         })
 }
-fn old_hold_source(source: &str, _self_mod: &str, _question: &str) -> bool {
+fn old_hold_source(source: &str) -> bool {
     source.starts_with("agent-assisted:")
 }
 /// The items of the top that have no deliberation yet, in order (F-TOP-1). An item that left the
@@ -2872,11 +2868,7 @@ fn s629_r2_1_refused_prior_is_retried_on_later_bridge() {
 fn s629_r3_confirmed_old_hold_counts() {
     // Attitudes' confirm rewrites the stated copy's source to "agent-assisted:<draft id>"
     // (attitudes logic/src/lib.rs:3335); rating's inspect returns it unchanged.
-    assert!(old_hold_source(
-        "agent-assisted:a:12",
-        "local/triage",
-        "question:7"
-    ));
+    assert!(old_hold_source("agent-assisted:a:12"));
 }
 
 #[cfg(test)]
@@ -2896,9 +2888,15 @@ fn s629_r4_pending_completion_rechecks_legacy_rows() {
 #[cfg(test)]
 #[test]
 fn s629_r4_kept_sources_are_exact() {
-    assert!(!old_hold_source("caller:local/triage; deliberation answer@1 question:7", "local/triage", "question:7"));
-    assert!(!old_hold_source("x agent-assisted:a:12", "local/triage", "question:7"));
-    assert!(!old_pending_hold_source("agent-assisted:caller:local/triage; deliberation answer@1 question:7", "local/triage", "question:7"));
+    assert!(!old_hold_source(
+        "caller:local/triage; deliberation answer@1 question:7"
+    ));
+    assert!(!old_hold_source("x agent-assisted:a:12"));
+    assert!(!old_pending_hold_source(
+        "agent-assisted:caller:local/triage; deliberation answer@1 question:7",
+        "local/triage",
+        "question:7"
+    ));
 }
 
 #[cfg(test)]

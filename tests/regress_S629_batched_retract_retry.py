@@ -33,18 +33,23 @@ def main():
         preview = stack.serve(tmp, env)
         try:
             board = retry(preview, "api.open-board", {
-                "space": SPACE, "source": "plan.md", "markdown": "- Keep\n- Remove\n",
+                "space": SPACE, "source": "plan.md", "markdown": "- Keep\n- Remove plain\n- Remove scored\n",
                 "rater-profile": None, "comparer-profile": None, "deliberation-roles": []})
             for _ in range(12):
                 approve(preview, SPACE)
                 if retry(preview, "api.continue-import", {"board": board}):
                     break
             view = retry(preview, "api.get", {"board": board, "lens": LENS})
-            removed = next(row["subject"] for row in view["items"] if row["title"] == "Remove")
+            plain = next(row["subject"] for row in view["items"] if row["title"] == "Remove plain")
+            removed = next(row["subject"] for row in view["items"] if row["title"] == "Remove scored")
             for dimension in view["dimensions"]:
                 if dimension["name"] in ("importance", "urgency", "effort"):
                     retry(preview, "api.rate", {"board": board, "subject": removed,
                           "dimension": dimension["id"], "milli": 6000})
+            # The first removed item has no triage prior and is already absent in Ranking.
+            # The old retract path accepts entry_missing, saves drained pending, then the
+            # scored item's retract is refused with no continuation left to finish it.
+            ok(preview, "ranking", "api.remove", {"ranking": view["ranking"], "subjects": [plain]})
             # The first reload call imports 30 rows, and continue-import handles the rest.
             markdown = "- Keep\n" + "".join(f"- New {n}\n" for n in range(31))
             retry(preview, "api.reload", {"board": board, "markdown": markdown})
@@ -61,7 +66,9 @@ def main():
             approve(preview, SPACE)
             assert retry(preview, "api.continue-import", {"board": board}) is True
             after = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert any(row["subject"] == removed and row["gone"] for row in after["items"]), after
+            assert all(any(row["subject"] == subject and row["gone"] for row in after["items"])
+                       for subject in (plain, removed)), (after["import-pending"],
+                                                      [(row["title"], row["gone"]) for row in after["items"][:3]])
             assert len([row for row in after["items"] if not row["gone"]]) == 32, after
             print("S629 batched retract retry: ok")
         finally:

@@ -38,6 +38,19 @@ deliberation question. The page still gives unplaced rows move and pin controls.
 The saved board lens also keeps the selected basis; absent basis on an older
 call or board means `both`.
 
+**Board status (F-ITM-8).** `set-status(board, subject, status)` accepts `none`,
+`start-requested`, `in-progress`, or `done` for an item registered on that board,
+including a source item currently gone. It stores the host's `caller.who()` and
+WASI wall-clock milliseconds. The status map lives under `board-status:<board-id>`;
+whole-board saves never serialize it. Every board read loads that key, and `get`
+rechecks it after provider awaits before returning. A status set during an old
+`get`, change handler or import save therefore survives. Invalid status and
+foreign or unknown item are refused before a write. No status is sent to another
+capability. Done items are filtered at triage's order, worklist, top and read-order
+boundaries. Their ratings, relations, pins and question remain in the providers.
+The page names a gone source item separately from done and gives done items a
+closed overview group with a Set back action.
+
 ## 2. The flow
 
 Realises: F-RNK-1, F-TOP-*, F-AGT-1
@@ -286,7 +299,7 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table; the host-derived triage voice identifies its carried answer rows. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -294,7 +307,7 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the shared kit's lens switch and the proposals list.
   Its overview table lists every active item under the board's lens, with place,
-  sureness, quadrant, effort and value ÷ effort score. A board without effort
+  sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A board without effort
   keeps the columns it has. The table uses the kit's row rules within one
   panel, with quadrant, effort and score pills. At 375 px it scrolls sideways
   while the title cell wraps.
@@ -457,7 +470,7 @@ Realises: –  the questions the human answers.
 
 ## 9. Security boundaries
 
-Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3, F-ITM-6
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3, F-ITM-6, F-ITM-8
 
 The section `factory/config.toml` `boundaries` names. It restates what the code already does and
 must keep doing; it adds no promise beyond sections 2 and 5.
@@ -542,6 +555,14 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: `open_scale` can reuse a scale titled `Triage: <source>` made by another mod; its scores can feed triage's priors, and its creator-only judge configuration can refuse replay.
    Files: `logic/src/lib.rs` (`holds_up_dimension`, `ensure_bridge_judge`,
    `bridge_answer`), `proof/S629_kept.py`.
+
+6. **Board status writes.** Only the host-named caller can be recorded by
+   `set-status`; an allowed toolset caller may update any board item. The host
+   limits which functions its token may call. A stale board read or save cannot
+   overwrite the separate status map. Not protected: a toolset agent with the
+   host's token can set the status of any item on every board triage holds.
+   Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
+   `read_order`), `wit/world.wit`.
 
 ## Decisions
 

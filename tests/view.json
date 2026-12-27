@@ -355,7 +355,8 @@
               "made-on-board": false,
               "link": "plan.md#L1",
               "subject": "item:1",
-              "title": "Alpha"
+              "title": "Alpha",
+              "status": null
             }
           ],
           "order": [
@@ -459,7 +460,9 @@
             "title": "Alpha",
             "link": "plan.md#L1",
             "place": 1,
-            "sureness": "sure"
+            "sureness": "sure",
+            "subject": "item:1",
+            "status": null
           }
         ]
       }

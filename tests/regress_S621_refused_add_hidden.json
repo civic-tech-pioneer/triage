@@ -223,7 +223,9 @@
             "link": "plan.md#L1",
             "place": null,
             "sureness": "not placed yet",
-            "title": "Alpha"
+            "title": "Alpha",
+            "subject": "item:1",
+            "status": null
           }
         ]
       }

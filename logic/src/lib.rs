@@ -18,6 +18,7 @@ use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use wasi::clocks::system_clock;
 use watane::host::{caller, state};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -38,8 +39,17 @@ struct Proposal {
     body: String,
     draft_id: Option<String>,
 }
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
+struct ItemStatus {
+    value: String,
+    by: String,
+    at: u64,
+}
+
 #[derive(Clone, Default, Serialize, Deserialize)]
 struct Board {
+    #[serde(skip)]
+    statuses: BTreeMap<String, ItemStatus>,
     id: String,
     source: String,
     space: String,
@@ -184,6 +194,57 @@ impl BoardStore for HostBoardStore {
     }
 }
 
+fn status_key(id: &str) -> String {
+    format!("board-status:{id}")
+}
+
+fn statuses_in(
+    store: &mut impl BoardStore,
+    id: &str,
+) -> Result<BTreeMap<String, ItemStatus>, String> {
+    store
+        .get(&status_key(id))?
+        .map_or(Ok(BTreeMap::new()), |bytes| {
+            serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
+        })
+}
+
+fn status_on<'a>(board: &'a Board, subject: &str) -> Option<&'a ItemStatus> {
+    board.statuses.get(subject)
+}
+
+fn done(board: &Board, subject: &str) -> bool {
+    status_on(board, subject).is_some_and(|status| status.value == "done")
+}
+
+fn write_status_in(
+    store: &mut impl BoardStore,
+    board: &Board,
+    subject: &str,
+    status: ItemStatus,
+) -> Result<(), String> {
+    if !board
+        .items
+        .iter()
+        .any(|item| item.subject == subject && visible_item(board, item))
+    {
+        return Err("item_not_on_board".into());
+    }
+    if !matches!(
+        status.value.as_str(),
+        "none" | "start-requested" | "in-progress" | "done"
+    ) {
+        return Err("unknown_status".into());
+    }
+    let mut statuses = statuses_in(store, &board.id)?;
+    statuses.insert(subject.into(), status);
+    store.put(
+        &status_key(&board.id),
+        &serde_json::to_vec(&statuses).map_err(|_| "encode_error")?,
+    )?;
+    store.commit()
+}
+
 fn board_key(id: &str) -> String {
     format!("board-state:{id}")
 }
@@ -228,12 +289,16 @@ fn board_in(store: &mut impl BoardStore, id: &str) -> Result<Board, String> {
             return Err("board_missing".into());
         }
         let bytes = store.get(&board_key(id))?.ok_or("invalid_state")?;
-        return serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into());
+        let mut board: Board = serde_json::from_slice(&bytes).map_err(|_| "invalid_state")?;
+        board.statuses = statuses_in(store, id)?;
+        return Ok(board);
     }
-    legacy_boards_in(store)?
+    let mut board = legacy_boards_in(store)?
         .into_iter()
         .find(|board| board.id == id)
-        .ok_or("board_missing".into())
+        .ok_or("board_missing")?;
+    board.statuses = statuses_in(store, id)?;
+    Ok(board)
 }
 
 fn board(id: &str) -> Result<Board, String> {
@@ -1286,7 +1351,7 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
     let active: BTreeMap<_, _> = board
         .items
         .iter()
-        .filter(|item| !item.gone && visible_item(board, item))
+        .filter(|item| !item.gone && !done(board, &item.subject) && visible_item(board, item))
         .map(|item| (item.subject.as_str(), item))
         .collect();
     let mut seen = BTreeSet::new();
@@ -1296,6 +1361,8 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
             && seen.insert(subject.as_str())
         {
             entries.push(api::OrderEntry {
+                subject: item.subject.clone(),
+                status: status_on(board, subject).map(|status| status.value.clone()),
                 title: item.title.clone(),
                 link: item.link.clone(),
                 place: Some(entries.len() as u32 + 1),
@@ -1310,10 +1377,12 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
     for item in board
         .items
         .iter()
-        .filter(|item| !item.gone && visible_item(board, item))
+        .filter(|item| !item.gone && !done(board, &item.subject) && visible_item(board, item))
     {
         if !seen.contains(item.subject.as_str()) {
             entries.push(api::OrderEntry {
+                subject: item.subject.clone(),
+                status: status_on(board, &item.subject).map(|status| status.value.clone()),
                 title: item.title.clone(),
                 link: item.link.clone(),
                 place: None,
@@ -1379,15 +1448,20 @@ fn move_relations(
 /// The board's order under its own lens: the subjects with a fused score, first to last.
 async fn board_order(board: &Board) -> Result<Vec<String>, String> {
     let lens = board_lens(board);
-    Ok(
-        ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
-            .await?
-            .into_iter()
-            .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
-            .filter(|row| item_on_board(board, &row.subject))
-            .map(|row| row.subject)
-            .collect(),
-    )
+    let standings =
+        ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0).await?;
+    let statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+    Ok(standings
+        .into_iter()
+        .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
+        .filter(|row| {
+            item_on_board(board, &row.subject)
+                && !statuses
+                    .get(&row.subject)
+                    .is_some_and(|status| status.value == "done")
+        })
+        .map(|row| row.subject)
+        .collect())
 }
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
@@ -2158,6 +2232,7 @@ impl api::Guest for Mod {
         )
         .await?;
         let mut board = Board {
+            statuses: BTreeMap::new(),
             id: id.clone(),
             source,
             space,
@@ -2354,6 +2429,25 @@ impl api::Guest for Mod {
         let _ = triage_changes::board_changed(board.id).await;
         Ok(rows.len() as u32)
     }
+    async fn set_status(board: String, subject: String, status: String) -> Result<(), String> {
+        let current = self::board(&board)?;
+        let who = caller::who().map_err(|_| "caller_unavailable")?;
+        let now = system_clock::now();
+        let at =
+            u64::try_from(now.seconds).unwrap_or(0) * 1000 + u64::from(now.nanoseconds / 1_000_000);
+        write_status_in(
+            &mut HostBoardStore,
+            &current,
+            &subject,
+            ItemStatus {
+                value: status,
+                by: who,
+                at,
+            },
+        )?;
+        let _ = triage_changes::board_changed(board).await;
+        Ok(())
+    }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let mut loaded = self::board(&board)?;
         // A kept board remains readable when an old value cannot yet be replayed.
@@ -2419,7 +2513,7 @@ impl api::Guest for Mod {
             .enumerate()
             .map(|(index, row)| (row.subject.clone(), index))
             .collect();
-        let order = order_rows
+        let order: Vec<_> = order_rows
             .into_iter()
             .map(|row| {
                 let title = board
@@ -2440,7 +2534,7 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let work = merged_work(&board, &lens, &places, &names)
+        let work: Vec<_> = merged_work(&board, &lens, &places, &names)
             .await?
             .into_iter()
             .filter(|row| {
@@ -2498,6 +2592,12 @@ impl api::Guest for Mod {
                     })
             }))
             .collect();
+        let latest_statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+        let is_done = |subject: &str| {
+            latest_statuses
+                .get(subject)
+                .is_some_and(|status| status.value == "done")
+        };
         Ok(api::BoardView {
             id: board.id,
             source: board.source,
@@ -2511,6 +2611,13 @@ impl api::Guest for Mod {
                     !item.key.starts_with("board:") || !pending_board.contains(&item.subject)
                 })
                 .map(|item| api::Item {
+                    status: latest_statuses
+                        .get(&item.subject)
+                        .map(|status| api::ItemStatus {
+                            value: status.value.clone(),
+                            by: status.by.clone(),
+                            at: status.at,
+                        }),
                     subject: item.subject,
                     title: item.title,
                     body: item.body,
@@ -2523,14 +2630,25 @@ impl api::Guest for Mod {
             proposals,
             dimensions,
             ratings,
-            order,
-            work,
+            order: order
+                .into_iter()
+                .filter(|row| !is_done(&row.subject))
+                .collect(),
+            work: work
+                .into_iter()
+                .filter(|row: &api::Work| {
+                    !is_done(&row.subject) && row.other.as_ref().is_none_or(|other| !is_done(other))
+                })
+                .collect(),
             rater_profile: board.rater_profile,
             comparer_profile: board.comparer_profile,
             population: population(&board.population),
             basis: board.basis,
             import_pending: board.pending.len() as u32,
-            tested,
+            tested: tested
+                .into_iter()
+                .filter(|row| !is_done(&row.subject))
+                .collect(),
             test_issue: board.test_issue,
             deliberation_roles: board.deliberation_roles,
             carried,
@@ -2789,13 +2907,14 @@ impl api::Guest for Mod {
             .join("\n"))
     }
     async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
-        let board = self::board(&board)?;
+        let mut board = self::board(&board)?;
         let lens = board_lens(&board);
         // Both provider reads enforce the caller's space grants. No item leaves this call
         // until both succeed; this path performs no state or provider writes (F-OUT-3).
         // This rating read is the grant check required by TECHNICAL 9.1.
         rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
+        board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
         let placed: Vec<_> = standings
             .into_iter()
             .filter(|row| placed(row.fused_milli, &row.certainty, &row.places, &lens))
@@ -3121,6 +3240,98 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn s632_ac4_f_itm_8_status_survives_stale_whole_board_save() {
+        let mut store = MemoryStore::default();
+        let mut original = sample("first");
+        original.items.push(Item {
+            key: "a".into(),
+            subject: "item:a".into(),
+            title: "A".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: false,
+        });
+        update_in(&mut store, original).expect("initial board");
+        let initial = board_in(&mut store, "first").expect("read initial board");
+        write_status_in(
+            &mut store,
+            &initial,
+            "item:a",
+            ItemStatus {
+                value: "start-requested".into(),
+                by: "page".into(),
+                at: 1000,
+            },
+        )
+        .expect("first status");
+        let mut stale = board_in(&mut store, "first").expect("read before agent call");
+        write_status_in(
+            &mut store,
+            &stale,
+            "item:a",
+            ItemStatus {
+                value: "done".into(),
+                by: "agent:builder".into(),
+                at: 1234,
+            },
+        )
+        .expect("agent status");
+        stale.population = "agents".into();
+        update_in(&mut store, stale).expect("old whole board save");
+        let loaded = board_in(&mut store, "first").expect("read after save");
+        assert_eq!(
+            status_on(&loaded, "item:a").map(|row| row.value.as_str()),
+            Some("done")
+        );
+        assert_eq!(loaded.population, "agents");
+        assert!(order_entries(&loaded, &[("item:a".into(), "sure".into())]).is_empty());
+        let mut gone = loaded.clone();
+        gone.items[0].gone = true;
+        update_in(&mut store, gone).expect("source reload removes item");
+        let mut back = board_in(&mut store, "first").expect("load gone item");
+        back.items[0].gone = false;
+        update_in(&mut store, back).expect("source reload restores item");
+        assert_eq!(
+            status_on(&board_in(&mut store, "first").expect("restored"), "item:a")
+                .map(|row| row.value.as_str()),
+            Some("done")
+        );
+    }
+
+    #[test]
+    fn s632_ac1_f_itm_8_rejects_bad_subject_and_status_without_write() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        board.items.push(Item {
+            key: "a".into(),
+            subject: "item:a".into(),
+            title: "A".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: false,
+        });
+        update_in(&mut store, board.clone()).expect("board");
+        let status = |value: &str| ItemStatus {
+            value: value.into(),
+            by: "page".into(),
+            at: 10,
+        };
+        assert_eq!(
+            write_status_in(&mut store, &board, "elsewhere", status("done")),
+            Err("item_not_on_board".into())
+        );
+        assert_eq!(
+            write_status_in(&mut store, &board, "item:a", status("blocked")),
+            Err("unknown_status".into())
+        );
+        assert!(
+            statuses_in(&mut store, "first")
+                .expect("statuses")
+                .is_empty()
+        );
     }
 
     #[test]

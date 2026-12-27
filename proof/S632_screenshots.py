@@ -13,7 +13,7 @@ localStorage.setItem('triage-board','board:demo');
 const board = {
  id:'board:demo',source:'plan.md',space:'demo',scale:'scale:demo',ranking:'rank:demo',
  items:[
-  {subject:'a',title:'Repair bridge',body:'Make the crossing safe.',link:'https://example.org/plan#L2',gone:false,status:null},
+  {subject:'a',title:'Repair bridge',body:'Make the crossing safe.',link:'https://example.org/plan#L2',gone:false,status:null,'set-back':{value:'none',by:'page',at:1735272000000}},
   {subject:'b',title:'Restore lights',body:'The lamps are failing.',link:'https://example.org/plan#L4',gone:false,status:{value:'in-progress',by:'agent:builder',at:1735272000000}},
   {subject:'c',title:'Review crossings',body:'Check the busy intersections.',link:'https://example.org/plan#L6',gone:false,status:{value:'done',by:'page',at:1735272000000}},
   {subject:'d',title:'Old source task',body:'',link:'',gone:true,status:null}
@@ -63,6 +63,14 @@ def main():
                 page.locator('.overview').screenshot(path=str(OUT/f'done-{width}.png'),animations='disabled')
                 page.screenshot(path=str(OUT/f'board-{width}.png'),animations='disabled',full_page=True)
                 context.close()
+                legacy_mock = MOCK.replace("'legacy-confirmed':0", "'legacy-confirmed':1").replace("'legacy-holds':0", "'legacy-holds':1").replace("'legacy-pending':false", "'legacy-pending':true")
+                legacy = browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=1)
+                legacy.add_init_script(legacy_mock)
+                older = legacy.new_page()
+                older.goto(f'http://127.0.0.1:{PORT}/')
+                older.locator('.legacy-notices button').wait_for()
+                older.screenshot(path=str(OUT/f'older-board-{width}.png'), animations='disabled', full_page=True)
+                legacy.close()
             browser.close()
     finally:
         server.terminate()

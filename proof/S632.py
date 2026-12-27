@@ -87,6 +87,8 @@ def main():
                 approve(preview, 's632')
             assert 'ok' in tested, tested
             before_done = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
+            original_rating = next(row for row in before_done['ratings'] if row['subject'] == first)
+            assert any(row['subject'] == first or row.get('other') == first for row in before_done['work']), before_done['work']  # P1.4
             original_question = next((row['question'] for row in before_done['tested'] if row['subject'] == first), None)
             assert original_question, before_done['tested']
             ok(preview, 'api.set-status', {'board': board, 'subject': first, 'status': 'start-requested'})
@@ -104,6 +106,7 @@ def main():
             assert next(item for item in done['items'] if item['subject'] == first)['status']['value'] == 'done'
             assert first not in [row['subject'] for row in done['order']]
             assert first not in [row['subject'] for row in done['work']]
+            assert first not in [row.get('other') for row in done['work']]  # P1.5: both sides of work filter
             assert first not in [row['subject'] for row in done['tested']]
             assert first not in [row['subject'] for row in tool(preview, 'read-order', {'board': board})]
             assert call(preview, 'triage', 'api.set-status', {'board': board, 'subject': 'foreign', 'status': 'done'}) == {'err': 'item_not_on_board'}
@@ -122,6 +125,9 @@ def main():
             restored = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
             assert any(row['subject'] == first for row in restored['order']), restored['order']
             assert next(row['question'] for row in restored['tested'] if row['subject'] == first) == original_question  # F-TOP-3
+            assert next(row for row in restored['ratings'] if row['subject'] == first) == original_rating  # P1.4: score is kept
+            assert next(item for item in restored['items'] if item['subject'] == first)['status'] is None
+            assert next(item for item in restored['items'] if item['subject'] == first)['set-back']['by'] == 'page'
             # F1.6: send the real write through tokens that cannot reach the function.
             write = {'board': board, 'subject': first, 'status': 'done'}
             base = preview['mcp']['url'].rsplit('/', 1)[0]
@@ -167,7 +173,9 @@ def main():
             before_status = ok(preview, 'api.get', {'board': five_board, 'lens': {'population': 'people-first'}})
             assert {row['subject'] for row in before_status['tested']} == set(subjects[:3]), before_status['tested']
             done_subject = subjects[1]
+            assert any(row.get('other') == done_subject for row in before_status['work']), before_status['work']  # P1.5: pair-side work exists before done
             tool_write(preview, 'set-status', {'board': five_board, 'subject': done_subject, 'status': 'done'})
+            assert call(preview, 'triage', 'api.run-rater', {'board': five_board, 'subject': done_subject, 'dimension': five_view['dimensions'][0]['id']}) == {'err': 'item_done'}  # P1.6
             import time
             for _ in range(20):
                 five_view = ok(preview, 'api.get', {'board': five_board, 'lens': {'population': 'people-first'}})
@@ -177,6 +185,7 @@ def main():
             top = [row['subject'] for row in five_view['order']][:3]
             questioned = {row['subject'] for row in five_view['tested']}
             assert subjects[3] in top and subjects[3] in questioned, (top, questioned)  # F1.1
+            assert all(done_subject not in (row['subject'], row.get('other')) for row in five_view['work']), five_view['work']  # P1.5
             active_order = [row['subject'] for row in five_view['order']]
             moved = call(preview, 'triage', 'api.move-item', {'board': five_board,
                 'subject': active_order[-2], 'before': active_order[-1], 'after': ''})

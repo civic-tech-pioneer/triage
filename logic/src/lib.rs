@@ -1362,7 +1362,9 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
-                status: status_on(board, subject).map(|status| status.value.clone()),
+                status: status_on(board, subject)
+                    .filter(|status| status.value != "none")
+                    .map(|status| status.value.clone()),
                 title: item.title.clone(),
                 link: item.link.clone(),
                 place: Some(entries.len() as u32 + 1),
@@ -1382,7 +1384,9 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         if !seen.contains(item.subject.as_str()) {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
-                status: status_on(board, &item.subject).map(|status| status.value.clone()),
+                status: status_on(board, &item.subject)
+                    .filter(|status| status.value != "none")
+                    .map(|status| status.value.clone()),
                 title: item.title.clone(),
                 link: item.link.clone(),
                 place: None,
@@ -2100,10 +2104,19 @@ fn comparer_failure(failure: ranking::RoleFailure, pair: &str) -> String {
     }
 }
 
-fn choose_pair(pairs: Vec<ranking::Pair>, skip: &[String]) -> Result<ranking::Pair, String> {
+fn choose_pair(
+    pairs: Vec<ranking::Pair>,
+    skip: &[String],
+    statuses: &BTreeMap<String, ItemStatus>,
+) -> Result<ranking::Pair, String> {
+    let active = |subject: &str| {
+        !statuses
+            .get(subject)
+            .is_some_and(|status| status.value == "done")
+    };
     pairs
         .into_iter()
-        .find(|pair| !skip.contains(&pair.id))
+        .find(|pair| !skip.contains(&pair.id) && active(&pair.a) && active(&pair.b))
         .ok_or_else(|| "no-pair".into())
 }
 
@@ -2431,6 +2444,7 @@ impl api::Guest for Mod {
     }
     async fn set_status(board: String, subject: String, status: String) -> Result<(), String> {
         let current = self::board(&board)?;
+        let done_changed = done(&current, &subject) != (status == "done");
         let who = caller::who().map_err(|_| "caller_unavailable")?;
         let now = system_clock::now();
         let at =
@@ -2445,6 +2459,15 @@ impl api::Guest for Mod {
                 at,
             },
         )?;
+        if done_changed {
+            let id = board.clone();
+            // Status is committed before the top test. A slow or refused question cannot
+            // hold or fail this status call; its later event refreshes the page.
+            drop(wit_bindgen::spawn_local(async move {
+                let _ = test_top(&id).await;
+                let _ = triage_changes::board_changed(id).await;
+            }));
+        }
         let _ = triage_changes::board_changed(board).await;
         Ok(())
     }
@@ -2613,6 +2636,15 @@ impl api::Guest for Mod {
                 .map(|item| api::Item {
                     status: latest_statuses
                         .get(&item.subject)
+                        .filter(|status| status.value != "none")
+                        .map(|status| api::ItemStatus {
+                            value: status.value.clone(),
+                            by: status.by.clone(),
+                            at: status.at,
+                        }),
+                    set_back: latest_statuses
+                        .get(&item.subject)
+                        .filter(|status| status.value == "none")
                         .map(|status| api::ItemStatus {
                             value: status.value.clone(),
                             by: status.by.clone(),
@@ -2722,12 +2754,13 @@ impl api::Guest for Mod {
         after: String,
     ) -> Result<(), String> {
         require_page()?;
-        let board = self::board(&board)?;
+        let mut board = self::board(&board)?;
         let mut order = board_order(&board).await?;
+        board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
         for item in board
             .items
             .iter()
-            .filter(|item| !item.gone && visible_item(&board, item))
+            .filter(|item| !item.gone && !done(&board, &item.subject) && visible_item(&board, item))
         {
             if !order.contains(&item.subject) {
                 order.push(item.subject.clone());
@@ -2834,6 +2867,9 @@ impl api::Guest for Mod {
         dimension: String,
     ) -> Result<String, String> {
         let board = self::board(&board)?;
+        if done(&board, &subject) {
+            return Err("item_done".into());
+        }
         board.rater_profile.ok_or("rater_disabled")?;
         let view = rating::get(board.scale.to_owned()).await?;
         let dim = view
@@ -2866,7 +2902,8 @@ impl api::Guest for Mod {
             20,
         )
         .await?;
-        let pair = choose_pair(pairs, &skip)?;
+        let statuses = statuses_in(&mut HostBoardStore, &board.id)?;
+        let pair = choose_pair(pairs, &skip, &statuses)?;
         ranking::role_turn(
             board.ranking.to_owned(),
             format!("comparer-{profile}"),
@@ -3135,15 +3172,54 @@ mod s538_tests {
     #[test]
     fn s538_p1_1_choose_first_unskipped_pair() {
         let pairs = vec![pair("p1"), pair("p2")];
-        assert_eq!(choose_pair(pairs.clone(), &[]).expect("first").id, "p1");
         assert_eq!(
-            choose_pair(pairs.clone(), &["p1".into()])
+            choose_pair(pairs.clone(), &[], &BTreeMap::new())
+                .expect("first")
+                .id,
+            "p1"
+        );
+        assert_eq!(
+            choose_pair(pairs.clone(), &["p1".into()], &BTreeMap::new())
                 .expect("second")
                 .id,
             "p2"
         );
         assert_eq!(
-            choose_pair(pairs, &["p1".into(), "p2".into()]).map(|p| p.id),
+            choose_pair(pairs, &["p1".into(), "p2".into()], &BTreeMap::new()).map(|p| p.id),
+            Err("no-pair".into())
+        );
+    }
+
+    #[test]
+    fn s632_r1_f1_3_choose_pair_skips_done_on_either_side() {
+        let mut second = pair("p2");
+        second.a = "b".into();
+        second.b = "c".into();
+        let mut statuses = BTreeMap::new();
+        statuses.insert(
+            "a".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        assert_eq!(
+            choose_pair(vec![pair("p1"), second.clone()], &[], &statuses)
+                .expect("active pair")
+                .id,
+            "p2"
+        );
+        statuses.insert(
+            "c".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 2,
+            },
+        );
+        assert_eq!(
+            choose_pair(vec![pair("p1"), second], &[], &statuses).map(|p| p.id),
             Err("no-pair".into())
         );
     }
@@ -3331,6 +3407,76 @@ mod s597_storage_tests {
             statuses_in(&mut store, "first")
                 .expect("statuses")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn s632_r1_p1_5_gone_item_keeps_status_but_pending_board_item_is_refused() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        board.items.push(Item {
+            key: "source:a".into(),
+            subject: "item:a".into(),
+            title: "A".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: true,
+        });
+        board.items.push(Item {
+            key: "board:p".into(),
+            subject: "item:p".into(),
+            title: "P".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: false,
+        });
+        update_in(&mut store, board.clone()).expect("board");
+        let status = ItemStatus {
+            value: "done".into(),
+            by: "page".into(),
+            at: 1,
+        };
+        assert_eq!(
+            write_status_in(&mut store, &board, "item:a", status.clone()),
+            Ok(())
+        );
+        assert_eq!(
+            write_status_in(&mut store, &board, "item:p", status),
+            Err("item_not_on_board".into())
+        );
+        assert_eq!(statuses_in(&mut store, "first").expect("statuses").len(), 1);
+    }
+
+    #[test]
+    fn s632_r1_p1_3_set_back_is_null_in_read_order() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        board.items.push(Item {
+            key: "a".into(),
+            subject: "item:a".into(),
+            title: "A".into(),
+            body: "".into(),
+            link: "".into(),
+            gone: false,
+        });
+        update_in(&mut store, board.clone()).expect("board");
+        write_status_in(
+            &mut store,
+            &board,
+            "item:a",
+            ItemStatus {
+                value: "none".into(),
+                by: "page".into(),
+                at: 42,
+            },
+        )
+        .expect("set back");
+        let loaded = board_in(&mut store, "first").expect("read board");
+        let rows = order_entries(&loaded, &[("item:a".into(), "sure".into())]);
+        assert_eq!(rows[0].status, None);
+        assert_eq!(
+            status_on(&loaded, "item:a").map(|status| status.at),
+            Some(42)
         );
     }
 

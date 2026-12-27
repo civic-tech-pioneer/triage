@@ -5,7 +5,8 @@ interface api {
   enum population { people, agents, both, people-first }
   record lens { population: population, basis: option<string> }
   record item-status { value: string, by: string, at: u64 }
-  record item { status: option<item-status>, subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
+  /// Active status is null before a change and after none; set-back carries that last caller and time.
+  record item { status: option<item-status>, set-back: option<item-status>, subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
@@ -24,6 +25,7 @@ interface api {
   add-item: async func(board: string, title: string, body: string, link: string) -> result<string, string>;
   continue-import: async func(board: string) -> result<bool, string>;
   propose: async func(board: string, profile: string, prompt: string, key: string) -> result<u32, string>;
+  /// Set none, start-requested, in-progress or done. The host records the caller and time.
   set-status: async func(board: string, subject: string, status: string) -> result<_, string>;
   get: async func(board: string, lens: lens) -> result<board-view, string>;
   inspect-ratings: async func(board: string, subject: string) -> result<list<rating-detail>, string>;
@@ -40,7 +42,7 @@ interface api {
   run-comparer: async func(board: string, lens: lens, skip: list<string>) -> result<string, string>;
   test-top: async func(board: string) -> result<_, string>;
   copy-order: async func(board: string, lens: lens) -> result<string, string>;
-  /// Active board rows under the saved lens: title, link, numbered place and sureness. An unplaced item has no place. A refused provider read returns not_granted; grant the provider access in the board's space to retry.
+  /// Active board rows under the saved lens: item id, status (null for no status, including set back), title, link, numbered place and sureness. Gone and done items are left out; get distinguishes them. An unplaced item has no place. A refused provider read returns not_granted; grant the provider access in the board's space to retry.
   read-order: async func(board: string) -> result<list<order-entry>, string>;
 }
 interface changes {

@@ -327,6 +327,15 @@
       }
     },
     {
+      "call": "api.get",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "lens": {
+          "population": "people-first"
+        }
+      }
+    },
+    {
       "call": "api.read-order",
       "args": {
         "board": "board:7785a7ea461677a6"
@@ -390,7 +399,7 @@
             "place": 1,
             "sureness": "sure",
             "subject": "item:1",
-            "status": "none"
+            "status": null
           }
         ]
       }

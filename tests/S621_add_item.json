@@ -413,7 +413,8 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Alpha",
-              "status": null
+              "status": null,
+              "set-back": null
             },
             {
               "body": "Board body",
@@ -423,7 +424,8 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Board work",
-              "status": null
+              "status": null,
+              "set-back": null
             }
           ],
           "order": [
@@ -565,7 +567,8 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Alpha",
-              "status": null
+              "status": null,
+              "set-back": null
             },
             {
               "body": "Board body",
@@ -575,7 +578,8 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Board work",
-              "status": null
+              "status": null,
+              "set-back": null
             },
             {
               "body": "new body",
@@ -585,7 +589,8 @@
               "proposed": false,
               "subject": "item:1",
               "title": "Beta",
-              "status": null
+              "status": null,
+              "set-back": null
             }
           ],
           "order": [

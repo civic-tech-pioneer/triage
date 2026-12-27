@@ -102,8 +102,8 @@ def main():
             approve(preview, SPACE)
             after = retry(preview, "api.get", {"board": board, "lens": LENS})
             assert not after["legacy-updating"] and after["legacy-issue"] is None, after
-            assert all(item["status"] is None for item in after["items"]), after  # F-ITM-8: kept boards begin without statuses.
-            assert [{k: v for k, v in item.items() if k != "status"} for item in after["items"]] == before["items"], (before, after)  # F-AGT-2: stored items survive
+            assert all(item["status"] is None and item["set-back"] is None for item in after["items"]), after  # F-ITM-8: kept boards begin without statuses.
+            assert [{k: v for k, v in item.items() if k not in ("status", "set-back")} for item in after["items"]] == before["items"], (before, after)  # F-AGT-2: stored items survive
             assert after["ratings"][0]["score"] == before["ratings"][0]["score"], (before, after)
             assert after["legacy-confirmed"] >= 1, after  # F-TOP-4: person-confirmed prior stays theirs
             assert after["legacy-holds"] >= 1, after  # F-TOP-4: confirmed old holds-up stays theirs

@@ -50,7 +50,7 @@ def main():
             except Exception:
                 time.sleep(.1)
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+            browser = pw.chromium.launch(executable_path='/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None, args=['--no-sandbox'])
             for width in (375, 1280):
                 context = browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=1)
                 context.add_init_script(MOCK)
@@ -67,7 +67,8 @@ def main():
                 assert 'value 3 + unlocks 9' in page.locator('.overview').inner_text()
                 page.locator('.overview').screenshot(path=str(OUT/f'overview-{width}.png'), animations='disabled')
                 page.locator('.overview-scroll').evaluate('(element) => { element.scrollLeft = element.scrollWidth; }')
-                page.locator('.overview').screenshot(path=str(OUT/f'overview-score-{width}.png'), animations='disabled')
+                score_area = page.locator('.overview') if width == 375 else page.locator('.overview td:has(.unlocked-parts)')
+                score_area.screenshot(path=str(OUT/f'overview-score-{width}.png'), animations='disabled')
                 page.evaluate("localStorage.setItem('s640-old','1')")
                 page.reload()
                 page.get_by_text('Unlocked value needs effort scores', exact=False).wait_for()

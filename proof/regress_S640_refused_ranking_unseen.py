@@ -56,10 +56,10 @@ def main():
             time.sleep(2)
             after = ok(preview, 'api.get', {'board': board, 'lens': LENS})
             part = next(row for row in after['ratings'] if row['subject'] == a)
-            assert part['unlocked-value'] == 9, part  # the overview explains a rise ...
+            assert part['unlocked-value'] == 0, part  # pending bridge must not claim an unstated rise.
             moved = after['order'][0]['subject'] == a
             print('set-blocker:', refused, 'order:', [row['title'] for row in after['order']], 'test-issue:', after['test-issue'], 'legacy-issue:', after['legacy-issue'])
-            told = 'err' in refused or any('Ranking' in (after.get(key) or '') for key in ('test-issue', 'legacy-issue'))
+            told = any('Ranking' in (after.get(key) or '') for key in ('test-issue', 'legacy-issue'))
             assert moved or told, (refused, after['order'], after['test-issue'], after['legacy-issue'])  # ... so it happened, or the person is told why not
             print('regress_S640_refused_ranking_unseen: ok')
         finally:

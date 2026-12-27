@@ -91,17 +91,30 @@ person's own stated value on the same item wins under people-first:
   flag when first made; old records default to the former mapping. An item without a score gets no
   prior.
   For a board with effort, active blocker relations extend the numerator with the value of each
-  distinct reachable, active, rated item. Triage rounds Rating's decimal value and cost to
-  thousandths once and computes `round(1000 · (own + unlocked) / (own + unlocked + cost))`
-  in integers. An override bypasses this addition. A done, gone or unrated item contributes zero;
+  distinct reachable, active, rated item. Triage rounds Rating's decimal value, factor and cost to
+  thousandths once and computes `(own + unlocked) · factor / cost`; the integer prior is
+  `round(1000 · weighted / (weighted + cost))`. A missing cost uses one, as the displayed
+  ratio does. An override is a ratio and bypasses the addition on that item, while its rated
+  value still contributes to its blockers. A done, gone or unrated item contributes zero;
   inactive edges stop reachability. Triage states each active edge through Ranking's `prefer-as`
   as one agent opinion (`a` above `b`) and retracts it when the edge becomes inactive or is removed.
-  The bridge caches the last parts and preferences, restating only changes. Status and blocker
-  writes trigger the same bridge after their own state is committed. Each bridge reloads board
+  A preference can place an unscored blocker without giving it a prior, and can lower the blocked
+  item beyond its plain rating score; the overview's `blocked by` relation explains that effect.
+  One graph is built per bridge pass. The bridge caches the last accepted ratio, parts and preferences,
+  and saves once per batch. A prior whose milli has not changed is not restated just to update
+  its source; a kept board with an old prior records its plain parts until a changed value is
+  accepted. Done items leave the visible order and triage retracts their own agent prior, then
+  restates it if they return. Status and blocker writes answer after their state commit and
+  trigger the bridge in the background. A refused bridge is reported in the board's provider
+  notice and retried on the next open or provider event. Each bridge reloads board
   status and relations after Rating's awaited score read, so an earlier event's late reply uses
   the newer graph. A source removal retracts preferences touching an item before removing that
-  item's Ranking entry, which would otherwise refuse the retract. A board without effort keeps
-  its prior mapping and has no blocker preferences.
+  item's Ranking entry, and saves the retracts before removal so a retry resumes. An absent
+  prior or preference counts as already retracted. A board without effort keeps its prior mapping
+  and has no blocker preferences. The Ranking comparer role states in its distinct
+  `agent:local/ranking/comparer-<profile>/<profile>` voice, while triage's preference uses
+  triage's distinct delegated agent voice; stating or retracting a blocker pair cannot replace
+  that comparer answer.
   A kept board recognises a person-confirmed old score prior only when its source is exactly
   `<triage host identity>: rating scores@1 <this board's scale>`. The scan, later refresh and
   reclaim check share this rule. It checks the person under a population-both, basis-both lens.
@@ -328,7 +341,10 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-RNK-4, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1
   the merged worklist, the shared kit's lens switch and the proposals list.
   Its overview table lists every active item under the board's lens, with place,
   sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. An effort
-  board's rating row includes `own-value` and `unlocked-value` for the explanation below a score;
+  board's rating row includes the last `own-value`, `unlocked-value` and ratio recorded after
+  Ranking accepted triage's prior for the explanation below a score. A pending bridge shows
+  the earlier plain score or accepted parts, never a new part inferred for display. Under
+  people only the row shows no unlocked part and the plain Rating score;
   a board without effort keeps its columns and shows one effort prerequisite line when it has
   blockers. The table uses the kit's row rules within one
   panel, with quadrant, effort and score pills. Older-board value notices appear

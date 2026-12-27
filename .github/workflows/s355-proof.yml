@@ -47,6 +47,13 @@ jobs:
           ref: e73c73815a35486b270650109671da17dd852c3b
           path: triage-before-s629
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.group == 's640'
+        with:
+          repository: civic-tech-pioneer/triage
+          ref: 3abbca35b3a9984f6ffcd25d350ac898387ea515
+          path: triage-before-s640
+          persist-credentials: false
       - name: Install watane-dev
         env:
           WATANE_VERSION: 0.2.0
@@ -170,7 +177,28 @@ jobs:
         if: matrix.group == 's636'
         run: python3 proof/S636.py
         working-directory: triage
+      - name: S640 F1.ci — reload after concurrent blocker changes
+        if: matrix.group == 's636'
+        run: python3 proof/regress_S640_reload_after_conflict.py
+        working-directory: triage
       - name: S640 F-RNK-4 F-OUT-2 — unlocked value on pinned providers
         if: matrix.group == 's640'
         run: python3 proof/S640.py
+        working-directory: triage
+      - name: S640 F1.2 — refused Ranking bridge is reported
+        if: matrix.group == 's640'
+        run: python3 proof/regress_S640_refused_ranking_unseen.py
+        working-directory: triage
+      - name: S640 F1.3 — kept effort board replay
+        if: matrix.group == 's640'
+        env:
+          TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s640
+        run: python3 proof/regress_S640_kept_effort_board_stale.py
+        working-directory: triage
+      - name: S640 P1.10 — capture page changes at 375 and 1280 px
+        if: matrix.group == 's640'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s640-playwright"
+          "$RUNNER_TEMP/s640-playwright/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/s640-playwright/bin/python" proof/S640_screenshots.py
         working-directory: triage

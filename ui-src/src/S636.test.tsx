@@ -17,7 +17,7 @@ const makeBoard = (): Board => ({
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); vi.restoreAllMocks(); });
 
-it.each(['before', 'after', 'mixed'])('s636_ac3_f_itm_9_events_%s_keep_note_number_and_open_control', async order => {
+it.each(['before', 'after', 'mixed'])('s640_ac3_f_itm_9_f_out_2_events_%s_keep_note_number_and_open_control', async order => {
   localStorage.setItem('triage-board', 'b');
   const board = makeBoard();
   let handler: (event: { type: string; function?: string }) => void = () => undefined;

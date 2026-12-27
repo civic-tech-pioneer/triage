@@ -2,21 +2,8 @@
 import os
 import subprocess
 import tempfile
-import time
 from pathlib import Path
-from S632 import check_pins, serve, call, tool, tool_write, raw_tool, approve
-
-
-def ok(preview, name, args):
-    # A blocker preference can move the top while a reload is reading the same board.
-    for _ in range(12):
-        result = call(preview, 'triage', name, args)
-        if 'ok' in result:
-            return result['ok']
-        if result.get('err') != 'conflict':
-            break
-        time.sleep(.02)
-    raise AssertionError((name, result))
+from S632 import check_pins, serve, call, tool, tool_write, raw_tool, ok, approve
 
 
 def main():
@@ -66,12 +53,19 @@ def main():
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == []
             ok(preview, 'api.set-status', {'board': board, 'subject': a, 'status': 'none'})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == [a]
+            ok(preview, 'api.bridge', {'board': board, 'lens': {'population': 'people-first'}})
+            before = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
+            before_order = [(row['subject'], row['certainty']) for row in before['order'] if row['subject'] == c]
+            before_ratings = [row for row in before['ratings'] if row['subject'] == c]
+            before_top = before['tested']
             ok(preview, 'api.reload', {'board': board, 'markdown': '## Restore lights\nLamps\n## Paint signs\nSigns\n'})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == []
             ok(preview, 'api.reload', {'board': board, 'markdown': original.decode()})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == [a]  # F-ITM-9
             after = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
-            assert any(row['blocker'] == a and row['blocked'] == b for row in after['blockers'])  # F-ITM-9: reload restored the active relation.
+            assert [(row['subject'], row['certainty']) for row in after['order'] if row['subject'] == c] == before_order
+            assert [row for row in after['ratings'] if row['subject'] == c] == before_ratings
+            assert after['tested'] == before_top  # F-ITM-9: unrelated ratings and tested items survive.
             assert source.read_bytes() == original  # F-ITM-3
             code, _ = raw_tool(preview['mcp']['url'], 'wt_not-a-live-token', 'set-blocker', first)
             assert code == 401

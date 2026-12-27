@@ -116,14 +116,25 @@ def main():
             rater = awaited(preview, 'api.run-rater', rater_args, 'rate-slow', ask, marker)
             assert rater.startswith('a:'), rater
             lens = {'voices': [], 'basis': 'both', 'weights': []}
-            pair = ok(preview, 'ranking', 'api.next-pairs', {'ranking': view['ranking'],
+            pair_row = ok(preview, 'ranking', 'api.next-pairs', {'ranking': view['ranking'],
                 'lens': lens, 'taker': 'agent:local/ranking/comparer-compare-slow/compare-slow',
-                'count': 1})[0]['id']
+                'count': 1})[0]
+            pair = pair_row['id']
             ask = input_for(preview, pair, False)
             script(preview, 'compare-slow', ask, 'a')
             compared = awaited(preview, 'api.run-comparer', {'board': board,
                 'lens': {'population': 'both'}, 'skip': []}, 'compare-slow', ask, pair)
             assert compared == pair, (compared, pair)  # F-RNK-1 S538: triage names its next-pairs choice.
+            inspect = lambda: ok(preview, 'ranking', 'api.inspect', {'ranking': view['ranking'], 'target': pair, 'lens': lens})
+            comparer_voice = 'agent:local/ranking/comparer-compare-slow/compare-slow'
+            assert any(row['voice'] == comparer_voice and row['state'] == 'stated' for row in inspect())  # F-RNK-4: pinned Ranking comparer owns its answer.
+            blocker = {'board': board, 'blocker': pair_row['a'], 'blocked': pair_row['b'], 'present': True}
+            ok(preview, 'triage', 'api.set-blocker', blocker)
+            ok(preview, 'triage', 'api.bridge', {'board': board, 'lens': {'population': 'both'}})
+            assert any(row['voice'].endswith('for:local/triage') and row['state'] == 'stated' for row in inspect())  # F-RNK-4: relation is triage's voice.
+            ok(preview, 'triage', 'api.set-blocker', {**blocker, 'present': False})
+            ok(preview, 'triage', 'api.bridge', {'board': board, 'lens': {'population': 'both'}})
+            assert any(row['voice'] == comparer_voice and row['state'] == 'stated' for row in inspect())  # F-RNK-4: retracting relation preserves comparer.
             print('regress_S285_slow_agent: ok (awaited rater and comparer)')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

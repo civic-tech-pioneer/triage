@@ -23,7 +23,8 @@ afterEach(() => { localStorage.clear(); document.body.replaceChildren(); vi.rest
 it('s640_ac1_f_out_2_explains_both_parts_only_for_a_blocker', async () => {
   localStorage.setItem('triage-board', 'b');
   const data = board();
-  window.watane = { on: vi.fn(), call: vi.fn(async (name: string) => {
+  let emit: (e: unknown) => void = () => undefined;
+  window.watane = { on: vi.fn((cb: (e: unknown) => void) => { emit = cb; }), call: vi.fn(async (name: string) => {
     if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
     if (name === 'api.get') return { ok: structuredClone(data) };
     return { ok: true };
@@ -32,8 +33,26 @@ it('s640_ac1_f_out_2_explains_both_parts_only_for_a_blocker', async () => {
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.unlocked-parts')?.textContent).toBe('value 3 + unlocks 9')); // F-OUT-2
   expect(host.querySelectorAll('.unlocked-parts')).toHaveLength(1);
+  expect(host.querySelector('.overview .hint')).toBeNull();
+  data.ratings[0]['own-value'] = 3.5;
+  data.ratings[0]['unlocked-value'] = 9.25;
+  emit({ type: 'event', function: 'board-changed' });
+  await vi.waitFor(() => expect(host.querySelector('.unlocked-parts')?.textContent).toBe('value 3.5 + unlocks 9.3')); // F-OUT-2: decimal parts
   data.dimensions = [{ id: 'value', name: 'importance' }];
   data.ratings[0]['unlocked-value'] = null;
+  dispose();
+});
+
+it('s640_f1_2_ranking_refusal_is_visible_beside_provider_notices', async () => {
+  localStorage.setItem('triage-board', 'b');
+  const data = board(); data['legacy-issue'] = 'Ranking: not_granted';
+  window.watane = { on: vi.fn(), call: vi.fn(async (name: string) => name === 'api.list-boards'
+    ? { ok: [{ id: 'b', space: 's', source: 'plan.md' }] }
+    : name === 'api.get' ? { ok: structuredClone(data) } : { ok: true }) } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.querySelector('.provider-notice')?.textContent).toContain("Ranking can't update the order yet"));
+  expect(host.querySelector('.provider-notice a')?.getAttribute('href')).toContain('attitudes');
   dispose();
 });
 

@@ -51,8 +51,7 @@ def expected_prior(part):
 
 
 def settled(preview, board, ranking, subject, expected_unlocked):
-    for _ in range(20):
-        retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+    for _ in range(40):
         frame = view(preview, board)
         part = next(row for row in frame['ratings'] if row['subject'] == subject)
         row = prior(preview, ranking, subject)
@@ -93,25 +92,30 @@ def check_change_cost(preview):
             'blocked': ids[b], 'present': True})
     assert len(view(preview, board)['blockers']) == 100
     dims = {row['name']: row['id'] for row in frame['dimensions']}
-    for subject, value in [(ids[38], 3000), (ids[39], 9000)]:
+    for index, subject in enumerate(ids):
+        value = 9000 if index == 39 else 3000
         for name, milli in [('importance', value), ('urgency', value), ('effort', 3000)]:
             retry(preview, 'api.rate', {'board': board, 'subject': subject,
                 'dimension': dims[name], 'milli': milli})
+    retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+    assert sum(row['score'] is not None for row in view(preview, board)['ratings']) == 40  # F-RNK-4: a fully scored board.
     settled(preview, board, frame['ranking'], ids[38],
         lambda current, part: part['unlocked-value'] > 0)
     before = triage_prior_sequences(preview, frame['ranking'], ids)
     started = time.perf_counter()
     retry(preview, 'api.set-blocker', {'board': board, 'blocker': ids[38],
         'blocked': ids[39], 'present': False})
+    replied = time.perf_counter() - started
     _, part, row = settled(preview, board, frame['ranking'], ids[38],
         lambda current, value: value['unlocked-value'] == 0)
-    elapsed = time.perf_counter() - started
+    settled_time = time.perf_counter() - started
     after = triage_prior_sequences(preview, frame['ranking'], ids)
     changed = [subject for subject in ids if before[subject] != after[subject]]
     assert changed == [ids[38]], changed  # F-RNK-4: one prior write, not forty.
     assert row['comparisons'] == 0  # F-RNK-4: one preference retract.
-    assert elapsed < 4.0, elapsed  # F-RNK-4: about two seconds with pinned providers.
-    print(f'S640 40 items, 100 relations: {elapsed:.2f}s; 1 prior and 1 preference changed', flush=True)
+    assert replied < 2.0, replied  # F-RNK-4: the first change answers within two seconds.
+    assert settled_time < 6.0, settled_time  # F-RNK-4: background bridge finishes promptly.
+    print(f'S640 40 scored items, 100 relations: reply {replied:.2f}s; settled {settled_time:.2f}s; 1 prior and 1 preference changed', flush=True)
 
 
 def main():
@@ -151,6 +155,9 @@ def main():
             assert row['prior-milli'] == 800 and 'own 3000 + unlocks 9000' in row['prior-source'], row  # F-RNK-4, F-TOP-4
             assert row['comparisons'] >= 1, row  # F-RNK-4: relation is also an agent preference.
             assert raised['order'][0]['subject'] == a, raised['order']  # F-RNK-4: agent signal moves the order
+            people = retry(preview, 'api.get', {'board': board, 'lens': {'population': 'people'}})
+            plain = next(row for row in people['ratings'] if row['subject'] == a)
+            assert plain['unlocked-value'] == 0 and plain['score'] == 1, plain  # F-RNK-4: people only excludes the agent bridge.
             retry(preview, 'api.set-status', {'board': board, 'subject': b, 'status': 'done'})
             _, after_done_part, after_done_prior = settled(preview, board, before['ranking'], a,
                 lambda frame, part: part['unlocked-value'] == 0)

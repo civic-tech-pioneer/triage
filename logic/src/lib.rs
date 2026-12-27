@@ -79,6 +79,9 @@ struct Board {
     preferred_blockers: BTreeSet<(String, String)>,
     #[serde(default)]
     bridge_parts: BTreeMap<String, (u64, u64)>,
+    /// The ratio shown with the parts accepted by Ranking, not a fresh display calculation.
+    #[serde(default)]
+    bridge_display: BTreeMap<String, f64>,
     #[serde(default)]
     direct_bridges: bool,
     #[serde(default)]
@@ -661,6 +664,9 @@ async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String>
             add_to_providers(board, &next.added).await?;
         }
         retract_removed_priors(board, &next.removed).await?;
+        if !next.removed.is_empty() {
+            update(board.clone())?;
+        }
         remove_from_providers(board, &next.removed).await?;
         board.items = next.items;
         board.pending.clear();
@@ -831,6 +837,9 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
             .map(|item| item.subject.clone())
             .collect();
         retract_removed_priors(board, &removed).await?;
+        if !removed.is_empty() {
+            update(board.clone())?;
+        }
         remove_from_providers(board, &removed).await?;
         for item in &mut board.items {
             if removed_from_source(item, &board.active_keys) {
@@ -846,7 +855,7 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
 }
 async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result<(), String> {
     // Ranking refuses a prior retract once the entry is removed. Only priors triage stated are
-    // retracted; the caller saves after the removal, so a refusal leaves the import retryable.
+    // retracted; the caller saves before removal so a retried import can resume safely.
     for subject in removed {
         if !board.bridged.contains_key(subject) {
             continue;
@@ -855,10 +864,12 @@ async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result
             ranking_adapter::retract_prior(&board.ranking, subject)
         })
         .await?;
+        board.bridge_parts.remove(subject);
+        board.bridge_display.remove(subject);
     }
     // Ranking will refuse a preference retract after either endpoint leaves its entries.
     for (blocker, blocked) in preferences_touching_removed(&board.preferred_blockers, removed) {
-        ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await?;
+        absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)?;
         board.preferred_blockers.remove(&(blocker, blocked));
     }
     Ok(())
@@ -891,24 +902,48 @@ fn provider_issue(provider: &str, error: String, name_provider: bool) -> String 
     }
 }
 async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
-    let mut board = self::board(id)?;
+    let board = self::board(id)?;
     let scores = rating::scores(board.scale.to_owned(), rating_lens(lens))
         .await
         .map_err(|error| provider_issue("Rating", error, name_provider))?;
     // A score event may have started before a status or relation call committed. Use the
     // state after the provider read so that its late reply cannot restore an old graph.
-    board = self::board(id)?;
-    let active = active_blockers(&board);
+    let mut board = self::board(id)?;
+    let before = (
+        board.bridged.clone(),
+        board.bridge_parts.clone(),
+        board.bridge_display.clone(),
+        board.preferred_blockers.clone(),
+    );
+    let result = apply_bridge(&mut board, &scores, name_provider).await;
+    if before
+        != (
+            board.bridged.clone(),
+            board.bridge_parts.clone(),
+            board.bridge_display.clone(),
+            board.preferred_blockers.clone(),
+        )
+    {
+        update(board)?;
+    }
+    result
+}
+
+async fn apply_bridge(
+    board: &mut Board,
+    scores: &[rating::ScoreRow],
+    name_provider: bool,
+) -> Result<(), String> {
+    let active = active_blockers(board);
     let links: Vec<_> = active
         .iter()
         .map(|row| (row.blocker.as_str(), row.blocked.as_str()))
         .collect();
+    let graph = blocker_graph(&links);
     let values: BTreeMap<&str, u64> = scores
         .iter()
         .filter(|row| {
-            row.score.is_some()
-                && item_on_board(&board, &row.subject)
-                && !done(&board, &row.subject)
+            row.score.is_some() && item_on_board(board, &row.subject) && !done(board, &row.subject)
         })
         .filter_map(|row| {
             row.value
@@ -918,56 +953,68 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
     let scored: BTreeSet<_> = scores
         .iter()
         .filter(|row| {
-            row.score.is_some()
-                && item_on_board(&board, &row.subject)
-                && !done(&board, &row.subject)
+            row.score.is_some() && item_on_board(board, &row.subject) && !done(board, &row.subject)
         })
         .map(|row| row.subject.clone())
         .collect();
-    for row in &scores {
-        if !item_on_board(&board, &row.subject) || done(&board, &row.subject) {
+    for row in scores {
+        if !item_on_board(board, &row.subject) || done(board, &row.subject) {
             continue;
         }
         if let Some(score) = row.score {
-            let own = row.value.map(score_milli).unwrap_or(0);
-            let unlocked = if board.effort_scale && row.override_value.is_none() {
-                unlocked_value(&row.subject, &links, &values)
+            let reachable = if board.effort_scale {
+                unlocked_value(&row.subject, &graph, &values)
             } else {
                 0
             };
-            let milli = if board.effort_scale {
-                if unlocked > 0 && row.override_value.is_none() {
-                    unlocked_prior(own, unlocked, row.cost.map(score_milli).unwrap_or(0))
-                } else {
-                    effort_prior_milli(score, row.override_value)
-                }
-            } else {
-                prior_milli(score, row.override_value)
-            };
+            let carried = carried_prior(
+                score,
+                row.override_value,
+                row.value,
+                row.factor,
+                row.cost,
+                reachable,
+                board.effort_scale,
+            );
             let key = row.subject.clone();
-            if !needs_prior(&board, &key, milli, own, unlocked) {
+            if !needs_prior(board, &key, carried.milli) {
+                // Kept boards already have this prior. Its number was accepted before this
+                // cache existed, so keep its plain explanation without restating the value.
+                if board.effort_scale && !board.bridge_parts.contains_key(&key) {
+                    board.bridge_parts.insert(key.clone(), (carried.own, 0));
+                    board.bridge_display.insert(key, score);
+                }
                 continue;
             }
-            state_scored_prior(&mut board.bridged, &key, milli, || async {
-                if board.effort_scale {
+            state_scored_prior(&mut board.bridged, &key, carried.milli, || async {
+                if board.effort_scale && carried.unlocked > 0 {
                     ranking_adapter::state_unlocked_prior(
                         &board.ranking,
                         &row.subject,
-                        milli,
+                        carried.milli,
                         &board.scale,
-                        own,
-                        unlocked,
+                        carried.own,
+                        carried.unlocked,
                     )
                     .await
                 } else {
-                    ranking_adapter::state_prior(&board.ranking, &row.subject, milli, &board.scale)
-                        .await
+                    ranking_adapter::state_prior(
+                        &board.ranking,
+                        &row.subject,
+                        carried.milli,
+                        &board.scale,
+                    )
+                    .await
                 }
             })
             .await
             .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-            board.bridge_parts.insert(key, (own, unlocked));
-            update(board.clone())?;
+            if board.effort_scale {
+                board
+                    .bridge_parts
+                    .insert(key.clone(), (carried.own, carried.unlocked));
+                board.bridge_display.insert(key, carried.score);
+            }
         }
     }
     for subject in board
@@ -983,7 +1030,7 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
         .await
         .map_err(|error| provider_issue("Ranking", error, name_provider))?;
         board.bridge_parts.remove(&subject);
-        update(board.clone())?;
+        board.bridge_display.remove(&subject);
     }
     if board.effort_scale {
         let wanted: BTreeSet<_> = active
@@ -996,11 +1043,9 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
             .cloned()
             .collect::<Vec<_>>()
         {
-            ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked)
-                .await
+            absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             board.preferred_blockers.remove(&(blocker, blocked));
-            update(board.clone())?;
         }
         for (blocker, blocked) in wanted
             .difference(&board.preferred_blockers)
@@ -1011,7 +1056,6 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             board.preferred_blockers.insert((blocker, blocked));
-            update(board.clone())?;
         }
     }
     Ok(())
@@ -1764,8 +1808,22 @@ async fn board_order(board: &Board) -> Result<Vec<String>, String> {
 /// Retry a background test only when a whole-board commit conflicts. The status was already
 /// stored, so this never makes set-status wait for the test or its judge.
 async fn retry_top_conflicts<Run, RunFuture, Pause, PauseFuture>(
+    run: Run,
+    pause: Pause,
+) -> Result<(), String>
+where
+    Run: FnMut() -> RunFuture,
+    RunFuture: Future<Output = Result<(), String>>,
+    Pause: FnMut() -> PauseFuture,
+    PauseFuture: Future<Output = ()>,
+{
+    retry_conflicts(run, pause, 2).await
+}
+
+async fn retry_conflicts<Run, RunFuture, Pause, PauseFuture>(
     mut run: Run,
     mut pause: Pause,
+    limit: usize,
 ) -> Result<(), String>
 where
     Run: FnMut() -> RunFuture,
@@ -1776,7 +1834,7 @@ where
     let mut retries = 0;
     loop {
         match run().await {
-            Err(reason) if reason == "conflict" && retries < 2 => {
+            Err(reason) if reason == "conflict" && retries < limit => {
                 retries += 1;
                 pause().await;
             }
@@ -2213,17 +2271,26 @@ fn effort_prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     (1000.0 * ratio / (1.0 + ratio)).round().clamp(0.0, 1000.0) as u32
 }
 
-/// Sum distinct reachable rated values. Active edges and values are supplied by the caller.
-fn unlocked_value<'a>(
+/// Build one adjacency map for a whole rating pass.
+fn blocker_graph<'a>(links: &[(&'a str, &'a str)]) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let mut graph = BTreeMap::<&str, Vec<&str>>::new();
+    for &(from, to) in links {
+        graph.entry(from).or_default().push(to);
+    }
+    graph
+}
+
+/// Sum distinct reachable rated values using that pass's adjacency map.
+fn unlocked_value(
     subject: &str,
-    links: &[(&'a str, &'a str)],
+    graph: &BTreeMap<&str, Vec<&str>>,
     values: &BTreeMap<&str, u64>,
 ) -> u64 {
     let mut seen = BTreeSet::new();
     let mut pending = vec![subject];
     while let Some(current) = pending.pop() {
-        for &(from, to) in links {
-            if from == current && to != subject && seen.insert(to) {
+        for &to in graph.get(current).into_iter().flatten() {
+            if to != subject && seen.insert(to) {
                 pending.push(to);
             }
         }
@@ -2246,9 +2313,62 @@ fn unlocked_prior(own: u64, unlocked: u64, cost: u64) -> u32 {
     ((total.saturating_mul(1000).saturating_add(denominator / 2)) / denominator).min(1000) as u32
 }
 
-fn needs_prior(board: &Board, subject: &str, milli: u32, own: u64, unlocked: u64) -> bool {
+struct CarriedPrior {
+    own: u64,
+    unlocked: u64,
+    milli: u32,
+    score: f64,
+}
+
+/// Compute the one value Ranking receives and the explanation recorded after it accepts it.
+fn carried_prior(
+    score: f64,
+    override_value: Option<u32>,
+    value: Option<f64>,
+    factor: Option<f64>,
+    cost: Option<f64>,
+    reachable: u64,
+    effort: bool,
+) -> CarriedPrior {
+    let own = value.map(score_milli).unwrap_or(0);
+    let unlocked = if effort && override_value.is_none() {
+        reachable
+    } else {
+        0
+    };
+    if !effort {
+        return CarriedPrior {
+            own,
+            unlocked: 0,
+            milli: prior_milli(score, override_value),
+            score,
+        };
+    }
+    if unlocked == 0 {
+        return CarriedPrior {
+            own,
+            unlocked,
+            milli: effort_prior_milli(score, override_value),
+            score,
+        };
+    }
+    let factor = factor.map(score_milli).unwrap_or(1000);
+    let weighted = own
+        .saturating_add(unlocked)
+        .saturating_mul(factor)
+        .saturating_add(500)
+        / 1000;
+    let cost = cost.map(score_milli).unwrap_or(1000);
+    CarriedPrior {
+        own,
+        unlocked,
+        milli: unlocked_prior(weighted, 0, cost),
+        score: weighted as f64 / cost.max(1) as f64,
+    }
+}
+
+fn needs_prior(board: &Board, subject: &str, milli: u32) -> bool {
     board.bridged.get(subject) != Some(&milli)
-        || (board.effort_scale && board.bridge_parts.get(subject) != Some(&(own, unlocked)))
 }
 
 #[cfg(test)]
@@ -2259,25 +2379,40 @@ mod s640_unlocked_tests {
     fn ac1_f_rnk_4_diamond_counts_a_descendant_once_per_blocker() {
         let links = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")];
         let values = BTreeMap::from([("a", 3000), ("b", 2000), ("c", 1000), ("d", 9000)]);
-        assert_eq!(unlocked_value("a", &links, &values), 12000); // F-RNK-4
-        assert_eq!(unlocked_value("b", &links, &values), 9000); // F-RNK-4
+        let graph = blocker_graph(&links);
+        assert_eq!(unlocked_value("a", &graph, &values), 12000); // F-RNK-4
+        assert_eq!(unlocked_value("b", &graph, &values), 9000); // F-RNK-4
         let reversed = links.into_iter().rev().collect::<Vec<_>>();
-        assert_eq!(unlocked_value("a", &reversed, &values), 12000); // F-RNK-4
+        assert_eq!(
+            unlocked_value("a", &blocker_graph(&reversed), &values),
+            12000
+        ); // F-RNK-4
     }
 
     #[test]
     fn ac2_f_rnk_4_inactive_or_unrated_descendants_add_zero() {
         let links = [("a", "b"), ("b", "c")];
         let values = BTreeMap::from([("a", 3000), ("b", 9000)]);
-        assert_eq!(unlocked_value("a", &links, &values), 9000); // F-RNK-4
-        assert_eq!(unlocked_value("a", &links[..1], &values), 9000); // F-RNK-4
+        assert_eq!(unlocked_value("a", &blocker_graph(&links), &values), 9000); // F-RNK-4
+        assert_eq!(
+            unlocked_value("a", &blocker_graph(&links[..1]), &values),
+            9000
+        ); // F-RNK-4
     }
 
     #[test]
     fn ac3_f_rnk_4_integer_prior_and_person_override() {
         assert_eq!(unlocked_prior(3000, 9000, 3000), 800); // F-RNK-4: 12 / 3
         assert_eq!(unlocked_prior(3000, 0, 3000), 500); // F-RNK-4: done descendant
+        assert_eq!(unlocked_prior(2000, 0, 1000), 667); // F-RNK-4: nearest milli
         assert_eq!(effort_prior_milli(1.0, Some(3000)), 750); // F-RNK-4: override stays 3 / 1
+        let override_part =
+            carried_prior(3.0, Some(3000), Some(3.0), Some(1.0), Some(3.0), 9000, true);
+        assert_eq!((override_part.unlocked, override_part.milli), (0, 750)); // F-RNK-4
+        let missing_cost = carried_prior(3.0, None, Some(3.0), Some(1.0), None, 9000, true);
+        assert_eq!((missing_cost.milli, missing_cost.score), (923, 12.0)); // F-RNK-4: cost defaults to one
+        let factored = carried_prior(3.0, None, Some(3.0), Some(1.5), Some(3.0), 9000, true);
+        assert_eq!((factored.milli, factored.score), (857, 6.0)); // F-RNK-4: (v+u) * f / c
     }
 
     #[test]
@@ -2297,33 +2432,30 @@ mod s640_unlocked_tests {
             .iter()
             .map(|(from, to)| (ids[*from].as_str(), ids[*to].as_str()))
             .collect::<Vec<_>>();
+        let graph = blocker_graph(&links);
         let mut board = Board {
             effort_scale: true,
             ..Board::default()
         };
         for id in &ids {
-            let unlocked = unlocked_value(id, &links, &values);
+            let unlocked = unlocked_value(id, &graph, &values);
             board.bridge_parts.insert(id.clone(), (3000, unlocked));
             board
                 .bridged
                 .insert(id.clone(), unlocked_prior(3000, unlocked, 3000));
         }
         let without_last = &links[..99];
+        let changed_graph = blocker_graph(without_last);
         let calls = ids
             .iter()
             .filter(|id| {
-                let unlocked = unlocked_value(id, without_last, &values);
-                needs_prior(
-                    &board,
-                    id,
-                    unlocked_prior(3000, unlocked, 3000),
-                    3000,
-                    unlocked,
-                )
+                let unlocked = unlocked_value(id, &changed_graph, &values);
+                needs_prior(&board, id, unlocked_prior(3000, unlocked, 3000))
             })
             .count();
         assert_eq!(calls, 1); // F-RNK-4: one changed relation restates only item:38.
         assert!(started.elapsed().as_secs_f64() < 2.0); // F-RNK-4: integer plan for 40/100.
+        assert!(!needs_prior(&board, &ids[38], board.bridged[&ids[38]])); // F-RNK-4: same milli, new parts do not restate
     }
 
     #[test]
@@ -2337,6 +2469,8 @@ mod s640_unlocked_tests {
             preferences_touching_removed(&preferred, &["b".into()]),
             [("a".into(), "b".into()), ("b".into(), "c".into())]
         ); // F-RNK-4
+        assert!(absent(Err("entry_missing".into())).is_ok()); // F-ITM-3: retry after a completed retract.
+        assert_eq!(absent(Err("not_granted".into())), Err("not_granted".into()));
     }
 }
 
@@ -2565,15 +2699,60 @@ fn choose_pair(
         .ok_or_else(|| "no-pair".into())
 }
 
+#[derive(PartialEq, Eq)]
+struct BridgeSnapshot {
+    bridged: BTreeMap<String, u32>,
+    parts: BTreeMap<String, (u64, u64)>,
+    preferences: BTreeSet<(String, String)>,
+    issue: Option<String>,
+}
+
+fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
+    BridgeSnapshot {
+        bridged: board.bridged.clone(),
+        parts: board.bridge_parts.clone(),
+        preferences: board.preferred_blockers.clone(),
+        issue: board.legacy_issue.clone(),
+    }
+}
+
+/// A relation or status is already committed when this runs. Report a refused provider and
+/// retry on the next open or provider event without holding the person's action reply.
+async fn settle_bridge(id: &str) {
+    let before = self::board(id).ok().map(|board| bridge_snapshot(&board));
+    let result = retry_top_conflicts(
+        || async {
+            let current = self::board(id)?;
+            bridge_scores(id, &board_lens(&current), true).await
+        },
+        || monotonic_clock::wait_for(20_000_000),
+    )
+    .await;
+    let issue = result.err();
+    let _ = retry_top_conflicts(
+        || async {
+            let mut board = self::board(id)?;
+            if board.legacy_issue != issue {
+                board.legacy_issue = issue.clone();
+                update(board)?;
+            }
+            Ok(())
+        },
+        || monotonic_clock::wait_for(20_000_000),
+    )
+    .await;
+    let after = self::board(id).ok().map(|board| bridge_snapshot(&board));
+    if before != after {
+        let _ = triage_changes::board_changed(id.to_string()).await;
+    }
+}
+
 struct Mod;
 impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
-                let Ok(current) = self::board(&board.id) else {
-                    continue;
-                };
-                let _ = bridge_scores(&board.id, &board_lens(&current), false).await;
+                settle_bridge(&board.id).await;
                 if let Ok(mut current) = self::board(&board.id) {
                     let _ = refresh_legacy(&mut current).await;
                 }
@@ -2587,6 +2766,9 @@ impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
+                if self::board(&board.id).is_ok_and(|current| current.legacy_issue.is_some()) {
+                    settle_bridge(&board.id).await;
+                }
                 let _ = test_top(&board.id).await;
                 if let Ok(mut current) = self::board(&board.id) {
                     let _ = refresh_legacy(&mut current).await;
@@ -2706,6 +2888,7 @@ impl api::Guest for Mod {
             bridged: BTreeMap::new(),
             preferred_blockers: BTreeSet::new(),
             bridge_parts: BTreeMap::new(),
+            bridge_display: BTreeMap::new(),
             direct_bridges: true,
             legacy_scanned: true,
             legacy_cleared: true,
@@ -2763,7 +2946,12 @@ impl api::Guest for Mod {
     }
     async fn reload(board: String, markdown: String) -> Result<(), String> {
         require_page()?;
-        import_entries(&mut self::board(&board)?, &markdown).await
+        retry_conflicts(
+            || async { import_entries(&mut self::board(&board)?, &markdown).await },
+            || monotonic_clock::wait_for(20_000_000),
+            12,
+        )
+        .await
     }
     async fn add_item(
         board: String,
@@ -2912,14 +3100,7 @@ impl api::Guest for Mod {
             // Status is committed before the top test. A slow or refused question cannot
             // hold or fail this status call; its later event refreshes the page.
             drop(wit_bindgen::spawn_local(async move {
-                let _ = retry_top_conflicts(
-                    || async {
-                        let current = self::board(&id)?;
-                        bridge_scores(&id, &board_lens(&current), false).await
-                    },
-                    || monotonic_clock::wait_for(20_000_000),
-                )
-                .await;
+                settle_bridge(&id).await;
                 let _ =
                     retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))
                         .await;
@@ -2950,14 +3131,10 @@ impl api::Guest for Mod {
             at,
         )?;
         if current.effort_scale {
-            let _ = retry_top_conflicts(
-                || async {
-                    let fresh = self::board(&board)?;
-                    bridge_scores(&board, &board_lens(&fresh), false).await
-                },
-                || monotonic_clock::wait_for(20_000_000),
-            )
-            .await;
+            let id = board.clone();
+            drop(wit_bindgen::spawn_local(
+                async move { settle_bridge(&id).await },
+            ));
         }
         let _ = triage_changes::board_changed(board).await;
         Ok(())
@@ -3004,35 +3181,42 @@ impl api::Guest for Mod {
         let score_rows = rating::scores(board.scale.to_owned(), rating_lens(&lens)).await?;
         board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
         board.blockers = blockers_in(&mut HostBoardStore, &board.id)?;
-        let links_owned = active_blockers(&board);
-        let links: Vec<_> = links_owned
-            .iter()
-            .map(|row| (row.blocker.as_str(), row.blocked.as_str()))
+        let wanted_blockers: BTreeSet<_> = active_blockers(&board)
+            .into_iter()
+            .map(|row| (row.blocker, row.blocked))
             .collect();
-        let values: BTreeMap<&str, u64> = score_rows
-            .iter()
-            .filter(|row| {
-                row.score.is_some()
-                    && item_on_board(&board, &row.subject)
-                    && !done(&board, &row.subject)
-            })
-            .filter_map(|row| {
-                row.value
-                    .map(|value| (row.subject.as_str(), score_milli(value)))
-            })
-            .collect();
+        let pending_bridge = board.effort_scale
+            && board.direct_bridges
+            && (board.legacy_issue.is_some()
+                || wanted_blockers != board.preferred_blockers
+                || score_rows.iter().any(|row| {
+                    row.score.is_some()
+                        && item_on_board(&board, &row.subject)
+                        && !done(&board, &row.subject)
+                        && !board.bridge_parts.contains_key(&row.subject)
+                }));
         let ratings = score_rows
             .iter()
             .filter(|row| !pending_board.contains(&row.subject))
             .map(|row| {
-                let unlocked =
-                    if board.effort_scale && row.score.is_some() && row.override_value.is_none() {
-                        unlocked_value(&row.subject, &links, &values) as f64 / 1000.0
-                    } else {
-                        0.0
-                    };
+                // This is the last explanation accepted by Ranking. A pending bridge never
+                // predicts an unlocked part from the current graph for display.
+                let recorded = if board.effort_scale
+                    && lens.population != api::Population::People
+                    && !done(&board, &row.subject)
+                    && row.score.is_some()
+                {
+                    board.bridge_parts.get(&row.subject).copied()
+                } else {
+                    None
+                };
+                let unlocked = recorded.map_or(0.0, |(_, unlocked)| unlocked as f64 / 1000.0);
                 api::Rating {
-                    own_value: if board.effort_scale { row.value } else { None },
+                    own_value: if board.effort_scale {
+                        recorded.map(|(own, _)| own as f64 / 1000.0).or(row.value)
+                    } else {
+                        None
+                    },
                     unlocked_value: if board.effort_scale {
                         Some(unlocked)
                     } else {
@@ -3040,7 +3224,11 @@ impl api::Guest for Mod {
                     },
                     subject: row.subject.clone(),
                     score: if unlocked > 0.0 {
-                        Some((row.value.unwrap_or(0.0) + unlocked) / row.cost.unwrap_or(1.0))
+                        board
+                            .bridge_display
+                            .get(&row.subject)
+                            .copied()
+                            .or(row.score)
                     } else {
                         row.score
                     },
@@ -3160,6 +3348,12 @@ impl api::Guest for Mod {
                 .get(subject)
                 .is_some_and(|status| status.value == "done")
         };
+        if pending_bridge {
+            let id = board.id.clone();
+            drop(wit_bindgen::spawn_local(
+                async move { settle_bridge(&id).await },
+            ));
+        }
         Ok(api::BoardView {
             id: board.id,
             source: board.source,

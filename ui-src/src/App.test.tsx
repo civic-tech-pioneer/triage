@@ -591,7 +591,7 @@ describe('S632 board status', () => {
 
   async function mountLegacyNotes(updating: boolean) {
     localStorage.setItem('triage-board', sample.id);
-    const current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-updating': updating };
+    let current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-updating': updating };
     let fire = (_e: { type: string; function?: string }) => {};
     const call = vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null }));
     window.watane = { call, on: h => { fire = h; } };
@@ -605,14 +605,26 @@ describe('S632 board status', () => {
       await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get').length).toBeGreaterThan(reads));
       await new Promise(r => setTimeout(r, 50));
     };
-    return { notes, changed, dispose };
+    const updatingChanged = async (value: boolean) => { current = { ...current, 'legacy-updating': value }; await changed(); };
+    return { notes, changed, updatingChanged, dispose };
   }
 
   it('regress_S632_legacy_notes_kept_open', async () => {
     const { notes, changed, dispose } = await mountLegacyNotes(false);
+    expect(notes()!.querySelector('summary')?.textContent).toContain('1 note');
     notes()!.open = true;
     await changed();
     expect(notes()!.open).toBe(true);
+    dispose();
+  });
+
+  it('s632_r3_legacy_notes_follow_updating_transitions', async () => {
+    const { notes, updatingChanged, dispose } = await mountLegacyNotes(false);
+    expect(notes()!.open).toBe(false);
+    await updatingChanged(true);
+    expect(notes()!.open).toBe(true);
+    await updatingChanged(false);
+    expect(notes()!.open).toBe(false);
     dispose();
   });
 

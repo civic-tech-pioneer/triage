@@ -1479,13 +1479,16 @@ where
     Pause: FnMut() -> PauseFuture,
     PauseFuture: Future<Output = ()>,
 {
-    for attempt in 0..3 {
+    let mut retries = 0;
+    loop {
         match run().await {
-            Err(reason) if reason == "conflict" && attempt < 2 => pause().await,
+            Err(reason) if reason == "conflict" && retries < 2 => {
+                retries += 1;
+                pause().await;
+            }
             result => return result,
         }
     }
-    unreachable!()
 }
 
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer

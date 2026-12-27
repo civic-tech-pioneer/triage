@@ -431,3 +431,29 @@ describe('triage page', () => {
     dispose();
   });
 });
+
+describe('S632 board status', () => {
+  it('s632_ac1_f_itm_8_page_sets_status_and_done_can_return', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current = sample;
+    const call = vi.fn(async (name: string, args: any) => {
+      if (name === 'api.set-status') current = { ...current, items: current.items.map(item => item.subject === args.subject ? { ...item, status: { value: args.status, by: 'page', at: 1735000000000 } } : item), order: args.status === 'done' ? [] : sample.order };
+      return { ok: name === 'api.continue-import' ? true : name === 'api.get' ? current : null };
+    });
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('.start-work')).not.toBeNull());
+    host.querySelector<HTMLInputElement>('.start-work')!.click();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.set-status', { board: sample.id, subject: 'item:1', status: 'start-requested' }));
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('[aria-label="Status for Repair lights"]')).not.toBeNull());
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="Status for Repair lights"]')!;
+    select.value = 'done'; select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(host.querySelector('.order li')).toBeNull());
+    expect(host.querySelector('.done-items summary')?.textContent).toContain('Done (1)');
+    const back = host.querySelector<HTMLSelectElement>('.done-items select')!;
+    back.value = 'none'; back.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(host.querySelector('.start-work')).not.toBeNull());
+    dispose();
+  });
+});

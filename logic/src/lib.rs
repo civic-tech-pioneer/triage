@@ -251,6 +251,7 @@ fn active_blockers(board: &Board) -> Vec<Blocker> {
         .collect()
 }
 
+#[cfg(test)]
 fn blocked_by(board: &Board, subject: &str) -> Vec<String> {
     active_blockers(board)
         .into_iter()
@@ -1531,6 +1532,13 @@ mod s621_tests {
 
 /// The active board rows in standings order, followed by unplaced items (TECHNICAL 9.1).
 fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEntry> {
+    let mut blockers_by_item: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for row in active_blockers(board) {
+        blockers_by_item
+            .entry(row.blocked)
+            .or_default()
+            .push(row.blocker);
+    }
     let active: BTreeMap<_, _> = board
         .items
         .iter()
@@ -1545,7 +1553,7 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
-                blocked_by: blocked_by(board, subject),
+                blocked_by: blockers_by_item.get(subject).cloned().unwrap_or_default(),
                 status: status_on(board, subject)
                     .filter(|status| status.value != "none")
                     .map(|status| status.value.clone()),
@@ -1568,7 +1576,10 @@ fn order_entries(board: &Board, placed: &[(String, String)]) -> Vec<api::OrderEn
         if !seen.contains(item.subject.as_str()) {
             entries.push(api::OrderEntry {
                 subject: item.subject.clone(),
-                blocked_by: blocked_by(board, &item.subject),
+                blocked_by: blockers_by_item
+                    .get(&item.subject)
+                    .cloned()
+                    .unwrap_or_default(),
                 status: status_on(board, &item.subject)
                     .filter(|status| status.value != "none")
                     .map(|status| status.value.clone()),

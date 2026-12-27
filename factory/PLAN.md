@@ -4,6 +4,24 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
+### S640: an item that unlocks others rises in the order, and the board shows why (Initiative part: dogfood-triage / T12b)
+Main line (story DT9). Sketched 2026-12-27 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs: a relation that a toolset agent states now moves the order (design/TECHNICAL.md 9). No spec-check of its own: the ledger's consults of 2026-12-26 read the owning sections.
+Ledger: https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md. Part T12b, the last one of DT9; it builds on T12a (S636, merged), T10 and K3.
+Story and demo: "Repair bridge" is worth 3 on its own and costs 3. It blocks "Restore lights", worth 9. Merlijn sees "Repair bridge" move up; the overview says "value 3 + unlocks 9". He sets "Restore lights" done, and "Repair bridge" goes back to where its own value puts it.
+
+Outcomes:
+1. The score of an item that blocks others counts its own value plus the value of every open item it blocks, directly or through others, against its own effort. Each such item counts once, also when it is reached along two ways, and fully for each of its blockers. The result does not depend on the order in which relations or scores arrived, and is computed in integers (new F-RNK-4).
+2. Done, gone and unrated items add nothing. When a status, a relation, a score or an effort changes, every item it touches is restated, and only those. An item without a score of its own still gets no prior.
+3. Triage states the result as it states every carried value: ranking's prior in its own agent voice, with a source that names both parts. The overview shows both parts for each item that unlocks something; other items look as today (F-OUT-2, V4).
+4. For each active relation triage also states in ranking, in its own agent voice, that the blocker goes above the blocked item, and takes it back when the relation is removed or stops counting. Under "people first" the person's comparisons, pins and scores still win; under "people only" nothing of this counts.
+5. An older board without effort keeps its order; it shows relations as today and says once that unlocked value needs effort scores.
+
+- Rulings: nothing is stated as the person. A blocker is not forced above what it blocks: the preference is one agent's voice among others (VB3, VB4). The person's own override of a score stays as they set it, with nothing added to it.
+- Design (`deputy compares`; the board and overview as built, no new layout). Who: a person who wonders why an unremarkable item is suddenly second. In the overview the score cell reads "Value ÷ effort 4.0" and below it, in the small text the status cell uses, "value 3 + unlocks 9". On the board the row says "unlocks 1" as today. Works at 375 px.
+- Touches: `logic/src/`, `wit/world.wit` (added fields only), `ui-src/`, `ui/`, `tests/`, `proof/`, `design/FUNCTIONAL.md` (F-RNK-4, F-OUT-2), `design/TECHNICAL.md` (1, 3, 9), `.github/workflows/s355-proof.yml`.
+- Constraints: additive to triage's interface. One change on a board of 40 items and 100 relations settles in about two seconds with the pinned providers, and the calls per change grow with the items touched, not with the board; a proof counts them. An import of 30 items costs what it costs today. TECHNICAL 9 says what an allowed agent can now do to the order, and that the person sees it and can take it back. The focus rules of S632 and S636 stay. The proofs run beside the others within their time limit. Pin the agent mock at the commit of civic-tech-pioneer/agentic-harness#395 once it is on `main`. Leaves out: any change in ranking, rating or attitudes, and ranking's call that leaves done items out.
+
+
 ## Sketched
 
 ## Done

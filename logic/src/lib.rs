@@ -3946,6 +3946,56 @@ mod s597_storage_tests {
     }
 
     #[test]
+    fn s636_p2_1_read_order_lists_active_blockers_per_row() {
+        let mut board = sample("order");
+        for name in ["A", "B", "C", "D"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        for (blocker, blocked) in [("A", "C"), ("B", "C"), ("A", "B"), ("D", "B")] {
+            board.blockers.insert(
+                (blocker.into(), blocked.into()),
+                Blocker {
+                    blocker: blocker.into(),
+                    blocked: blocked.into(),
+                    by: "agent:builder".into(),
+                    at: 1,
+                },
+            );
+        }
+        board.statuses.insert(
+            "D".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "agent:builder".into(),
+                at: 2,
+            },
+        );
+        let placed = vec![
+            ("C".to_string(), "sure".to_string()),
+            ("A".to_string(), "sure".to_string()),
+        ];
+        let rows: Vec<_> = order_entries(&board, &placed)
+            .into_iter()
+            .map(|row| (row.subject, row.blocked_by))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("C".to_string(), vec!["A".to_string(), "B".to_string()]),
+                ("A".to_string(), vec![]),
+                ("B".to_string(), vec!["A".to_string()]),
+            ]
+        ); // F-OUT-3: placed and unplaced rows; a done blocker stays hidden
+    }
+
+    #[test]
     fn s632_ac4_f_itm_8_status_survives_stale_whole_board_save() {
         let mut store = MemoryStore::default();
         let mut original = sample("first");

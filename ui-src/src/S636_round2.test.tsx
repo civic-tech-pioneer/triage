@@ -3,11 +3,11 @@ import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
 import App, { type Board } from './App';
 
-const titles = ['Repair bridge', 'Restore lights', 'Paint signs'];
+const titles = ['Repair bridge', 'Restore lights', 'Paint signs', 'Fund clinic'];
 const board = (): Board => ({
   id: 'b', source: 'plan.md', space: 's', scale: 'scale', ranking: 'ranking',
-  items: titles.map((title, index) => ({ subject: 'abc'[index], title, body: '', link: '', gone: false })),
-  blockers: [], dimensions: [], ratings: [], order: ['a', 'b', 'c'].map((subject, index) => ({ subject, title: titles[index], 'score-milli': 500 - index * 10, certainty: 'likely', comparisons: 0 })),
+  items: titles.map((title, index) => ({ subject: 'abcd'[index], title, body: '', link: '', gone: false })),
+  blockers: [], dimensions: [], ratings: [], order: ['a', 'b', 'c', 'd'].map((subject, index) => ({ subject, title: titles[index], 'score-milli': 500 - index * 10, certainty: 'likely', comparisons: 0 })),
   work: [], 'rater-profile': null, 'comparer-profile': null, population: 'both', 'import-pending': 0, tested: [], 'test-issue': null, 'deliberation-roles': [],
 });
 
@@ -153,7 +153,7 @@ it('s636_f2_2_agent_removal_with_a_pick_goes_to_summary', async () => {
 it('s636_p2_2_agent_done_during_other_status_call_keeps_neighbour_focus', async () => {
   const current = board();
   const view = mount(current);
-  await vi.waitFor(() => expect(view.host.querySelectorAll('.order li[data-subject]')).toHaveLength(3));
+  await vi.waitFor(() => expect(view.host.querySelectorAll('.order li[data-subject]')).toHaveLength(4));
   const original = window.watane.call;
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -204,5 +204,25 @@ it.each([
   select.value = 'a'; select.dispatchEvent(new Event('change', { bubbles: true }));
   row.querySelector<HTMLButtonElement>('.blocker-add')!.click();
   await vi.waitFor(() => expect(row.querySelector('.blocker-notice')?.textContent).toBe(expected));
+  view.dispose();
+});
+
+it('regress_S636_own_last_remove_with_pick_next_enter_states_nothing', async () => {
+  const current = board();
+  current.blockers = [{ blocker: 'a', blocked: 'c', by: 'page', at: 1 }, { blocker: 'b', blocked: 'c', by: 'page', at: 1 }];
+  const view = mount(current);
+  await view.open('c');
+  const row = () => view.host.querySelector<HTMLElement>('.order li[data-subject="c"]')!;
+  const removals = () => row().querySelectorAll<HTMLButtonElement>('.blocker-pill button');
+  await vi.waitFor(() => expect(removals()).toHaveLength(2));
+  const select = row().querySelector<HTMLSelectElement>('[data-blocker-subject]')!;
+  select.value = 'd'; select.dispatchEvent(new Event('change', { bubbles: true }));
+  removals()[1].focus(); removals()[1].click(); // the person's Enter on the last pill's Remove
+  await vi.waitFor(() => expect(removals()).toHaveLength(1));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const landed = document.activeElement as HTMLElement;
+  landed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); // next Enter, meant as "remove"
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(current.blockers.map(row => row.blocker).sort()).toEqual(['a']); // the pending pick "d" must not be stated
   view.dispose();
 });

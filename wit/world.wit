@@ -9,7 +9,7 @@ interface api {
   /// Active status is null before a change and after none; set-back carries that last caller and time.
   record item { status: option<item-status>, set-back: option<item-status>, subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
   record dimension { id: string, name: string }
-  record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string> }
+  record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string>, own-value: option<f64>, unlocked-value: option<f64> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
   record carried-value { subject: string, kind: string, source: string }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }

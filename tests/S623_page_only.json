@@ -383,7 +383,9 @@
               "missing": [],
               "quadrant": "do",
               "score": 6.0,
-              "subject": "item:1"
+              "subject": "item:1",
+              "own-value": 6.0,
+              "unlocked-value": 0.0
             }
           ],
           "scale": "scale:1",

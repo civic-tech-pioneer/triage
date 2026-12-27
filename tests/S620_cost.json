@@ -341,7 +341,9 @@
               "score": 3.0,
               "subject": "item:1",
               "cost": 2.0,
-              "missing": []
+              "missing": [],
+              "own-value": 6.0,
+              "unlocked-value": 0.0
             }
           ],
           "scale": "scale:1",

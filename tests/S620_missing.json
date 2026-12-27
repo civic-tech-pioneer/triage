@@ -345,7 +345,9 @@
               "cost": null,
               "missing": [
                 "cost"
-              ]
+              ],
+              "own-value": 6.0,
+              "unlocked-value": 0.0
             }
           ],
           "scale": "scale:1",

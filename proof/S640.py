@@ -1,0 +1,122 @@
+"""Served S640 score and relation proof on pinned providers (TECHNICAL sections 2, 6, 9)."""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+from regress_S345_triage_item_read import check_pins, serve  # noqa: E402
+from regress_S613_judge import approve, call, confirm  # noqa: E402
+
+SPACE = 's640-unlocks'
+LENS = {'population': 'people-first'}
+FULL = {'voices': [], 'basis': 'both', 'weights': []}
+
+
+def retry(preview, name, args):
+    for _ in range(12):
+        result = call(preview, 'triage', name, args)
+        if 'ok' in result:
+            return result['ok']
+        if result.get('err') == 'conflict':
+            time.sleep(.02)  # A status event may still be restating its affected prior.
+            continue
+        assert result.get('err') == 'not_granted', (name, result)
+        approve(preview, SPACE)
+    raise AssertionError((name, result))
+
+
+def view(preview, board):
+    return retry(preview, 'api.get', {'board': board, 'lens': LENS})
+
+
+def prior(preview, ranking, subject):
+    result = call(preview, 'ranking', 'api.standings', {
+        'ranking': ranking, 'lens': FULL, 'k': 0})
+    assert 'ok' in result, result
+    return next(row for row in result['ok'] if row['subject'] == subject)
+
+
+def expected_prior(part):
+    # A top deliberation can revise the item's own value while this proof runs.
+    own = int(part['own-value'] * 1000 + .5)
+    unlocked = int(part['unlocked-value'] * 1000 + .5)
+    cost = int(part['cost'] * 1000 + .5)
+    total = own + unlocked
+    return (total * 1000 + (total + cost) // 2) // (total + cost)
+
+
+def settled(preview, board, ranking, subject, expected_unlocked):
+    for _ in range(20):
+        retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+        frame = view(preview, board)
+        part = next(row for row in frame['ratings'] if row['subject'] == subject)
+        row = prior(preview, ranking, subject)
+        if expected_unlocked(frame, part) and row['prior-milli'] == expected_prior(part):
+            return frame, part, row
+        time.sleep(.05)
+    raise AssertionError((frame['ratings'], frame['blockers'], row))
+
+
+def main():
+    check_pins()
+    with tempfile.TemporaryDirectory(prefix='triage-s640-', dir=ROOT.parent) as directory:
+        tmp = Path(directory)
+        env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))
+        preview = serve(tmp, env)
+        try:
+            board = retry(preview, 'api.open-board', {'space': SPACE, 'source': 'plan.md',
+                'markdown': '## Repair bridge\n\n## Restore lights\n', 'rater-profile': None,
+                'comparer-profile': None, 'deliberation-roles': []})
+            approve(preview, SPACE)
+            for _ in range(12):
+                if retry(preview, 'api.continue-import', {'board': board}):
+                    break
+            before = view(preview, board)
+            a, b = [item['subject'] for item in before['items']]
+            dims = {row['name']: row['id'] for row in before['dimensions']}
+            for subject, value in [(a, 3000), (b, 9000)]:
+                for name, milli in [('importance', value), ('urgency', value), ('effort', 3000)]:
+                    retry(preview, 'api.rate', {'board': board, 'subject': subject,
+                        'dimension': dims[name], 'milli': milli})
+            confirm(preview, SPACE)
+            retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+            assert prior(preview, before['ranking'], a)['prior-milli'] == 500  # F-RNK-4: own 3 / effort 3
+            assert prior(preview, before['ranking'], b)['prior-milli'] == 750
+            retry(preview, 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': b, 'present': True})
+            approve(preview, SPACE)
+            retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+            raised = view(preview, board)
+            part = next(row for row in raised['ratings'] if row['subject'] == a)
+            assert (part['own-value'], part['unlocked-value'], part['score']) == (3, 9, 4), part  # F-OUT-2
+            row = prior(preview, before['ranking'], a)
+            assert row['prior-milli'] == 800 and 'own 3000 + unlocks 9000' in row['prior-source'], row  # F-RNK-4, F-TOP-4
+            assert row['comparisons'] >= 1, row  # F-RNK-4: relation is also an agent preference.
+            assert raised['order'][0]['subject'] == a, raised['order']  # F-RNK-4: agent signal moves the order
+            retry(preview, 'api.set-status', {'board': board, 'subject': b, 'status': 'done'})
+            _, after_done_part, after_done_prior = settled(preview, board, before['ranking'], a,
+                lambda frame, part: part['unlocked-value'] == 0)
+            assert after_done_part['unlocked-value'] == 0, after_done_part  # F-RNK-4: done adds zero
+            assert after_done_prior['prior-milli'] == expected_prior(after_done_part), (after_done_prior, after_done_part)
+            retry(preview, 'api.set-status', {'board': board, 'subject': b, 'status': 'none'})
+            _, restored_part, restored_prior = settled(preview, board, before['ranking'], a,
+                lambda frame, part: abs(part['unlocked-value'] - round(next(row for row in frame['ratings'] if row['subject'] == b)['own-value'] * 1000) / 1000) < .001)
+            assert restored_prior['prior-milli'] == expected_prior(restored_part)
+            retry(preview, 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': b, 'present': False})
+            _, removed_part, removed_prior = settled(preview, board, before['ranking'], a,
+                lambda frame, part: part['unlocked-value'] == 0)
+            assert removed_part['unlocked-value'] == 0, removed_part
+            assert removed_prior['prior-milli'] == expected_prior(removed_part)  # F-RNK-4: removal retracts
+            assert removed_prior['comparisons'] == 0  # F-RNK-4: preference retracts
+            print('S640 pinned provider proof: ok')
+        finally:
+            subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],
+                           env=env, capture_output=True, timeout=30)
+
+
+if __name__ == '__main__':
+    main()

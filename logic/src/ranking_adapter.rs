@@ -69,12 +69,56 @@ pub async fn state_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Re
     send_prior(ranking::prior_as, id, subject, milli, scale).await
 }
 
+pub async fn state_unlocked_prior(
+    id: &str,
+    subject: &str,
+    milli: u32,
+    scale: &str,
+    own: u64,
+    unlocked: u64,
+) -> Result<(), String> {
+    ranking::prior_as(
+        id.into(),
+        subject.into(),
+        milli,
+        "rating score and unlocked value".into(),
+        format!("rating scores@1 {scale}; own {own} + unlocks {unlocked}"),
+        BRIDGE_VOICE.into(),
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn retract_prior(id: &str, subject: &str) -> Result<(), String> {
     ranking::retract_as(
         id.into(),
         subject.into(),
         None,
         "prior".into(),
+        BRIDGE_VOICE.into(),
+    )
+    .await
+}
+
+pub async fn state_blocker(id: &str, blocker: &str, blocked: &str) -> Result<(), String> {
+    ranking::prefer_as(
+        id.into(),
+        blocker.into(),
+        blocked.into(),
+        "a".into(),
+        "opinion".into(),
+        BRIDGE_VOICE.into(),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn retract_blocker(id: &str, blocker: &str, blocked: &str) -> Result<(), String> {
+    ranking::retract_as(
+        id.into(),
+        blocker.into(),
+        Some(blocked.into()),
+        "prefer".into(),
         BRIDGE_VOICE.into(),
     )
     .await

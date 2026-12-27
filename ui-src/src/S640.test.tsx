@@ -49,3 +49,26 @@ it('s640_ac2_f_out_2_older_board_names_effort_once', async () => {
   expect(host.querySelectorAll('.overview .hint')).toHaveLength(1);
   dispose();
 });
+
+it('s640_ac4_f_rat_1_refresh_keeps_score_being_entered', async () => {
+  localStorage.setItem('triage-board', 'b');
+  const data = board();
+  let emit: (e: unknown) => void = () => undefined;
+  window.watane = { on: vi.fn((cb: (e: unknown) => void) => { emit = cb; }), call: vi.fn(async (name: string) => {
+    if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
+    if (name === 'api.get') return { ok: structuredClone(data) };
+    return { ok: true };
+  }) } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  const label = 'select[aria-label="Repair bridge: importance"]';
+  await vi.waitFor(() => expect(host.querySelector(label)).not.toBeNull());
+  const select = host.querySelector<HTMLSelectElement>(label)!;
+  select.focus(); select.value = '7000';
+  emit({ type: 'event', function: 'board-changed' });
+  await new Promise(r => setTimeout(r, 200));
+  const after = host.querySelector<HTMLSelectElement>(label)!;
+  expect(after.value).toBe('7000'); // F-RAT-1
+  expect(document.activeElement).toBe(after);
+  dispose();
+});

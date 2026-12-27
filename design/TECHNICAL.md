@@ -44,12 +44,17 @@ including a source item currently gone. It stores the host's `caller.who()` and
 WASI wall-clock milliseconds. The status map lives under `board-status:<board-id>`;
 whole-board saves never serialize it. Every board read loads that key, and `get`
 rechecks it after provider awaits before returning. A status set during an old
-`get`, change handler or import save therefore survives. Invalid status and
-foreign or unknown item are refused before a write. No status is sent to another
+`get`, change handler or import save therefore survives. The active status is
+null in `get` and `read-order` when absent or set back to `none`; `get` keeps
+that last change separately as `set-back` so the page can show who set it back
+and when. Invalid status and foreign or unknown item are refused before a write. No status is sent to another
 capability. Done items are filtered at triage's order, worklist, top and read-order
 boundaries. Their ratings, relations, pins and question remain in the providers.
 The page names a gone source item separately from done and gives done items a
-closed overview group with a Set back action.
+closed overview group with a Set back action. Crossing into or out of done
+starts the top test in a detached async task after the status commit; a slow or
+refused deliberation cannot delay or fail `set-status`. The task emits a later
+board event when it finishes.
 
 ## 2. The flow
 
@@ -309,7 +314,8 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   Its overview table lists every active item under the board's lens, with place,
   sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A board without effort
   keeps the columns it has. The table uses the kit's row rules within one
-  panel, with quadrant, effort and score pills. At 375 px it scrolls sideways
+  panel, with quadrant, effort and score pills. Older-board value notices appear
+  just below the board toolbar, before the add-item and overview panels. At 375 px it scrolls sideways
   while the title cell wraps.
   A new board saves `people-first` as its population; older boards keep their
   saved population. Drag or the order row's keyboard and move controls send the
@@ -516,6 +522,8 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    the person must drop it, and triage checks that the subject is on the board.
 3. **Agent role turns.** A rater or comparer acts only through one awaited rating or ranking
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
+   A done item is refused by `run-rater` as `item_done`, and `run-comparer`
+   skips pairs with a done item on either side before starting a turn.
    `refused`, `unavailable`, `failed`, `claim-held` and `session-limit` cross triage's boundary
    under their own names; `session-limit` stops the batch, `claim-held` skips one item (F-AGT-4).
    Files: `logic/src/lib.rs` (`run_rater`, `run_comparer`, `rater_failure`, `comparer_failure`).
@@ -537,6 +545,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Not protected: two simultaneous kept-board reads, or a read and a provider change event, can save stale whole-board snapshots over one another. The lost fields can be legacy counts, items, or import progress, the same gap as concurrent reload or propose.
    Not protected: whether a proposer profile has no tools is a harness policy decision, not a triage check.
    Not protected: a proposal title made only of combining marks or default-ignorable characters; the person sees its body and must confirm it.
+   Not protected: a top test can use its earlier board snapshot while a status
+   change marks an item done, and can open a question for that now-done item
+   (R1.1); the stored status and question are retained.
    Not protected: if a draft succeeds but saving its id conflicts, a later get may create a duplicate draft.
    Not protected: a write grant without a read grant leaves a confirmed proposal appearing pending.
    Not protected: a partial grant (proposal write or item read withheld) passes the
@@ -561,6 +572,12 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    limits which functions its token may call. A stale board read or save cannot
    overwrite the separate status map. Not protected: a toolset agent with the
    host's token can set the status of any item on every board triage holds.
+   A preview checks host refusal by sending the real `set-status` with an invalid
+   bearer (401) and a token on another toolset endpoint (403), then reading the
+   unchanged status. Not protected: a call through another mod importing this
+   interface records `mod:<slug>`, not the original agent (R1.2).
+   Not protected: a toolset listing the whole `triage:api` interface gains
+   `set-status` on upgrade without a new approval (R1.3).
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
 

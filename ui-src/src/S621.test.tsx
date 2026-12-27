@@ -134,7 +134,7 @@ it('ac3_overview_has_every_active_item_once_with_current_lens_values', async () 
   page.dispose();
 });
 
-it('ac4_older_board_uses_saved_columns_and_scrollable_table_without_status', async () => {
+it('ac4_older_board_uses_saved_columns_and_scrollable_table_with_status', async () => {
   // F-OUT-2: kept boards retain their columns and the overview remains scrollable.
   const old = { ...board, dimensions: board.dimensions.slice(0, 2), ratings: [{ subject: 'a', quadrant: 'do', score: 6 }] };
   const page = mount(old);

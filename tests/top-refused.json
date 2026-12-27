@@ -277,7 +277,8 @@
               "link": "plan.md#L1",
               "subject": "item:1",
               "title": "Alpha",
-              "status": null
+              "status": null,
+              "set-back": null
             }
           ],
           "order": [
@@ -356,6 +357,46 @@
       },
       "returns": {
         "err": "not_granted"
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "done"
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "none"
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": [
+          {
+            "subject": "item:1",
+            "status": null,
+            "title": "Alpha",
+            "link": "plan.md#L1",
+            "place": 1,
+            "sureness": "sure"
+          }
+        ]
       }
     }
   ]

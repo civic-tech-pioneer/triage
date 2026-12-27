@@ -237,7 +237,8 @@
               "gone": false,
               "proposed": false,
               "made-on-board": false,
-              "status": null
+              "status": null,
+              "set-back": null
             }
           ],
           "proposals": [],

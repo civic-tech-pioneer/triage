@@ -481,6 +481,59 @@ describe('S632 board status', () => {
     dispose();
   });
 
+  it('s632_r1_p1_5_shows_agent_and_set_back_with_gone_separate_from_done', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, items: [
+      { ...sample.items[0], status: { value: 'in-progress', by: 'page', at: 1735000000000 } },
+      { subject: 'item:2', title: 'Done task', body: '', link: '', gone: false, status: { value: 'done', by: 'agent:builder', at: 1735000000000 } },
+      { subject: 'item:3', title: 'Old task', body: '', link: '', gone: true, status: null },
+    ] };
+    let fire = (_event: { type: string; function?: string }) => {};
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null })), on: handler => { fire = handler; } };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('.done-items summary')).not.toBeNull());
+    expect(host.querySelector('.overview')?.textContent).toContain('by you');
+    expect(host.querySelector('.done-items')?.textContent).toContain('by builder, agent');
+    expect(host.querySelector('.done-items')?.textContent).not.toContain('Old task');
+    expect(host.textContent).toContain('Gone from source');
+    current = { ...current, items: current.items.map(item => item.subject === 'item:1' ? { ...item, status: null, 'set-back': { value: 'none', by: 'page', at: 1735000000000 } } : item) };
+    fire({ type: 'event', function: 'board-changed' });
+    await vi.waitFor(() => expect(host.querySelector('.overview')?.textContent).toContain('set back by you'));
+    expect(host.querySelector('.overview')?.textContent).toContain('No status');
+    dispose();
+  });
+
+  it('s632_r1_f1_4_start_work_keeps_focus_in_its_row', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    let current: Board = { ...sample, items: [sample.items[0], { subject: 'item:2', title: 'Beta', body: '', link: '', gone: false, status: null }], order: [...sample.order, { subject: 'item:2', title: 'Beta', 'score-milli': 600, certainty: 'likely', comparisons: 0 }] };
+    const call = vi.fn(async (name: string, args: { subject?: string; status?: string }) => {
+      if (name === 'api.set-status') current = { ...current, items: current.items.map(item => item.subject === args.subject ? { ...item, status: { value: args.status!, by: 'page', at: 2 } } : item) };
+      return { ok: name === 'api.continue-import' ? true : name === 'api.get' ? structuredClone(current) : null };
+    });
+    window.watane = { call, on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('.order li[data-subject="item:2"] .start-work')).not.toBeNull());
+    host.querySelector<HTMLInputElement>('.order li[data-subject="item:2"] .start-work')!.click();
+    await vi.waitFor(() => expect(host.querySelector<HTMLSelectElement>('[aria-label="Status for Beta"]')).not.toBeNull());
+    await vi.waitFor(() => expect((document.activeElement as HTMLElement | null)?.closest('li')?.dataset.subject).toBe('item:2'));
+    dispose();
+  });
+
+  it('s632_r1_p1_2_older_board_notice_is_before_add_item', async () => {
+    localStorage.setItem('triage-board', sample.id);
+    const current: Board = { ...sample, 'legacy-confirmed': 1, 'legacy-holds': 1, 'legacy-pending': true };
+    window.watane = { call: vi.fn(async (name: string) => ({ ok: name === 'api.continue-import' ? true : current })), on: vi.fn() };
+    const host = document.createElement('div'); document.body.append(host);
+    const dispose = render(() => <App />, host);
+    await vi.waitFor(() => expect(host.querySelector('.legacy-notices')?.textContent).toContain('earlier score'));
+    const notices = host.querySelector('.legacy-notices')!;
+    const add = host.querySelector('.add-item')!;
+    expect(notices.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    dispose();
+  });
+
   it('s632_ac1_f_itm_8_page_sets_status_and_done_can_return', async () => {
     localStorage.setItem('triage-board', sample.id);
     let current = sample;

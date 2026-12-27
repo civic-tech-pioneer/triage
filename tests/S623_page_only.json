@@ -352,7 +352,8 @@
               "made-on-board": false,
               "proposed": false,
               "subject": "item:1",
-              "title": "Alpha"
+              "title": "Alpha",
+              "status": null
             }
           ],
           "order": [

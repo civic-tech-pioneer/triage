@@ -312,7 +312,8 @@
               "made-on-board": false,
               "link": "plan.md#L1",
               "subject": "item:1",
-              "title": "Alpha"
+              "title": "Alpha",
+              "status": null
             }
           ],
           "order": [

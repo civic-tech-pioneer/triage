@@ -4,13 +4,14 @@ package mods:triage@0.2.0;
 interface api {
   enum population { people, agents, both, people-first }
   record lens { population: population, basis: option<string> }
-  record item { subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
+  record item-status { value: string, by: string, at: u64 }
+  record item { status: option<item-status>, subject: string, title: string, body: string, link: string, gone: bool, proposed: bool, made-on-board: bool }
   record dimension { id: string, name: string }
   record rating { subject: string, score: option<f64>, quadrant: option<string>, cost: option<f64>, missing: list<string> }
   record rating-detail { subject: string, dimension: string, author: string, voice: string, basis: string, state: string, value: option<u32>, source: string }
   record carried-value { subject: string, kind: string, source: string }
   record ordered { subject: string, title: string, score-milli: u32, certainty: string, comparisons: u32 }
-  record order-entry { title: string, link: string, place: option<u32>, sureness: string }
+  record order-entry { subject: string, status: option<string>, title: string, link: string, place: option<u32>, sureness: string }
   record work { subject: string, other: option<string>, need: string, reason: string, priority: u32, source: string }
   record tested { subject: string, question: string, answer: option<u16>, holds-up: option<u32>, judge-waiting: bool }
   record proposal { subject: string, title: string, body: string, status: string }
@@ -23,6 +24,7 @@ interface api {
   add-item: async func(board: string, title: string, body: string, link: string) -> result<string, string>;
   continue-import: async func(board: string) -> result<bool, string>;
   propose: async func(board: string, profile: string, prompt: string, key: string) -> result<u32, string>;
+  set-status: async func(board: string, subject: string, status: string) -> result<_, string>;
   get: async func(board: string, lens: lens) -> result<board-view, string>;
   inspect-ratings: async func(board: string, subject: string) -> result<list<rating-detail>, string>;
   set-lens: async func(board: string, lens: lens) -> result<_, string>;
@@ -48,6 +50,7 @@ interface changes {
 world triage {
   import watane:host/state@0.2.0;
   import watane:host/caller@0.2.0;
+  import wasi:clocks/system-clock@0.3.0;
   import mods:attitudes/api@0.2.0;
   import mods:agent/sessions@0.2.0;
   import mods:rating/api@0.3.0;

@@ -412,7 +412,8 @@
               "made-on-board": false,
               "proposed": false,
               "subject": "item:1",
-              "title": "Alpha"
+              "title": "Alpha",
+              "status": null
             },
             {
               "body": "Board body",
@@ -421,7 +422,8 @@
               "made-on-board": true,
               "proposed": false,
               "subject": "item:1",
-              "title": "Board work"
+              "title": "Board work",
+              "status": null
             }
           ],
           "order": [
@@ -562,7 +564,8 @@
               "made-on-board": false,
               "proposed": false,
               "subject": "item:1",
-              "title": "Alpha"
+              "title": "Alpha",
+              "status": null
             },
             {
               "body": "Board body",
@@ -571,7 +574,8 @@
               "made-on-board": true,
               "proposed": false,
               "subject": "item:1",
-              "title": "Board work"
+              "title": "Board work",
+              "status": null
             },
             {
               "body": "new body",
@@ -580,7 +584,8 @@
               "made-on-board": false,
               "proposed": false,
               "subject": "item:1",
-              "title": "Beta"
+              "title": "Beta",
+              "status": null
             }
           ],
           "order": [

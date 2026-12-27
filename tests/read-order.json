@@ -279,7 +279,118 @@
             "title": "Alpha",
             "link": "plan.md#L1",
             "place": 1,
-            "sureness": "sure"
+            "sureness": "sure",
+            "subject": "item:1",
+            "status": null
+          }
+        ]
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "start-requested"
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": [
+          {
+            "title": "Alpha",
+            "link": "plan.md#L1",
+            "place": 1,
+            "sureness": "sure",
+            "subject": "item:1",
+            "status": "start-requested"
+          }
+        ]
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "done"
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": []
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "unknown",
+        "status": "done"
+      },
+      "returns": {
+        "err": "item_not_on_board"
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "blocked"
+      },
+      "returns": {
+        "err": "unknown_status"
+      }
+    },
+    {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": []
+      }
+    },
+    {
+      "call": "api.set-status",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "subject": "item:1",
+        "status": "none"
+      },
+      "returns": {
+        "ok": null
+      }
+    },
+    {
+      "call": "api.read-order",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": [
+          {
+            "title": "Alpha",
+            "link": "plan.md#L1",
+            "place": 1,
+            "sureness": "sure",
+            "subject": "item:1",
+            "status": "none"
           }
         ]
       }

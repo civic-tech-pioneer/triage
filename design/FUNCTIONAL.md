@@ -26,6 +26,8 @@ What triage does, without technology. The terms of
 - **F-ITM-6** From a board, the person can ask an agent to propose new work. Each proposal is a new subject with an agent-assisted draft in the person's name. The board shows pending proposals separately and links to Attitudes for the person to confirm or drop each one. Only a confirmed proposal becomes an item in the order and can be rated or compared; a dropped proposal leaves no trace in the order. The agent cannot confirm its own draft or change an existing item.
 - **F-ITM-7** The person can add an item on a board in one step with a title and optional body and link. It is marked as made on the board, exists only on that board, joins rating and ranking, and survives a reload of the source. Invalid or oversized fields are refused before creating an item; provider refusals can be retried with the same item.
 
+- **F-ITM-8** The person or an allowed caller, including a toolset agent, sets one board item to no status, start requested, in progress or done. The board keeps the newest status with the host-named caller and time; an unknown item or status is refused. Done leaves the order, worklist, top test and read-order but stays visible in the overview. Set back, it returns with its existing attitudes and question. Status survives source reload, including disappearance and return, and never changes the source.
+
 ### 2.2 Rating and ranking (serves V1, V4)
 
 - **F-RAT-1** A new board rates its items on importance and urgency with rating's Eisenhower preset, and effort as a cost dimension. The effort judge runs by default alongside the importance and urgency raters when an agent profile is chosen. Run until placed waits for all three dimensions. The person can add dimensions. Boards made earlier keep their saved dimensions.
@@ -55,8 +57,8 @@ What triage does, without technology. The terms of
 ### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
-- **F-OUT-2** One overview shows every active item under the board's lens, with its place, sureness, quadrant, effort and value ÷ effort score. An older board without effort keeps its own columns.
-- **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's title, link, place and sureness, under the board's default lens. Reading changes nothing.
+- **F-OUT-2** One overview shows every active item under the board's lens, with its status, who set it and when, place, sureness, quadrant, effort and value ÷ effort score. Done items are grouped below active items, apart from items gone from the source. An older board without effort keeps its own columns.
+- **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's id, title, link, place, sureness and status, under the board's default lens. Reading changes nothing.
 
 ## 3. Journeys
 

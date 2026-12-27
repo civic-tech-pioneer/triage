@@ -265,7 +265,8 @@
           "legacy-pending": false,
           "legacy-updating": false,
           "legacy-issue": null,
-          "triage-voice": "agent:local/triage"
+          "triage-voice": "agent:local/triage",
+          "blockers": []
         }
       }
     },
@@ -291,7 +292,8 @@
             "sureness": "not placed yet",
             "title": "Alpha",
             "subject": "item:1",
-            "status": null
+            "status": null,
+            "blocked-by": []
           }
         ]
       }

@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [scale, board, proposals, corrections, s629, s632]
+        group: [scale, board, proposals, corrections, s629, s632, s636]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -165,4 +165,8 @@ jobs:
       - name: S632 F-ITM-8 F-OUT-3 — board status from page and tool
         if: matrix.group == 's632'
         run: python3 proof/S632.py
+        working-directory: triage
+      - name: S636 F-ITM-9 F-OUT-3 — blockers from page and tool
+        if: matrix.group == 's636'
+        run: python3 proof/S636.py
         working-directory: triage

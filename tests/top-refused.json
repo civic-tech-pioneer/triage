@@ -346,7 +346,8 @@
           "legacy-pending": false,
           "legacy-updating": false,
           "legacy-issue": null,
-          "triage-voice": "agent:local/triage"
+          "triage-voice": "agent:local/triage",
+          "blockers": []
         }
       }
     },
@@ -394,7 +395,8 @@
             "title": "Alpha",
             "link": "plan.md#L1",
             "place": 1,
-            "sureness": "sure"
+            "sureness": "sure",
+            "blocked-by": []
           }
         ]
       }

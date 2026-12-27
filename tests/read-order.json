@@ -281,7 +281,8 @@
             "place": 1,
             "sureness": "sure",
             "subject": "item:1",
-            "status": null
+            "status": null,
+            "blocked-by": []
           }
         ]
       }
@@ -310,7 +311,8 @@
             "place": 1,
             "sureness": "sure",
             "subject": "item:1",
-            "status": "start-requested"
+            "status": "start-requested",
+            "blocked-by": []
           }
         ]
       }
@@ -390,9 +392,22 @@
             "place": 1,
             "sureness": "sure",
             "subject": "item:1",
-            "status": null
+            "status": null,
+            "blocked-by": []
           }
         ]
+      }
+    },
+    {
+      "call": "api.set-blocker",
+      "args": {
+        "board": "board:7785a7ea461677a6",
+        "blocker": "item:1",
+        "blocked": "item:1",
+        "present": true
+      },
+      "returns": {
+        "err": "blocker_cycle:Alpha -> Alpha"
       }
     }
   ]

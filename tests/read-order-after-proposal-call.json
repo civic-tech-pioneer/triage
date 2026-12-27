@@ -308,7 +308,8 @@
             "place": 1,
             "sureness": "sure",
             "subject": "item:1",
-            "status": null
+            "status": null,
+            "blocked-by": []
           }
         ]
       }

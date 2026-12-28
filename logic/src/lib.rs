@@ -954,10 +954,18 @@ fn same_bridge_cache(left: &Board, right: &Board) -> bool {
 }
 
 fn save_bridge_cache(written: &Board, previous: &Board) -> Result<(), String> {
+    save_bridge_cache_in(&mut HostBoardStore, written, previous)
+}
+
+fn save_bridge_cache_in(
+    store: &mut impl BoardStore,
+    written: &Board,
+    previous: &Board,
+) -> Result<(), String> {
     // Ranking emits its own change events during the batch. Retry only the one cache save,
     // preserving other board fields that those events may have changed.
     for attempt in 0..3 {
-        let mut current = self::board(&written.id)?;
+        let mut current = board_in(store, &written.id)?;
         if current.statuses != written.statuses
             || current.blockers != written.blockers
             || current.items != written.items
@@ -970,7 +978,7 @@ fn save_bridge_cache(written: &Board, previous: &Board) -> Result<(), String> {
         current.bridge_parts = written.bridge_parts.clone();
         current.bridge_display = written.bridge_display.clone();
         current.preferred_blockers = written.preferred_blockers.clone();
-        match update(current) {
+        match update_in(store, current) {
             Err(error) if error == "conflict" && attempt < 2 => continue,
             result => return result,
         }
@@ -4438,6 +4446,42 @@ mod s597_storage_tests {
         .expect("settle");
         assert_eq!(store.writes, ["board-settle:first"]); // F-ITM-3: settle scheduling cannot restore a removed source item.
         assert!(board_in(&mut store, "first").expect("board").items[0].gone);
+    }
+
+    #[test]
+    fn s640_r2b_intent_survives_cut_off_before_ranking_statements() {
+        let mut store = MemoryStore::default();
+        let board = Board {
+            effort_scale: true,
+            ..sample("intent")
+        };
+        update_in(&mut store, board).expect("board");
+        let before = board_in(&mut store, "intent").expect("before");
+        let pair = ("a".to_string(), "b".to_string());
+        let carried = carried_prior(4.0, None, Some(3.0), Some(1.0), Some(3.0), 9000, true);
+        let milli = carried.milli;
+        let work = BridgeWork {
+            carried: vec![("a".into(), carried)],
+            scored: BTreeSet::from(["a".into()]),
+            wanted: BTreeSet::from([pair.clone()]),
+        };
+        let mut planned = before.clone();
+        record_bridge_intent(&mut planned, &work);
+        save_bridge_cache_in(&mut store, &planned, &before).expect("intent save");
+        drop(planned); // The task ends before either Ranking call.
+        let mut resumed = board_in(&mut store, "intent").expect("reopen");
+        assert!(resumed.pending_priors.contains("a")); // F-RNK-4: a saved unaccepted prior must be retried.
+        assert!(resumed.pending_preferences.contains(&pair)); // F-RNK-4: a saved unaccepted preference must be retried.
+        assert!(needs_prior(&resumed, "a", milli));
+        record_bridge_intent(&mut resumed, &work);
+        assert_eq!(
+            resumed
+                .pending_preferences
+                .intersection(&work.wanted)
+                .count(),
+            1
+        );
+        assert!(!resumed.bridge_parts.contains_key("a")); // F-OUT-2: no accepted explanation is shown yet.
     }
 
     #[test]

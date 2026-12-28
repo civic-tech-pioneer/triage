@@ -557,6 +557,43 @@ fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
 fn update(board: Board) -> Result<(), String> {
     update_in(&mut HostBoardStore, board)
 }
+// A provider callback can finish after a reload. Save only the top-test fields it changed;
+// its earlier snapshot must never put removed source items back on the board.
+fn save_top_state_in(
+    store: &mut impl BoardStore,
+    written: &Board,
+    previous: &Board,
+) -> Result<(), String> {
+    let mut current = board_in(store, &written.id)?;
+    for (subject, question) in &written.questions {
+        if previous.questions.get(subject) != Some(question) {
+            current.questions.insert(subject.clone(), question.clone());
+        }
+    }
+    for subject in written.ungoverned.difference(&previous.ungoverned) {
+        current.ungoverned.insert(subject.clone());
+    }
+    for subject in previous.ungoverned.difference(&written.ungoverned) {
+        current.ungoverned.remove(subject);
+    }
+    for (subject, answer) in &written.answers {
+        if previous.answers.get(subject) != Some(answer) {
+            current.answers.insert(subject.clone(), *answer);
+        }
+    }
+    for (subject, milli) in &written.held {
+        if previous.held.get(subject) != Some(milli) {
+            current.held.insert(subject.clone(), *milli);
+        }
+    }
+    if written.holds_up != previous.holds_up {
+        current.holds_up = written.holds_up.clone();
+    }
+    update_in(store, current)
+}
+fn save_top_state(written: &Board, previous: &Board) -> Result<(), String> {
+    save_top_state_in(&mut HostBoardStore, written, previous)
+}
 fn rating_lens(lens: &api::Lens) -> rating::Lens {
     rating::Lens {
         population: match lens.population {
@@ -1940,9 +1977,11 @@ async fn test_top(id: &str) -> Result<(), String> {
     result
 }
 async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
+    use std::cell::RefCell;
     let order = board_order(board).await?;
     let space = board.space.clone();
     let roles = board.deliberation_roles.clone();
+    let previous = RefCell::new(board.clone());
     open_and_govern(
         board,
         &order,
@@ -1955,12 +1994,18 @@ async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
             let roles = roles.clone();
             async move { deliberation_adapter::govern(&space, &question, &roles).await }
         },
-        |board| update(board.clone()),
+        |board| {
+            save_top_state(board, &previous.borrow())?;
+            *previous.borrow_mut() = board.clone();
+            Ok(())
+        },
     )
     .await?;
+    *board = self::board(&board.id)?;
     let tested: Vec<_> = board.questions.keys().cloned().collect();
     for subject in tested {
         bridge_answer(board, &subject).await?;
+        *board = self::board(&board.id)?;
     }
     Ok(())
 }
@@ -2043,13 +2088,18 @@ where
 
 /// Reads one tested item's answer and states its "holds up" rating in triage's voice.
 async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
+    let previous = board.clone();
     let Some(question) = board.questions.get(subject).cloned() else {
         return Ok(());
     };
     let Some(per_mille) = deliberation_adapter::answer(&board.space, &question).await? else {
         return Ok(());
     };
+    if !item_on_board(&self::board(&board.id)?, subject) {
+        return Ok(());
+    }
     board.answers.insert(subject.to_string(), per_mille);
+    save_top_state(board, &previous)?;
     let milli = holds_up_milli(per_mille);
     if board.held.get(subject) != Some(&milli) {
         let dimension = holds_up_dimension(board).await?;
@@ -2064,7 +2114,7 @@ async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
         .await?;
         board.held.insert(subject.to_string(), milli);
     }
-    update(board.clone())
+    save_top_state(board, &previous)
 }
 /// The scale's "holds up" dimension, made the first time a deliberation answers.
 async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
@@ -2098,8 +2148,9 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
             .await?,
         };
     ensure_bridge_judge(&board.scale, &id).await?;
+    let previous = board.clone();
     board.holds_up = Some(id.clone());
-    update(board.clone())?;
+    save_top_state(board, &previous)?;
     Ok(id)
 }
 async fn ensure_bridge_judge(scale: &str, dimension: &str) -> Result<(), String> {
@@ -4420,6 +4471,32 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn s640_r2b_late_top_save_cannot_restore_removed_source_item() {
+        let mut store = MemoryStore::default();
+        let mut before = sample("late-top");
+        before.items.push(Item {
+            key: "old".into(),
+            subject: "old".into(),
+            title: "Old".into(),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        });
+        before.active_keys.push("old".into());
+        update_in(&mut store, before.clone()).unwrap();
+        let mut removed = before.clone();
+        removed.items[0].gone = true;
+        removed.active_keys.clear();
+        update_in(&mut store, removed).unwrap();
+        let mut stale_top = before.clone();
+        stale_top.questions.insert("old".into(), "question".into());
+        save_top_state_in(&mut store, &stale_top, &before).unwrap();
+        let saved = board_in(&mut store, "late-top").unwrap();
+        assert!(saved.items[0].gone);
+        assert!(saved.active_keys.is_empty());
     }
 
     #[test]

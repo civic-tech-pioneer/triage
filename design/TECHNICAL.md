@@ -118,6 +118,9 @@ person's own stated value on the same item wins under people-first:
   lets the next read recover if a worker is cut off. Its scheduling record uses a separate
   state key, so a settle cannot rewrite the board's items during a source reload. A read under
   another lens starts no settle.
+  A top test can finish after a source reload. Its saves merge only changed
+  question and answer fields into the current board, so a late provider reply
+  cannot restore an item that the reload removed.
   An earlier event's late reply uses
   the newer graph. A source removal retracts preferences touching an item before removing that
   item's Ranking entry, and saves the retracts before removal so a retry resumes. An absent

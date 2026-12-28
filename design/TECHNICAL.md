@@ -110,7 +110,10 @@ person's own stated value on the same item wins under people-first:
   prior records its plain parts until a changed value is accepted. Done items leave the visible order and triage retracts their own agent prior, then
   restates it if they return. Status and blocker writes answer after their state commit and
   trigger the bridge in the background. A refused bridge is reported in the board's provider
-  notice and retried on the next open or provider event. Each bridge reloads board
+  notice and retried on the next open or provider event. Immediately after a set-back,
+  the person sees the saved status and Rating's row as it stands then; a still-running
+  top answer can change that row on its later event without changing the saved status.
+  Each bridge reloads board
   status and relations after Rating's awaited score read. A short relation burst is coalesced:
   a detached worker states only the latest graph after half a second, while every relation call
   answers from its own committed write. At most one background settle runs per board; requests

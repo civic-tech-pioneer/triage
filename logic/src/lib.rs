@@ -2421,6 +2421,28 @@ mod s640_unlocked_tests {
     }
 
     #[test]
+    fn ac2_f_rnk_4_overridden_descendant_still_counts_its_rated_value() {
+        let links = [("blocker", "overridden")];
+        let values = BTreeMap::from([("blocker", 3000), ("overridden", 7000)]);
+        let graph = blocker_graph(&links);
+        assert_eq!(unlocked_value("blocker", &graph, &values), 7000); // F-RNK-4: the rated value, not the person's override, reaches the blocker.
+        let own = carried_prior(3.0, None, Some(3.0), Some(1.0), Some(3.0), 7000, true);
+        assert_eq!((own.unlocked, own.score), (7000, 10.0 / 3.0)); // F-RNK-4
+    }
+
+    #[test]
+    fn same_milli_different_parts_still_explains_current_parts() {
+        let old = carried_prior(100.0, None, Some(1.0), Some(1.0), Some(1.0), 99_000, true);
+        let new = carried_prior(104.0, None, Some(1.0), Some(1.0), Some(1.0), 103_000, true);
+        let mut board = Board { effort_scale: true, ..Board::default() };
+        board.bridged.insert("a".into(), old.milli);
+        board.bridge_parts.insert("a".into(), (old.own, old.unlocked));
+        board.bridge_display.insert("a".into(), old.score);
+        assert_eq!((old.milli, new.milli), (990, 990));
+        assert!(needs_prior(&board, "a", new.milli) || board.bridge_parts["a"] == (new.own, new.unlocked)); // F-OUT-2
+    }
+
+    #[test]
     fn ac3_f_rnk_4_integer_prior_and_person_override() {
         assert_eq!(unlocked_prior(3000, 9000, 3000), 800); // F-RNK-4: 12 / 3
         assert_eq!(unlocked_prior(3000, 0, 3000), 500); // F-RNK-4: done descendant

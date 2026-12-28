@@ -51,7 +51,7 @@ def expected_prior(part):
 
 
 def settled(preview, board, ranking, subject, expected_unlocked):
-    for _ in range(160):
+    for _ in range(40):
         frame = view(preview, board)
         part = next(row for row in frame['ratings'] if row['subject'] == subject)
         row = prior(preview, ranking, subject)

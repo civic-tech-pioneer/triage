@@ -975,9 +975,11 @@ fn save_bridge_cache_in(
             return Err("conflict".into());
         }
         current.bridged = written.bridged.clone();
+        current.pending_priors = written.pending_priors.clone();
         current.bridge_parts = written.bridge_parts.clone();
         current.bridge_display = written.bridge_display.clone();
         current.preferred_blockers = written.preferred_blockers.clone();
+        current.pending_preferences = written.pending_preferences.clone();
         match update_in(store, current) {
             Err(error) if error == "conflict" && attempt < 2 => continue,
             result => return result,
@@ -2904,11 +2906,14 @@ fn now_millis() -> u64 {
 
 #[derive(Default, Serialize, Deserialize)]
 struct SettleGate {
+    /// A lease recovers a cut-off worker; the active worker refreshes it between Ranking calls.
     running_at: u64,
+    /// One bit coalesces every request that arrived during the active pass into one rerun.
     requested: bool,
 }
 
 fn settle_gate_key(id: &str) -> String {
+    // Scheduling must never save an older whole-board snapshot over a concurrent source reload.
     format!("board-settle:{id}")
 }
 
@@ -2928,21 +2933,19 @@ fn put_settle_gate(store: &mut impl BoardStore, id: &str, gate: &SettleGate) -> 
     store.commit()
 }
 
-async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), String> {
-    let now = now_millis();
-    if now.saturating_sub(*heartbeat_at) < 1_000 {
-        return Ok(());
-    }
-    *heartbeat_at = now;
+async fn edit_settle_gate<T>(
+    id: &str,
+    mut edit: impl FnMut(&mut SettleGate) -> (T, bool),
+) -> Result<T, String> {
     for attempt in 0..12 {
         let mut store = HostBoardStore;
         let mut gate = settle_gate_in(&mut store, id)?;
-        if gate.running_at == 0 {
-            return Ok(());
+        let (value, changed) = edit(&mut gate);
+        if !changed {
+            return Ok(value);
         }
-        gate.running_at = now;
         match put_settle_gate(&mut store, id, &gate) {
-            Ok(()) => return Ok(()),
+            Ok(()) => return Ok(value),
             Err(error) if error == "conflict" && attempt < 11 => {
                 monotonic_clock::wait_for(20_000_000).await;
             }
@@ -2952,14 +2955,29 @@ async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), Str
     Err("conflict".into())
 }
 
+async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), String> {
+    let now = now_millis();
+    if now.saturating_sub(*heartbeat_at) < 1_000 {
+        return Ok(());
+    }
+    *heartbeat_at = now;
+    // Keep an active long batch inside its lease without writing the board record.
+    edit_settle_gate(id, |gate| {
+        if gate.running_at == 0 {
+            return ((), false);
+        }
+        gate.running_at = now;
+        ((), true)
+    })
+    .await
+}
+
 async fn claim_settle(id: &str) -> Result<bool, String> {
-    for attempt in 0..12 {
-        let mut store = HostBoardStore;
-        let mut gate = settle_gate_in(&mut store, id)?;
+    edit_settle_gate(id, |gate| {
         let now = now_millis();
         let running = gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000;
         if running && gate.requested {
-            return Ok(false);
+            return (false, false);
         }
         if running {
             gate.requested = true;
@@ -2967,21 +2985,13 @@ async fn claim_settle(id: &str) -> Result<bool, String> {
             gate.running_at = now;
             gate.requested = false;
         }
-        match put_settle_gate(&mut store, id, &gate) {
-            Ok(()) => return Ok(!running),
-            Err(error) if error == "conflict" && attempt < 11 => {
-                monotonic_clock::wait_for(20_000_000).await;
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err("conflict".into())
+        (!running, true)
+    })
+    .await
 }
 
 async fn finish_settle(id: &str) -> Result<bool, String> {
-    for attempt in 0..12 {
-        let mut store = HostBoardStore;
-        let mut gate = settle_gate_in(&mut store, id)?;
+    edit_settle_gate(id, |gate| {
         let again = gate.requested;
         gate.requested = false;
         if !again {
@@ -2989,15 +2999,9 @@ async fn finish_settle(id: &str) -> Result<bool, String> {
         } else {
             gate.running_at = now_millis();
         }
-        match put_settle_gate(&mut store, id, &gate) {
-            Ok(()) => return Ok(again),
-            Err(error) if error == "conflict" && attempt < 11 => {
-                monotonic_clock::wait_for(20_000_000).await;
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err("conflict".into())
+        (again, true)
+    })
+    .await
 }
 
 async fn settle_bridge_once(id: &str) {

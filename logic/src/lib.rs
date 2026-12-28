@@ -83,10 +83,6 @@ struct Board {
     #[serde(default)]
     pending_preferences: BTreeSet<(String, String)>,
     #[serde(default)]
-    settle_running_at: u64,
-    #[serde(default)]
-    settle_requested: bool,
-    #[serde(default)]
     bridge_parts: BTreeMap<String, (u64, u64)>,
     /// The ratio shown with the parts accepted by Ranking, not a fresh display calculation.
     #[serde(default)]
@@ -2488,6 +2484,52 @@ mod s640_unlocked_tests {
         assert_eq!(unlocked_value("blocker", &graph, &values), 7000); // F-RNK-4: the rated value, not the person's override, reaches the blocker.
         let own = carried_prior(3.0, None, Some(3.0), Some(1.0), Some(3.0), 7000, true);
         assert_eq!((own.unlocked, own.score), (7000, 10.0 / 3.0)); // F-RNK-4
+        let mut board = Board {
+            effort_scale: true,
+            ..Board::default()
+        };
+        for subject in ["blocker", "overridden"] {
+            board.items.push(Item {
+                key: subject.into(),
+                subject: subject.into(),
+                title: subject.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        board.blockers.insert(
+            ("blocker".into(), "overridden".into()),
+            Blocker {
+                blocker: "blocker".into(),
+                blocked: "overridden".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        let row = |subject: &str, value: f64, override_value| rating::ScoreRow {
+            subject: subject.into(),
+            score: Some(value / 3.0),
+            override_value,
+            place: None,
+            value: Some(value),
+            factor: Some(1.0),
+            cost: Some(3.0),
+            parts: vec![],
+            missing: vec![],
+            splits: vec![],
+            divergences: vec![],
+            quadrant: None,
+            lens: rating_lens(&board_lens(&board)),
+        };
+        let work = bridge_work(
+            &board,
+            &[
+                row("blocker", 3.0, None),
+                row("overridden", 7.0, Some(9000)),
+            ],
+        );
+        assert_eq!(work.carried[0].1.unlocked, 7000); // F-RNK-4: the overridden row's rated 7, not its override 9, reaches its blocker.
     }
 
     #[test]
@@ -2852,6 +2894,32 @@ fn now_millis() -> u64 {
     u64::try_from(now.seconds).unwrap_or(0) * 1000 + u64::from(now.nanoseconds / 1_000_000)
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct SettleGate {
+    running_at: u64,
+    requested: bool,
+}
+
+fn settle_gate_key(id: &str) -> String {
+    format!("board-settle:{id}")
+}
+
+fn settle_gate_in(store: &mut impl BoardStore, id: &str) -> Result<SettleGate, String> {
+    store
+        .get(&settle_gate_key(id))?
+        .map_or(Ok(SettleGate::default()), |bytes| {
+            serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
+        })
+}
+
+fn put_settle_gate(store: &mut impl BoardStore, id: &str, gate: &SettleGate) -> Result<(), String> {
+    store.put(
+        &settle_gate_key(id),
+        &serde_json::to_vec(gate).map_err(|_| "encode_error")?,
+    )?;
+    store.commit()
+}
+
 async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), String> {
     let now = now_millis();
     if now.saturating_sub(*heartbeat_at) < 1_000 {
@@ -2859,12 +2927,13 @@ async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), Str
     }
     *heartbeat_at = now;
     for attempt in 0..12 {
-        let mut board = self::board(id)?;
-        if board.settle_running_at == 0 {
+        let mut store = HostBoardStore;
+        let mut gate = settle_gate_in(&mut store, id)?;
+        if gate.running_at == 0 {
             return Ok(());
         }
-        board.settle_running_at = now;
-        match update(board) {
+        gate.running_at = now;
+        match put_settle_gate(&mut store, id, &gate) {
             Ok(()) => return Ok(()),
             Err(error) if error == "conflict" && attempt < 11 => {
                 monotonic_clock::wait_for(20_000_000).await;
@@ -2877,20 +2946,20 @@ async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), Str
 
 async fn claim_settle(id: &str) -> Result<bool, String> {
     for attempt in 0..12 {
-        let mut board = self::board(id)?;
+        let mut store = HostBoardStore;
+        let mut gate = settle_gate_in(&mut store, id)?;
         let now = now_millis();
-        let running =
-            board.settle_running_at != 0 && now.saturating_sub(board.settle_running_at) < 5_000;
-        if running && board.settle_requested {
+        let running = gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000;
+        if running && gate.requested {
             return Ok(false);
         }
         if running {
-            board.settle_requested = true;
+            gate.requested = true;
         } else {
-            board.settle_running_at = now;
-            board.settle_requested = false;
+            gate.running_at = now;
+            gate.requested = false;
         }
-        match update(board) {
+        match put_settle_gate(&mut store, id, &gate) {
             Ok(()) => return Ok(!running),
             Err(error) if error == "conflict" && attempt < 11 => {
                 monotonic_clock::wait_for(20_000_000).await;
@@ -2903,15 +2972,16 @@ async fn claim_settle(id: &str) -> Result<bool, String> {
 
 async fn finish_settle(id: &str) -> Result<bool, String> {
     for attempt in 0..12 {
-        let mut board = self::board(id)?;
-        let again = board.settle_requested;
-        board.settle_requested = false;
+        let mut store = HostBoardStore;
+        let mut gate = settle_gate_in(&mut store, id)?;
+        let again = gate.requested;
+        gate.requested = false;
         if !again {
-            board.settle_running_at = 0;
+            gate.running_at = 0;
         } else {
-            board.settle_running_at = now_millis();
+            gate.running_at = now_millis();
         }
-        match update(board) {
+        match put_settle_gate(&mut store, id, &gate) {
             Ok(()) => return Ok(again),
             Err(error) if error == "conflict" && attempt < 11 => {
                 monotonic_clock::wait_for(20_000_000).await;
@@ -3099,8 +3169,6 @@ impl api::Guest for Mod {
             pending_priors: BTreeSet::new(),
             preferred_blockers: BTreeSet::new(),
             pending_preferences: BTreeSet::new(),
-            settle_running_at: 0,
-            settle_requested: false,
             bridge_parts: BTreeMap::new(),
             bridge_display: BTreeMap::new(),
             direct_bridges: true,
@@ -4340,6 +4408,36 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn s640_p2_settle_gate_cannot_rewrite_items_during_reload() {
+        let mut store = MemoryStore::default();
+        let mut board = sample("first");
+        board.items.push(Item {
+            key: "a".into(),
+            subject: "a".into(),
+            title: "A".into(),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        });
+        update_in(&mut store, board).expect("board");
+        let mut reloaded = board_in(&mut store, "first").expect("board");
+        reloaded.items[0].gone = true;
+        update_in(&mut store, reloaded).expect("reload");
+        store.writes.clear();
+        put_settle_gate(
+            &mut store,
+            "first",
+            &SettleGate {
+                running_at: 5,
+                requested: true,
+            },
+        )
+        .expect("settle");
+        assert_eq!(store.writes, ["board-settle:first"]); // F-ITM-3: settle scheduling cannot restore a removed source item.
+        assert!(board_in(&mut store, "first").expect("board").items[0].gone);
     }
 
     #[test]

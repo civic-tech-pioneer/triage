@@ -41,6 +41,7 @@ def main():
             confirm(preview, SPACE)
             approve(preview, SPACE)
             ok(preview, 'api.bridge', {'board': board, 'lens': LENS})
+            time.sleep(2)  # Let the initial top test finish; the race below is the relation bridge.
             agent(preview, 'set-blocker', {'board': board, 'blocker': blocker,
                 'blocked': top, 'present': True})
             time.sleep(.55)

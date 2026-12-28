@@ -115,7 +115,9 @@ person's own stated value on the same item wins under people-first:
   a detached worker states only the latest graph after half a second, while every relation call
   answers from its own committed write. At most one background settle runs per board; requests
   during it queue one further pass. A five-second lease, refreshed while stating a long batch,
-  lets the next read recover if a worker is cut off. A read under another lens starts no settle.
+  lets the next read recover if a worker is cut off. Its scheduling record uses a separate
+  state key, so a settle cannot rewrite the board's items during a source reload. A read under
+  another lens starts no settle.
   An earlier event's late reply uses
   the newer graph. A source removal retracts preferences touching an item before removing that
   item's Ranking entry, and saves the retracts before removal so a retry resumes. An absent

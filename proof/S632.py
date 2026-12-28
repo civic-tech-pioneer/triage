@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import urllib.error
 from pathlib import Path
@@ -126,6 +127,10 @@ def main():
             restored = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
             assert any(row['subject'] == first for row in restored['order']), restored['order']
             assert next(row['question'] for row in restored['tested'] if row['subject'] == first) == original_question  # F-TOP-3
+            deadline = time.monotonic() + 2
+            while next(row for row in restored['ratings'] if row['subject'] == first) != original_rating and time.monotonic() < deadline:
+                time.sleep(.05)
+                restored = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
             assert next(row for row in restored['ratings'] if row['subject'] == first) == original_rating  # P1.4: score is kept
             assert next(item for item in restored['items'] if item['subject'] == first)['status'] is None
             assert next(item for item in restored['items'] if item['subject'] == first)['set-back']['by'] == 'page'

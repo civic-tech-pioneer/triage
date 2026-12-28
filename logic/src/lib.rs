@@ -3408,41 +3408,72 @@ async fn request_board_work_with_lens(
     wait_for_own_pass: bool,
     lens: Option<api::Lens>,
 ) -> Result<(), String> {
-    let mut claim = claim_settle(id, work).await?;
-    if claim.is_none() && wait_for_own_pass {
-        for _ in 0..300 {
-            monotonic_clock::wait_for(20_000_000).await;
-            if !settle_running(id)? {
-                claim = claim_settle(id, work).await?;
-                if claim.is_some() {
-                    break;
-                }
+    match claim_settle(id, work).await? {
+        SettleClaim::Run(owner, first) => {
+            if wait_for_own_pass {
+                run_board_worker(id.to_string(), owner, first, lens, false).await?;
+            } else {
+                let id = id.to_string();
+                drop(wit_bindgen::spawn_local(async move {
+                    let _ = run_board_worker(id, owner, first, lens, true).await;
+                }));
             }
         }
-    }
-    let Some((owner, first)) = claim else {
-        return if wait_for_own_pass {
-            Err("conflict".into())
-        } else {
-            Ok(())
-        };
-    };
-    if wait_for_own_pass {
-        run_board_worker(id.to_string(), owner, first, lens, false).await?;
-    } else {
-        let id = id.to_string();
-        drop(wit_bindgen::spawn_local(async move {
-            let _ = run_board_worker(id, owner, first, lens, true).await;
-        }));
+        SettleClaim::Wait => {
+            if wait_for_own_pass {
+                wait_for_board_pass(id.to_string(), lens, false).await?;
+            } else {
+                let id = id.to_string();
+                // This task belongs to the first request during the pass. It supplies
+                // the next pass with that request's own event-delivery budget.
+                drop(wit_bindgen::spawn_local(async move {
+                    let _ = wait_for_board_pass(id, lens, true).await;
+                }));
+            }
+        }
+        SettleClaim::Joined if wait_for_own_pass => {
+            for _ in 0..300 {
+                monotonic_clock::wait_for(20_000_000).await;
+                match claim_settle(id, work).await? {
+                    SettleClaim::Run(owner, first) => {
+                        return run_board_worker(id.to_string(), owner, first, lens, false).await;
+                    }
+                    SettleClaim::Wait => {
+                        return wait_for_board_pass(id.to_string(), lens, false).await;
+                    }
+                    SettleClaim::Joined => {}
+                }
+            }
+            return Err("conflict".into());
+        }
+        SettleClaim::Joined => {}
     }
     Ok(())
 }
 
+async fn wait_for_board_pass(
+    id: String,
+    lens: Option<api::Lens>,
+    debounce: bool,
+) -> Result<(), String> {
+    for _ in 0..300 {
+        monotonic_clock::wait_for(20_000_000).await;
+        if let Some((owner, work)) = claim_waiting_settle(&id).await? {
+            return if work == 0 {
+                Ok(())
+            } else {
+                run_board_worker(id, owner, work, lens, debounce).await
+            };
+        }
+    }
+    Err("conflict".into())
+}
+
 async fn run_board_worker(
     id: String,
-    mut owner: u64,
+    owner: u64,
     mut work: u8,
-    mut lens: Option<api::Lens>,
+    lens: Option<api::Lens>,
     debounce: bool,
 ) -> Result<(), String> {
     use std::cell::Cell;
@@ -3462,6 +3493,7 @@ async fn run_board_worker(
         }
     }));
     if debounce {
+        let first_at = now_millis();
         loop {
             monotonic_clock::wait_for(500_000_000).await;
             match absorb_settle(&id, owner).await {
@@ -3469,23 +3501,20 @@ async fn run_board_worker(
                 Ok(Some(queued)) => work |= queued,
                 _ => return Err("conflict".into()),
             }
+            if debounce_due(first_at, now_millis()) {
+                break;
+            }
         }
     }
-    let mut first_error = None;
-    loop {
-        let error = run_board_work_once(&id, work, lens.take()).await;
-        if first_error.is_none() {
-            first_error = error;
-        }
-        let Ok(Some((next_owner, next_work))) = finish_settle(&id, owner).await else {
-            break;
-        };
-        owner = next_owner;
-        active_owner.set(owner);
-        work = next_work;
-    }
+    let error = run_board_work_once(&id, work, lens).await;
+    let finish = finish_settle(&id, owner).await;
     drop(active_owner);
-    first_error.map_or(Ok(()), Err)
+    finish?;
+    error.map_or(Ok(()), Err)
+}
+
+fn debounce_due(first_at: u64, now: u64) -> bool {
+    now.saturating_sub(first_at) >= 2_000
 }
 
 fn now_millis() -> u64 {
@@ -3500,9 +3529,9 @@ struct SettleGate {
     /// Stable claim id so an expired worker cannot clear a newer worker's lease.
     #[serde(default)]
     owner: u64,
-    /// One bit coalesces every request that arrived during the active pass into one rerun.
+    /// One waiter owns requests arriving during the active pass.
     requested: bool,
-    /// Work requested since the worker began its current pass.
+    /// Work queued for that waiter; a debounce can absorb it into the active pass.
     #[serde(default)]
     work: u8,
 }
@@ -3523,7 +3552,6 @@ fn settle_running(id: &str) -> Result<bool, String> {
     let gate = settle_gate_in(&mut HostBoardStore, id)?;
     Ok(gate.running_at != 0 && now_millis().saturating_sub(gate.running_at) < 5_000)
 }
-
 fn put_settle_gate(store: &mut impl BoardStore, id: &str, gate: &SettleGate) -> Result<(), String> {
     store.put(
         &settle_gate_key(id),
@@ -3554,21 +3582,39 @@ async fn edit_settle_gate<T>(
     Err("conflict".into())
 }
 
-fn claim_gate(gate: &mut SettleGate, now: u64, work: u8) -> (Option<(u64, u8)>, bool) {
+#[derive(Debug, PartialEq, Eq)]
+enum SettleClaim {
+    Run(u64, u8),
+    Wait,
+    Joined,
+}
+
+fn claim_gate(gate: &mut SettleGate, now: u64, work: u8) -> (SettleClaim, bool) {
     if gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000 {
-        if gate.requested && gate.work & work == work {
-            return (None, false);
-        }
+        let first_waiter = !gate.requested;
+        let changed = first_waiter || gate.work & work != work;
         gate.requested = true;
         gate.work |= work;
-        return (None, true);
+        return (
+            if first_waiter {
+                SettleClaim::Wait
+            } else {
+                SettleClaim::Joined
+            },
+            changed,
+        );
+    }
+    if gate.running_at == 0 && gate.requested && now.saturating_sub(gate.owner) < 5_000 {
+        let changed = gate.work & work != work;
+        gate.work |= work;
+        return (SettleClaim::Joined, changed);
     }
     gate.owner = now.max(gate.owner.saturating_add(1));
     gate.running_at = now;
     gate.requested = false;
     let first = gate.work | work;
     gate.work = 0;
-    (Some((gate.owner, first)), true)
+    (SettleClaim::Run(gate.owner, first), true)
 }
 fn touch_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (bool, bool) {
     if gate.owner != owner || gate.running_at == 0 {
@@ -3581,36 +3627,48 @@ fn absorb_gate(gate: &mut SettleGate, owner: u64) -> (Option<u8>, bool) {
     if gate.owner != owner || gate.running_at == 0 {
         return (None, false);
     }
-    if !gate.requested {
+    if gate.work == 0 {
         return (Some(0), false);
     }
-    gate.requested = false;
     let work = gate.work;
     gate.work = 0;
     (Some(work), true)
 }
-fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (Option<(u64, u8)>, bool) {
+fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> ((), bool) {
     if gate.owner != owner || gate.running_at == 0 {
         // A newer worker claimed the expired lease. Its request and lease are its own.
+        return ((), false);
+    }
+    gate.running_at = 0;
+    if gate.requested {
+        gate.owner = now.max(owner.saturating_add(1));
+    } else {
+        gate.owner = 0;
+    }
+    ((), true)
+}
+fn claim_waiting_gate(gate: &mut SettleGate, now: u64) -> (Option<(u64, u8)>, bool) {
+    if gate.running_at != 0 || !gate.requested {
         return (None, false);
     }
-    if gate.requested {
-        gate.requested = false;
-        gate.owner = now.max(owner.saturating_add(1));
-        gate.running_at = now;
-        let next_work = gate.work;
-        gate.work = 0;
-        (Some((gate.owner, next_work)), true)
-    } else {
-        gate.running_at = 0;
+    let work = gate.work;
+    gate.owner = now.max(gate.owner.saturating_add(1));
+    gate.requested = false;
+    gate.work = 0;
+    if work == 0 {
         gate.owner = 0;
-        (None, true)
+    } else {
+        gate.running_at = now;
     }
+    (Some((gate.owner, work)), true)
 }
-async fn claim_settle(id: &str, work: u8) -> Result<Option<(u64, u8)>, String> {
+async fn claim_settle(id: &str, work: u8) -> Result<SettleClaim, String> {
     edit_settle_gate(id, |gate| claim_gate(gate, now_millis(), work)).await
 }
-async fn finish_settle(id: &str, owner: u64) -> Result<Option<(u64, u8)>, String> {
+async fn claim_waiting_settle(id: &str) -> Result<Option<(u64, u8)>, String> {
+    edit_settle_gate(id, |gate| claim_waiting_gate(gate, now_millis())).await
+}
+async fn finish_settle(id: &str, owner: u64) -> Result<(), String> {
     edit_settle_gate(id, |gate| finish_gate(gate, owner, now_millis())).await
 }
 async fn touch_settle(id: &str, owner: u64) -> Result<bool, String> {
@@ -3697,11 +3755,6 @@ impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
-                if settle_running(&board.id).unwrap_or(false) {
-                    // This worker tests the top after its own Ranking statements. Its
-                    // order events must not enqueue the same work again.
-                    continue;
-                }
                 let _ = request_board_work(&board.id, WORK_TOP | WORK_LEGACY | WORK_NOTICE, false)
                     .await;
             }
@@ -5310,13 +5363,16 @@ mod s597_storage_tests {
         let mut gate = SettleGate::default();
         assert_eq!(
             claim_gate(&mut gate, 100, WORK_BRIDGE),
-            (Some((100, WORK_BRIDGE)), true)
+            (SettleClaim::Run(100, WORK_BRIDGE), true)
         );
-        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
+        assert_eq!(
+            claim_gate(&mut gate, 200, WORK_TOP),
+            (SettleClaim::Wait, true)
+        );
         assert!(gate.requested);
         assert_eq!(
             claim_gate(&mut gate, 5_100, WORK_NOTICE),
-            (Some((5_100, WORK_TOP | WORK_NOTICE)), true)
+            (SettleClaim::Run(5_100, WORK_TOP | WORK_NOTICE), true)
         ); // F-RNK-4: a later read can recover after the lease.
         assert!(!gate.requested);
     }
@@ -5324,34 +5380,76 @@ mod s597_storage_tests {
     #[test]
     fn s640_p3_3_settle_gate_queues_one_rerun() {
         let mut gate = SettleGate::default();
-        let owner = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
-        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
-        assert_eq!(claim_gate(&mut gate, 300, WORK_TOP), (None, false));
-        let next = finish_gate(&mut gate, owner, 400).0.unwrap();
-        assert_eq!(next, (400, WORK_TOP));
+        let owner = 100;
+        assert_eq!(
+            claim_gate(&mut gate, owner, WORK_BRIDGE).0,
+            SettleClaim::Run(owner, WORK_BRIDGE)
+        );
+        assert_eq!(
+            claim_gate(&mut gate, 200, WORK_TOP),
+            (SettleClaim::Wait, true)
+        );
+        assert_eq!(
+            claim_gate(&mut gate, 300, WORK_TOP),
+            (SettleClaim::Joined, false)
+        );
+        assert_eq!(finish_gate(&mut gate, owner, 400), ((), true));
+        assert_eq!(
+            claim_waiting_gate(&mut gate, 401),
+            (Some((401, WORK_TOP)), true)
+        );
         assert!(!gate.requested);
-        assert_eq!(finish_gate(&mut gate, next.0, 500), (None, true));
+        assert_eq!(finish_gate(&mut gate, 401, 500), ((), true));
         assert_eq!(gate.running_at, 0); // F-RNK-4: a burst adds one further pass.
     }
 
     #[test]
     fn s640_f_rnk_4_settle_gate_absorbs_debounced_requests() {
         let mut gate = SettleGate::default();
-        let owner = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
-        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
+        let owner = 100;
+        claim_gate(&mut gate, owner, WORK_BRIDGE);
+        assert_eq!(
+            claim_gate(&mut gate, 200, WORK_TOP),
+            (SettleClaim::Wait, true)
+        );
         assert_eq!(absorb_gate(&mut gate, owner), (Some(WORK_TOP), true));
         assert_eq!(absorb_gate(&mut gate, owner), (Some(0), false));
-        assert_eq!(finish_gate(&mut gate, owner, 300), (None, true));
+        assert_eq!(finish_gate(&mut gate, owner, 300), ((), true));
+        assert_eq!(claim_waiting_gate(&mut gate, 301), (Some((0, 0)), true));
     }
 
     #[test]
     fn s640_p3_3_old_worker_cannot_finish_a_newer_lease() {
         let mut gate = SettleGate::default();
-        let old = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
-        let new = claim_gate(&mut gate, 5_100, WORK_TOP).0.unwrap().0;
-        assert_eq!(finish_gate(&mut gate, old, 5_101), (None, false));
+        let old = 100;
+        claim_gate(&mut gate, old, WORK_BRIDGE);
+        let new = 5_100;
+        assert_eq!(
+            claim_gate(&mut gate, new, WORK_TOP).0,
+            SettleClaim::Run(new, WORK_TOP)
+        );
+        assert_eq!(finish_gate(&mut gate, old, 5_101), ((), false));
         assert_eq!(gate.owner, new); // F-RNK-4: an expired worker does not clear a newer lease.
-        assert_eq!(finish_gate(&mut gate, new, 5_102), (None, true));
+        assert_eq!(finish_gate(&mut gate, new, 5_102), ((), true));
+    }
+
+    #[test]
+    fn s640_r4b_debounce_starts_with_continuous_requests() {
+        let first = 100;
+        for now in [500, 900, 1_300, 1_700] {
+            assert!(!debounce_due(first, now));
+        }
+        assert!(debounce_due(first, 2_100));
+    }
+
+    #[test]
+    fn s640_r4b_person_order_change_during_pass_gets_top_and_page_notice() {
+        let mut gate = SettleGate::default();
+        claim_gate(&mut gate, 100, WORK_BRIDGE);
+        let order_event = WORK_TOP | WORK_LEGACY | WORK_NOTICE;
+        assert_eq!(claim_gate(&mut gate, 200, order_event), (SettleClaim::Wait, true));
+        assert_eq!(finish_gate(&mut gate, 100, 300), ((), true));
+        assert_eq!(claim_waiting_gate(&mut gate, 301), (Some((301, order_event)), true));
     }
 
     #[test]

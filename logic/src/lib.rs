@@ -4839,6 +4839,18 @@ mod s547_commit_error_tests {
 mod s597_storage_tests {
     use super::*;
 
+    #[test]
+    fn f_itm_6_two_reads_registering_one_proposal_both_succeed() {
+        let mut store = MemoryStore::default();
+        update_in(&mut store, sample("two-gets")).unwrap();
+        let previous = board_in(&mut store, "two-gets").unwrap();
+        let mut written = previous.clone();
+        written.items.push(Item { key: "proposal:p".into(), subject: "p".into(), title: "P".into(), body: String::new(), link: String::new(), gone: false });
+        written.registered.push("p".into());
+        save_import_fields_in(&mut store, &written, &previous).unwrap();
+        assert_eq!(save_import_fields_in(&mut store, &written, &previous), Ok(()));
+    }
+
     #[derive(Default)]
     struct MemoryStore {
         values: BTreeMap<String, Vec<u8>>,

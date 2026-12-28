@@ -2440,6 +2440,19 @@ fn unlocked_value(
 fn score_milli(value: f64) -> u64 {
     (value * 1000.0).round().clamp(0.0, 9_000.0) as u64
 }
+fn own_display_value(recorded: Option<(u64, u64)>, value: Option<f64>) -> Option<f64> {
+    recorded
+        .map(|(own, _)| own)
+        .or_else(|| value.map(score_milli))
+        .map(|own| own as f64 / 1000.0)
+}
+#[cfg(test)]
+#[test]
+fn s632_p1_4_pending_prior_keeps_same_plain_own_value_precision() {
+    let value = Some(6.333_333_333_333_333);
+    assert_eq!(own_display_value(Some((6333, 0)), value), Some(6.333));
+    assert_eq!(own_display_value(None, value), Some(6.333));
+}
 
 fn unlocked_prior(own: u64, unlocked: u64, cost: u64) -> u32 {
     let total = own.saturating_add(unlocked);
@@ -3579,7 +3592,7 @@ impl api::Guest for Mod {
                 let unlocked = recorded.map_or(0.0, |(_, unlocked)| unlocked as f64 / 1000.0);
                 api::Rating {
                     own_value: if board.effort_scale {
-                        recorded.map(|(own, _)| own as f64 / 1000.0).or(row.value)
+                        own_display_value(recorded, row.value)
                     } else {
                         None
                     },

@@ -2526,6 +2526,21 @@ mod s640_unlocked_tests {
     use super::*;
 
     #[test]
+    fn f_out_2_pending_prior_keeps_last_accepted_parts() {
+        let old = carried_prior(3.0, None, Some(1.0), Some(1.0), Some(1.0), 9_000, true);
+        let new = carried_prior(3.0, None, Some(1.0), Some(1.0), Some(1.0), 12_000, true);
+        assert_ne!(old.milli, new.milli);
+        let mut board = Board { effort_scale: true, ..Board::default() };
+        board.bridged.insert("a".into(), old.milli);
+        board.bridge_parts.insert("a".into(), (old.own, old.unlocked));
+        board.bridge_display.insert("a".into(), old.score);
+        let work = BridgeWork { carried: vec![("a".into(), new)], scored: BTreeSet::from(["a".into()]), wanted: BTreeSet::new() };
+        record_bridge_intent(&mut board, &work);
+        assert_eq!(board.bridge_parts.get("a"), Some(&(old.own, old.unlocked))); // F-OUT-2
+        assert_eq!(board.bridge_display.get("a"), Some(&old.score)); // F-RAT-2
+    }
+
+    #[test]
     fn ac1_f_rnk_4_diamond_counts_a_descendant_once_per_blocker() {
         let links = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")];
         let values = BTreeMap::from([("a", 3000), ("b", 2000), ("c", 1000), ("d", 9000)]);
@@ -4490,6 +4505,39 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn f_rnk_4_overlapping_bridges_leave_late_prior_unrepaired() {
+        let mut store = MemoryStore::default();
+        update_in(&mut store, sample("race")).unwrap();
+        let work = |s: f64| BridgeWork { carried: vec![("x".into(), carried_prior(s, None, None, None, None, 0, false))], scored: BTreeSet::from(["x".into()]), wanted: BTreeSet::new() };
+        let (old, new) = (work(3.0), work(6.0));
+        let a0 = board_in(&mut store, "race").unwrap(); let mut a = a0.clone();
+        record_bridge_intent(&mut a, &old); save_bridge_cache_in(&mut store, &a, &a0).unwrap(); let ai = a.clone();
+        let b0 = board_in(&mut store, "race").unwrap(); let mut b = b0.clone();
+        record_bridge_intent(&mut b, &new); save_bridge_cache_in(&mut store, &b, &b0).unwrap(); let bi = b.clone();
+        b.pending_priors.remove("x"); save_bridge_cache_in(&mut store, &b, &bi).unwrap();
+        a.pending_priors.remove("x"); // A's late state_prior(old) lands after B's
+        assert_eq!(save_bridge_cache_in(&mut store, &a, &ai), Err("conflict".into()));
+        let mut retry = board_in(&mut store, "race").unwrap();
+        record_bridge_intent(&mut retry, &new);
+        assert!(retry.pending_priors.contains("x"), "Ranking holds old milli; board says new accepted"); // F-RNK-4
+    }
+
+    #[test]
+    fn f_itm_3_late_whole_board_save_keeps_bridge_marks() {
+        let mut store = MemoryStore::default();
+        update_in(&mut store, sample("stale")).unwrap();
+        let before = board_in(&mut store, "stale").unwrap();
+        let mut bridge = before.clone();
+        bridge.bridged.insert("x".into(), 600);
+        bridge.pending_priors.insert("x".into());
+        save_bridge_cache_in(&mut store, &bridge, &before).unwrap();
+        let mut late = before;
+        late.active_keys.push("x".into());
+        update_in(&mut store, late).unwrap();
+        assert!(board_in(&mut store, "stale").unwrap().pending_priors.contains("x")); // F-ITM-3
     }
 
     #[test]

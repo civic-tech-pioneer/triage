@@ -557,6 +557,88 @@ fn update_in(store: &mut impl BoardStore, board: Board) -> Result<(), String> {
 fn update(board: Board) -> Result<(), String> {
     update_in(&mut HostBoardStore, board)
 }
+fn save_import_fields_in(
+    store: &mut impl BoardStore,
+    written: &Board,
+    previous: &Board,
+) -> Result<(), String> {
+    for attempt in 0..3 {
+        let mut current = board_in(store, &written.id)?;
+        if current.items != previous.items
+            || current.active_keys != previous.active_keys
+            || current.pending != previous.pending
+            || current.registered != previous.registered
+        {
+            return Err("conflict".into());
+        }
+        current.items = written.items.clone();
+        current.active_keys = written.active_keys.clone();
+        current.pending = written.pending.clone();
+        current.registered = written.registered.clone();
+        match update_in(store, current) {
+            Err(error) if error == "conflict" && attempt < 2 => continue,
+            result => return result,
+        }
+    }
+    Err("conflict".into())
+}
+fn save_import_fields(written: &Board, previous: &Board) -> Result<(), String> {
+    save_import_fields_in(&mut HostBoardStore, written, previous)
+}
+fn save_proposal_fields_in(
+    store: &mut impl BoardStore,
+    written: &Board,
+    previous: &Board,
+) -> Result<(), String> {
+    for attempt in 0..3 {
+        let mut current = board_in(store, &written.id)?;
+        for row in &written.proposals {
+            let old = previous
+                .proposals
+                .iter()
+                .find(|old| old.key == row.key && old.index == row.index);
+            if old.is_some_and(|old| old.draft_id == row.draft_id) {
+                continue;
+            }
+            if let Some(saved) = current
+                .proposals
+                .iter_mut()
+                .find(|saved| saved.key == row.key && saved.index == row.index)
+            {
+                if saved.subject != row.subject {
+                    return Err("conflict".into());
+                }
+                saved.draft_id = row.draft_id.clone();
+            } else {
+                current.proposals.push(row.clone());
+            }
+        }
+        match update_in(store, current) {
+            Err(error) if error == "conflict" && attempt < 2 => continue,
+            result => return result,
+        }
+    }
+    Err("conflict".into())
+}
+fn save_proposal_fields(written: &Board, previous: &Board) -> Result<(), String> {
+    save_proposal_fields_in(&mut HostBoardStore, written, previous)
+}
+fn save_legacy_fields_in(store: &mut impl BoardStore, written: &Board) -> Result<(), String> {
+    for attempt in 0..3 {
+        let mut current = board_in(store, &written.id)?;
+        current.legacy_priors = written.legacy_priors.clone();
+        current.legacy_holds = written.legacy_holds.clone();
+        current.legacy_pending = written.legacy_pending;
+        match update_in(store, current) {
+            Err(error) if error == "conflict" && attempt < 2 => continue,
+            result => return result,
+        }
+    }
+    Err("conflict".into())
+}
+fn save_legacy_fields(written: &Board) -> Result<(), String> {
+    save_legacy_fields_in(&mut HostBoardStore, written)
+}
 // A provider callback can finish after a reload. Save only the top-test fields it changed;
 // its earlier snapshot must never put removed source items back on the board.
 fn save_top_state_in(
@@ -566,23 +648,25 @@ fn save_top_state_in(
 ) -> Result<(), String> {
     let mut current = board_in(store, &written.id)?;
     for (subject, question) in &written.questions {
-        if previous.questions.get(subject) != Some(question) {
+        if previous.questions.get(subject) != Some(question) && item_on_board(&current, subject) {
             current.questions.insert(subject.clone(), question.clone());
         }
     }
     for subject in written.ungoverned.difference(&previous.ungoverned) {
-        current.ungoverned.insert(subject.clone());
+        if item_on_board(&current, subject) {
+            current.ungoverned.insert(subject.clone());
+        }
     }
     for subject in previous.ungoverned.difference(&written.ungoverned) {
         current.ungoverned.remove(subject);
     }
     for (subject, answer) in &written.answers {
-        if previous.answers.get(subject) != Some(answer) {
+        if previous.answers.get(subject) != Some(answer) && item_on_board(&current, subject) {
             current.answers.insert(subject.clone(), *answer);
         }
     }
     for (subject, milli) in &written.held {
-        if previous.held.get(subject) != Some(milli) {
+        if previous.held.get(subject) != Some(milli) && item_on_board(&current, subject) {
             current.held.insert(subject.clone(), *milli);
         }
     }
@@ -705,10 +789,12 @@ async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String>
         if !next.added.is_empty() {
             add_to_providers(board, &next.added).await?;
         }
+        let before_retract = board.clone();
         retract_removed_priors(board, &next.removed).await?;
         if !next.removed.is_empty() {
-            update(board.clone())?;
+            save_bridge_cache(board, &before_retract)?;
         }
+        let before_remove = board.clone();
         remove_from_providers(board, &next.removed).await?;
         board.items = next.items;
         board.pending.clear();
@@ -718,7 +804,7 @@ async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String>
             .filter(|item| !item.gone)
             .map(|item| item.key.clone())
             .collect();
-        update(board.clone())?;
+        save_import_fields(board, &before_remove)?;
         return after_import(&board.id).await;
     }
     board.active_keys = entries.iter().map(|entry| entry.key.clone()).collect();
@@ -936,7 +1022,7 @@ fn preferences_touching_removed(
 async fn after_import(id: &str) -> Result<(), String> {
     let board = board(id)?;
     bridge_scores(&board.id, &board_lens(&board), false).await?;
-    let _ = test_top(id).await;
+    let _ = background_test_top(id).await;
     Ok(())
 }
 /// Internal score-to-prior path used by imports and rating events as well as the page export.
@@ -948,8 +1034,19 @@ fn provider_issue(provider: &str, error: String, name_provider: bool) -> String 
     }
 }
 async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
+    bridge_scores_scope(id, lens, name_provider, None).await
+}
+async fn bridge_rate_subject(id: &str, lens: &api::Lens, subject: &str) -> Result<(), String> {
+    bridge_scores_scope(id, lens, false, Some(subject)).await
+}
+async fn bridge_scores_scope(
+    id: &str,
+    lens: &api::Lens,
+    name_provider: bool,
+    only_subject: Option<&str>,
+) -> Result<(), String> {
     for attempt in 0..12 {
-        match bridge_scores_once(id, lens, name_provider).await {
+        match bridge_scores_once(id, lens, name_provider, only_subject).await {
             Err(error) if error == "conflict" && attempt < 11 => {
                 monotonic_clock::wait_for(20_000_000).await;
             }
@@ -959,7 +1056,12 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
     Err("conflict".into())
 }
 
-async fn bridge_scores_once(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
+async fn bridge_scores_once(
+    id: &str,
+    lens: &api::Lens,
+    name_provider: bool,
+    only_subject: Option<&str>,
+) -> Result<(), String> {
     let board = self::board(id)?;
     let scores = rating::scores(board.scale.to_owned(), rating_lens(lens))
         .await
@@ -967,14 +1069,18 @@ async fn bridge_scores_once(id: &str, lens: &api::Lens, name_provider: bool) -> 
     // A score event may have started before a status or relation call committed. Use the
     // state after the provider read so that its late reply cannot restore an old graph.
     let mut board = self::board(id)?;
-    let work = bridge_work(&board, &scores);
+    let work = scoped_bridge_work(&board, &scores, only_subject);
     let before = board.clone();
     record_bridge_intent(&mut board, &work);
     if !same_bridge_cache(&before, &board) {
         save_bridge_cache(&board, &before)?;
     }
     let intent = board.clone();
-    let result = apply_bridge(&mut board, &work, name_provider).await;
+    let result = if only_subject.is_some() {
+        apply_carried_priors(&mut board, &work, name_provider).await
+    } else {
+        apply_bridge(&mut board, &work, name_provider).await
+    };
     if !same_bridge_cache(&intent, &board) {
         save_bridge_cache(&board, &intent)?;
     }
@@ -1009,6 +1115,7 @@ fn save_bridge_cache_in(
             || current.active_keys != written.active_keys
             || !same_bridge_cache(&current, previous)
         {
+            repair_conflicted_bridge_result_in(store, written, previous)?;
             return Err("conflict".into());
         }
         current.bridged = written.bridged.clone();
@@ -1017,6 +1124,101 @@ fn save_bridge_cache_in(
         current.bridge_display = written.bridge_display.clone();
         current.preferred_blockers = written.preferred_blockers.clone();
         current.pending_preferences = written.pending_preferences.clone();
+        match update_in(store, current) {
+            Err(error) if error == "conflict" && attempt < 2 => continue,
+            Err(error) if error == "conflict" => {
+                repair_conflicted_bridge_result_in(store, written, previous)?;
+                return Err(error);
+            }
+            result => return result,
+        }
+    }
+    Err("conflict".into())
+}
+
+/// A Ranking call can land after another pass has saved a newer cache. Record the successful
+/// call against that newer cache before retrying, so no accepted statement is silently lost.
+fn repair_conflicted_bridge_result_in(
+    store: &mut impl BoardStore,
+    written: &Board,
+    previous: &Board,
+) -> Result<(), String> {
+    let stated_priors: Vec<_> = previous
+        .pending_priors
+        .difference(&written.pending_priors)
+        .filter(|subject| written.bridged.contains_key(*subject))
+        .cloned()
+        .collect();
+    let retracted_priors: Vec<_> = previous
+        .bridged
+        .keys()
+        .filter(|subject| !written.bridged.contains_key(*subject))
+        .cloned()
+        .collect();
+    let stated_preferences: Vec<_> = previous
+        .pending_preferences
+        .difference(&written.pending_preferences)
+        .filter(|pair| written.preferred_blockers.contains(*pair))
+        .cloned()
+        .collect();
+    let retracted_preferences: Vec<_> = previous
+        .preferred_blockers
+        .difference(&written.preferred_blockers)
+        .cloned()
+        .collect();
+    if stated_priors.is_empty()
+        && retracted_priors.is_empty()
+        && stated_preferences.is_empty()
+        && retracted_preferences.is_empty()
+    {
+        return Ok(());
+    }
+    for attempt in 0..3 {
+        let mut current = board_in(store, &written.id)?;
+        let before = current.clone();
+        for subject in &stated_priors {
+            let stated = written.bridged[subject];
+            match current.bridged.get(subject) {
+                Some(wanted) if *wanted != stated => {
+                    current.pending_priors.insert(subject.clone());
+                }
+                None => {
+                    // This pass planted a prior after the item left. Keep it for retract.
+                    current.bridged.insert(subject.clone(), stated);
+                }
+                _ => {}
+            }
+        }
+        for subject in &retracted_priors {
+            if current.bridged.contains_key(subject) {
+                current.pending_priors.insert(subject.clone());
+            }
+        }
+        let wanted: BTreeSet<_> = active_blockers(&current)
+            .into_iter()
+            .map(|row| (row.blocker, row.blocked))
+            .collect();
+        for pair in &stated_preferences {
+            current.preferred_blockers.insert(pair.clone());
+            if wanted.contains(pair) {
+                current.pending_preferences.insert(pair.clone());
+            } else {
+                // The next pass sees an unwanted recorded preference and retracts it.
+                current.pending_preferences.remove(pair);
+            }
+        }
+        for pair in &retracted_preferences {
+            if wanted.contains(pair) {
+                current.preferred_blockers.insert(pair.clone());
+                current.pending_preferences.insert(pair.clone());
+            } else {
+                current.preferred_blockers.remove(pair);
+                current.pending_preferences.remove(pair);
+            }
+        }
+        if same_bridge_cache(&current, &before) {
+            return Ok(());
+        }
         match update_in(store, current) {
             Err(error) if error == "conflict" && attempt < 2 => continue,
             result => return result,
@@ -1029,6 +1231,19 @@ struct BridgeWork {
     carried: Vec<(String, CarriedPrior)>,
     scored: BTreeSet<String>,
     wanted: BTreeSet<(String, String)>,
+}
+
+fn scoped_bridge_work(
+    board: &Board,
+    scores: &[rating::ScoreRow],
+    only_subject: Option<&str>,
+) -> BridgeWork {
+    let mut work = bridge_work(board, scores);
+    if let Some(subject) = only_subject {
+        work.carried.retain(|(key, _)| key == subject);
+        work.wanted.clear();
+    }
+    work
 }
 
 fn bridge_work(board: &Board, scores: &[rating::ScoreRow]) -> BridgeWork {
@@ -1093,8 +1308,6 @@ fn record_bridge_intent(board: &mut Board, work: &BridgeWork) {
         if needs_prior(board, subject, carried.milli) {
             board.bridged.insert(subject.clone(), carried.milli);
             board.pending_priors.insert(subject.clone());
-            board.bridge_parts.remove(subject);
-            board.bridge_display.remove(subject);
         }
     }
     if board.effort_scale {
@@ -1124,32 +1337,7 @@ async fn apply_bridge(
     work: &BridgeWork,
     name_provider: bool,
 ) -> Result<(), String> {
-    let mut heartbeat_at = now_millis();
-    for (key, carried) in &work.carried {
-        touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
-        if !board.pending_priors.contains(key) {
-            // Kept boards already have this prior. Its number was accepted before this
-            // cache existed. Ranking's source may lag while the milli stays unchanged.
-            record_unchanged(board, key, carried);
-            continue;
-        }
-        let result = if board.effort_scale && carried.unlocked > 0 {
-            ranking_adapter::state_unlocked_prior(
-                &board.ranking,
-                key,
-                carried.milli,
-                &board.scale,
-                carried.own,
-                carried.unlocked,
-            )
-            .await
-        } else {
-            ranking_adapter::state_prior(&board.ranking, key, carried.milli, &board.scale).await
-        };
-        result.map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        board.pending_priors.remove(key);
-        record_unchanged(board, key, carried);
-    }
+    apply_carried_priors(board, work, name_provider).await?;
     for subject in board
         .bridged
         .keys()
@@ -1157,7 +1345,6 @@ async fn apply_bridge(
         .cloned()
         .collect::<Vec<_>>()
     {
-        touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
         retract_unscored_prior(&mut board.bridged, &subject, || {
             ranking_adapter::retract_prior(&board.ranking, &subject)
         })
@@ -1174,7 +1361,6 @@ async fn apply_bridge(
             .cloned()
             .collect::<Vec<_>>()
         {
-            touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
             absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             board
@@ -1188,12 +1374,64 @@ async fn apply_bridge(
             .cloned()
             .collect::<Vec<_>>()
         {
-            touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
             ranking_adapter::state_blocker(&board.ranking, &blocker, &blocked)
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             board.pending_preferences.remove(&(blocker, blocked));
         }
+    }
+    Ok(())
+}
+async fn apply_carried_priors(
+    board: &mut Board,
+    work: &BridgeWork,
+    name_provider: bool,
+) -> Result<(), String> {
+    let ranking = board.ranking.clone();
+    let scale = board.scale.clone();
+    let effort = board.effort_scale;
+    apply_carried_priors_with(
+        board,
+        work,
+        name_provider,
+        move |key, milli, own, unlocked| {
+            let ranking = ranking.clone();
+            let scale = scale.clone();
+            async move {
+                if effort && unlocked > 0 {
+                    ranking_adapter::state_unlocked_prior(
+                        &ranking, &key, milli, &scale, own, unlocked,
+                    )
+                    .await
+                } else {
+                    ranking_adapter::state_prior(&ranking, &key, milli, &scale).await
+                }
+            }
+        },
+    )
+    .await
+}
+async fn apply_carried_priors_with<State, StateFuture>(
+    board: &mut Board,
+    work: &BridgeWork,
+    name_provider: bool,
+    mut state: State,
+) -> Result<(), String>
+where
+    State: FnMut(String, u32, u64, u64) -> StateFuture,
+    StateFuture: Future<Output = Result<(), String>>,
+{
+    for (key, carried) in &work.carried {
+        if !board.pending_priors.contains(key) {
+            // Kept boards already have this prior. Its number was accepted before this
+            // cache existed. Ranking's source may lag while the milli stays unchanged.
+            record_unchanged(board, key, carried);
+            continue;
+        }
+        let result = state(key.clone(), carried.milli, carried.own, carried.unlocked).await;
+        result.map_err(|error| provider_issue("Ranking", error, name_provider))?;
+        board.pending_priors.remove(key);
+        record_unchanged(board, key, carried);
     }
     Ok(())
 }
@@ -1430,7 +1668,7 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
         board.legacy_priors = priors;
         board.legacy_holds = holds;
         board.legacy_pending = pending;
-        update(board.clone())?;
+        save_legacy_fields(board)?;
     }
     Ok(())
 }
@@ -1969,8 +2207,27 @@ where
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
 async fn test_top(id: &str) -> Result<(), String> {
+    test_top_with_issue(id, true).await
+}
+async fn background_test_top(id: &str) -> Result<(), String> {
+    retry_conflicts(
+        || test_top_with_issue(id, false),
+        || monotonic_clock::wait_for(20_000_000),
+        12,
+    )
+    .await
+}
+async fn test_top_with_issue(id: &str, record_conflict: bool) -> Result<(), String> {
     let mut board = board(id)?;
     let result = open_and_bridge(&mut board).await;
+    if !record_conflict
+        && result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error == "conflict")
+    {
+        return result;
+    }
     let mut saved = self::board(id)?;
     saved.test_issue = result.as_ref().err().cloned();
     update(saved)?;
@@ -2113,6 +2370,9 @@ async fn bridge_answer(board: &mut Board, subject: &str) -> Result<(), String> {
         )
         .await?;
         board.held.insert(subject.to_string(), milli);
+    }
+    if !item_on_board(&self::board(&board.id)?, subject) {
+        return Ok(());
     }
     save_top_state(board, &previous)
 }
@@ -2446,6 +2706,22 @@ fn own_display_value(recorded: Option<(u64, u64)>, value: Option<f64>) -> Option
         .or_else(|| value.map(score_milli))
         .map(|own| own as f64 / 1000.0)
 }
+fn accepted_parts_for_view(
+    board: &Board,
+    subject: &str,
+    population: &api::Population,
+    scored: bool,
+) -> Option<(u64, u64)> {
+    if board.effort_scale
+        && *population != api::Population::People
+        && !done(board, subject)
+        && scored
+    {
+        board.bridge_parts.get(subject).copied()
+    } else {
+        None
+    }
+}
 #[cfg(test)]
 #[test]
 fn s632_p1_4_pending_prior_keeps_same_plain_own_value_precision() {
@@ -2526,18 +2802,108 @@ mod s640_unlocked_tests {
     use super::*;
 
     #[test]
+    fn p2_3_rate_waits_for_one_prior_with_zero_or_thirty_three_blockers() {
+        use std::cell::Cell;
+        for blocker_count in [0, 33] {
+            let mut board = Board {
+                effort_scale: true,
+                ..Board::default()
+            };
+            let subjects: Vec<_> = std::iter::once("rated".to_string())
+                .chain((0..blocker_count).map(|index| format!("blocker-{index}")))
+                .collect();
+            for subject in &subjects {
+                board.items.push(Item {
+                    key: subject.clone(),
+                    subject: subject.clone(),
+                    title: subject.clone(),
+                    body: String::new(),
+                    link: String::new(),
+                    gone: false,
+                });
+            }
+            for blocker in subjects.iter().skip(1) {
+                board.blockers.insert(
+                    (blocker.clone(), "rated".into()),
+                    Blocker {
+                        blocker: blocker.clone(),
+                        blocked: "rated".into(),
+                        by: "page".into(),
+                        at: 1,
+                    },
+                );
+            }
+            let scores: Vec<_> = subjects
+                .iter()
+                .map(|subject| rating::ScoreRow {
+                    subject: subject.clone(),
+                    score: Some(3.0),
+                    override_value: None,
+                    place: None,
+                    value: Some(9.0),
+                    factor: None,
+                    cost: Some(3.0),
+                    parts: vec![],
+                    missing: vec![],
+                    splits: vec![],
+                    divergences: vec![],
+                    quadrant: None,
+                    lens: rating_lens(&board_lens(&board)),
+                })
+                .collect();
+            let work = scoped_bridge_work(&board, &scores, Some("rated"));
+            record_bridge_intent(&mut board, &work);
+            let ranking_calls = Cell::new(0);
+            run_ready(apply_carried_priors_with(
+                &mut board,
+                &work,
+                false,
+                |_, _, _, _| {
+                    ranking_calls.set(ranking_calls.get() + 1);
+                    std::future::ready(Ok(()))
+                },
+            ))
+            .unwrap();
+            assert_eq!(ranking_calls.get(), 1, "blockers: {blocker_count}"); // F-RAT-1: the person's rate waits for its own prior only.
+            assert!(work.wanted.is_empty());
+        }
+    }
+
+    #[test]
     fn f_out_2_pending_prior_keeps_last_accepted_parts() {
         let old = carried_prior(3.0, None, Some(1.0), Some(1.0), Some(1.0), 9_000, true);
         let new = carried_prior(3.0, None, Some(1.0), Some(1.0), Some(1.0), 12_000, true);
         assert_ne!(old.milli, new.milli);
-        let mut board = Board { effort_scale: true, ..Board::default() };
+        let mut board = Board {
+            effort_scale: true,
+            ..Board::default()
+        };
         board.bridged.insert("a".into(), old.milli);
-        board.bridge_parts.insert("a".into(), (old.own, old.unlocked));
+        board
+            .bridge_parts
+            .insert("a".into(), (old.own, old.unlocked));
         board.bridge_display.insert("a".into(), old.score);
-        let work = BridgeWork { carried: vec![("a".into(), new)], scored: BTreeSet::from(["a".into()]), wanted: BTreeSet::new() };
+        let work = BridgeWork {
+            carried: vec![("a".into(), new)],
+            scored: BTreeSet::from(["a".into()]),
+            wanted: BTreeSet::new(),
+        };
         record_bridge_intent(&mut board, &work);
         assert_eq!(board.bridge_parts.get("a"), Some(&(old.own, old.unlocked))); // F-OUT-2
         assert_eq!(board.bridge_display.get("a"), Some(&old.score)); // F-RAT-2
+        assert_eq!(
+            accepted_parts_for_view(&board, "a", &api::Population::PeopleFirst, true),
+            Some((old.own, old.unlocked))
+        ); // F-OUT-2: a pending new prior still shows accepted parts.
+        assert_eq!(
+            accepted_parts_for_view(&board, "a", &api::Population::People, true),
+            None
+        ); // F-OUT-2: people only excludes the agent bridge.
+        board.bridge_parts.clear();
+        assert_eq!(
+            accepted_parts_for_view(&board, "a", &api::Population::PeopleFirst, true),
+            None
+        ); // F-OUT-2: no accepted prior has no parts.
     }
 
     #[test]
@@ -2856,8 +3222,10 @@ async fn sync_proposals(mut board: Board) -> Result<(Board, Vec<api::Proposal>),
         if board.proposals[index].draft_id.is_none()
             && let Ok(id) = draft_proposal(&board.space, &board.proposals[index]).await
         {
+            let previous = board.clone();
             board.proposals[index].draft_id = Some(id);
-            update(board.clone())?;
+            save_proposal_fields(&board, &previous)?;
+            board = self::board(&board.id)?;
         }
     }
     let statuses = proposal_statuses(&board).await?;
@@ -2875,6 +3243,7 @@ async fn sync_proposals(mut board: Board) -> Result<(Board, Vec<api::Proposal>),
             row.draft_id.is_some(),
             board.registered.contains(&row.subject),
         ) {
+            let previous = board.clone();
             add_to_providers(&board, std::slice::from_ref(&row.subject)).await?;
             board.items.push(Item {
                 key: format!("proposal:{}", row.subject),
@@ -2885,7 +3254,8 @@ async fn sync_proposals(mut board: Board) -> Result<(Board, Vec<api::Proposal>),
                 gone: false,
             });
             board.registered.push(row.subject.clone());
-            update(board.clone())?;
+            save_import_fields(&board, &previous)?;
+            board = self::board(&board.id)?;
         }
         if matches!(status, "pending" | "not-sent") && !board.registered.contains(&row.subject) {
             visible.push(api::Proposal {
@@ -2966,15 +3336,15 @@ fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
 /// A relation or status is already committed when this runs. Report a refused provider and
 /// retry on the next open or provider event without holding the person's action reply.
 async fn settle_bridge(id: &str) {
-    if claim_settle(id).await != Ok(true) {
+    let Ok(Some(mut owner)) = claim_settle(id).await else {
         return;
-    }
+    };
     loop {
         settle_bridge_once(id).await;
-        match finish_settle(id).await {
-            Ok(true) => continue,
-            _ => break,
-        }
+        let Ok(Some(next)) = finish_settle(id, owner).await else {
+            break;
+        };
+        owner = next;
     }
 }
 
@@ -2985,7 +3355,7 @@ fn now_millis() -> u64 {
 
 #[derive(Default, Serialize, Deserialize)]
 struct SettleGate {
-    /// A lease recovers a cut-off worker; the active worker refreshes it between Ranking calls.
+    /// Five-second lease. It only coalesces double work; overlap is repaired by bridge result saves.
     running_at: u64,
     /// One bit coalesces every request that arrived during the active pass into one rerun.
     requested: bool,
@@ -3034,53 +3404,39 @@ async fn edit_settle_gate<T>(
     Err("conflict".into())
 }
 
-async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), String> {
-    let now = now_millis();
-    if now.saturating_sub(*heartbeat_at) < 1_000 {
-        return Ok(());
+fn claim_gate(gate: &mut SettleGate, now: u64) -> (Option<u64>, bool) {
+    if gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000 {
+        if gate.requested {
+            return (None, false);
+        }
+        gate.requested = true;
+        return (None, true);
     }
-    *heartbeat_at = now;
-    // Keep an active long batch inside its lease without writing the board record.
-    edit_settle_gate(id, |gate| {
-        if gate.running_at == 0 {
-            return ((), false);
-        }
-        gate.running_at = now;
-        ((), true)
-    })
-    .await
+    let owner = now.max(gate.running_at.saturating_add(1));
+    gate.running_at = owner;
+    gate.requested = false;
+    (Some(owner), true)
 }
-
-async fn claim_settle(id: &str) -> Result<bool, String> {
-    edit_settle_gate(id, |gate| {
-        let now = now_millis();
-        let running = gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000;
-        if running && gate.requested {
-            return (false, false);
-        }
-        if running {
-            gate.requested = true;
-        } else {
-            gate.running_at = now;
-            gate.requested = false;
-        }
-        (!running, true)
-    })
-    .await
-}
-
-async fn finish_settle(id: &str) -> Result<bool, String> {
-    edit_settle_gate(id, |gate| {
-        let again = gate.requested;
+fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (Option<u64>, bool) {
+    if gate.running_at != owner {
+        // A newer worker claimed the expired lease. Its request and lease are its own.
+        return (None, false);
+    }
+    if gate.requested {
         gate.requested = false;
-        if !again {
-            gate.running_at = 0;
-        } else {
-            gate.running_at = now_millis();
-        }
-        (again, true)
-    })
-    .await
+        let next = now.max(owner.saturating_add(1));
+        gate.running_at = next;
+        (Some(next), true)
+    } else {
+        gate.running_at = 0;
+        (None, true)
+    }
+}
+async fn claim_settle(id: &str) -> Result<Option<u64>, String> {
+    edit_settle_gate(id, |gate| claim_gate(gate, now_millis())).await
+}
+async fn finish_settle(id: &str, owner: u64) -> Result<Option<u64>, String> {
+    edit_settle_gate(id, |gate| finish_gate(gate, owner, now_millis())).await
 }
 
 async fn settle_bridge_once(id: &str) {
@@ -3140,7 +3496,7 @@ impl ranking_changes::Guest for Mod {
                 if self::board(&board.id).is_ok_and(|current| current.legacy_issue.is_some()) {
                     settle_bridge(&board.id).await;
                 }
-                let _ = test_top(&board.id).await;
+                let _ = background_test_top(&board.id).await;
                 if let Ok(mut current) = self::board(&board.id) {
                     let _ = refresh_legacy(&mut current).await;
                 }
@@ -3423,6 +3779,7 @@ impl api::Guest for Mod {
             let position = if let Some(position) = existing {
                 position
             } else {
+                let previous = board.clone();
                 let subject = attitudes::subject(
                     board.space.clone(),
                     ITEM_KIND.into(),
@@ -3439,13 +3796,20 @@ impl api::Guest for Mod {
                     body: row.body.clone(),
                     draft_id: None,
                 });
-                update(board.clone())?;
-                board.proposals.len() - 1
+                save_proposal_fields(&board, &previous)?;
+                board = self::board(&board.id)?;
+                board
+                    .proposals
+                    .iter()
+                    .position(|saved| saved.key == key && saved.index == index)
+                    .ok_or("invalid_state")?
             };
             if board.proposals[position].draft_id.is_none() {
+                let previous = board.clone();
                 let draft_id = draft_proposal(&board.space, &board.proposals[position]).await?;
                 board.proposals[position].draft_id = Some(draft_id);
-                update(board.clone())?;
+                save_proposal_fields(&board, &previous)?;
+                board = self::board(&board.id)?;
             }
         }
         let _ = triage_changes::board_changed(board.id).await;
@@ -3473,16 +3837,12 @@ impl api::Guest for Mod {
             // Status is committed before the top test. A slow or refused question cannot
             // hold or fail this status call; its later event refreshes the page.
             drop(wit_bindgen::spawn_local(async move {
-                let _ =
-                    retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))
-                        .await;
+                let _ = background_test_top(&id).await;
                 let _ = triage_changes::board_changed(id.clone()).await;
                 // Open the successor before the possibly slow Ranking bridge; test again
                 // afterward because its new prior or preference can change the top.
                 settle_bridge(&id).await;
-                let _ =
-                    retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))
-                        .await;
+                let _ = background_test_top(&id).await;
                 let _ = triage_changes::board_changed(id).await;
             }));
         }
@@ -3594,16 +3954,12 @@ impl api::Guest for Mod {
             .map(|row| {
                 // This is the last explanation accepted by Ranking. A pending bridge never
                 // predicts an unlocked part from the current graph for display.
-                let recorded = if board.effort_scale
-                    && lens.population != api::Population::People
-                    && !done(&board, &row.subject)
-                    && row.score.is_some()
-                    && !board.pending_priors.contains(&row.subject)
-                {
-                    board.bridge_parts.get(&row.subject).copied()
-                } else {
-                    None
-                };
+                let recorded = accepted_parts_for_view(
+                    &board,
+                    &row.subject,
+                    &lens.population,
+                    row.score.is_some(),
+                );
                 let unlocked = recorded.map_or(0.0, |(_, unlocked)| unlocked as f64 / 1000.0);
                 api::Rating {
                     own_value: if board.effort_scale {
@@ -3859,7 +4215,16 @@ impl api::Guest for Mod {
             Some("triage page".into()),
         )
         .await?;
-        Ok(())
+        // Only this item's prior is in the person's call. Items that unlock it are
+        // restated by the later settle, as they are after a relation change.
+        let result = bridge_rate_subject(&board.id, &board_lens(&board), &subject).await;
+        if result.is_ok() {
+            let id = board.id.clone();
+            drop(wit_bindgen::spawn_local(
+                async move { settle_bridge(&id).await },
+            ));
+        }
+        result
     }
     async fn prefer(board: String, a: String, b: String, choice: String) -> Result<(), String> {
         require_page()?;
@@ -4511,18 +4876,98 @@ mod s597_storage_tests {
     fn f_rnk_4_overlapping_bridges_leave_late_prior_unrepaired() {
         let mut store = MemoryStore::default();
         update_in(&mut store, sample("race")).unwrap();
-        let work = |s: f64| BridgeWork { carried: vec![("x".into(), carried_prior(s, None, None, None, None, 0, false))], scored: BTreeSet::from(["x".into()]), wanted: BTreeSet::new() };
+        let work = |s: f64| BridgeWork {
+            carried: vec![(
+                "x".into(),
+                carried_prior(s, None, None, None, None, 0, false),
+            )],
+            scored: BTreeSet::from(["x".into()]),
+            wanted: BTreeSet::new(),
+        };
         let (old, new) = (work(3.0), work(6.0));
-        let a0 = board_in(&mut store, "race").unwrap(); let mut a = a0.clone();
-        record_bridge_intent(&mut a, &old); save_bridge_cache_in(&mut store, &a, &a0).unwrap(); let ai = a.clone();
-        let b0 = board_in(&mut store, "race").unwrap(); let mut b = b0.clone();
-        record_bridge_intent(&mut b, &new); save_bridge_cache_in(&mut store, &b, &b0).unwrap(); let bi = b.clone();
-        b.pending_priors.remove("x"); save_bridge_cache_in(&mut store, &b, &bi).unwrap();
+        let a0 = board_in(&mut store, "race").unwrap();
+        let mut a = a0.clone();
+        record_bridge_intent(&mut a, &old);
+        save_bridge_cache_in(&mut store, &a, &a0).unwrap();
+        let ai = a.clone();
+        let b0 = board_in(&mut store, "race").unwrap();
+        let mut b = b0.clone();
+        record_bridge_intent(&mut b, &new);
+        save_bridge_cache_in(&mut store, &b, &b0).unwrap();
+        let bi = b.clone();
+        b.pending_priors.remove("x");
+        save_bridge_cache_in(&mut store, &b, &bi).unwrap();
         a.pending_priors.remove("x"); // A's late state_prior(old) lands after B's
-        assert_eq!(save_bridge_cache_in(&mut store, &a, &ai), Err("conflict".into()));
+        assert_eq!(
+            save_bridge_cache_in(&mut store, &a, &ai),
+            Err("conflict".into())
+        );
         let mut retry = board_in(&mut store, "race").unwrap();
         record_bridge_intent(&mut retry, &new);
-        assert!(retry.pending_priors.contains("x"), "Ranking holds old milli; board says new accepted"); // F-RNK-4
+        assert!(
+            retry.pending_priors.contains("x"),
+            "Ranking holds old milli; board says new accepted"
+        ); // F-RNK-4
+    }
+
+    fn relation_board(id: &str) -> Board {
+        let mut board = sample(id);
+        board.effort_scale = true;
+        for subject in ["a", "b"] {
+            board.items.push(Item {
+                key: subject.into(),
+                subject: subject.into(),
+                title: subject.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        board
+    }
+
+    #[test]
+    fn f_rnk_4_late_stated_preference_is_kept_for_retract() {
+        let mut store = MemoryStore::default();
+        let pair = ("a".to_string(), "b".to_string());
+        let mut board = relation_board("late-state");
+        board.preferred_blockers.insert(pair.clone());
+        board.pending_preferences.insert(pair.clone());
+        update_in(&mut store, board).unwrap();
+        let a0 = board_in(&mut store, "late-state").unwrap();
+        let mut a = a0.clone();
+        a.pending_preferences.remove(&pair); // A's Ranking state succeeds after B removes it.
+        let mut b = a0.clone();
+        b.preferred_blockers.remove(&pair);
+        b.pending_preferences.remove(&pair);
+        save_bridge_cache_in(&mut store, &b, &a0).unwrap();
+        assert_eq!(
+            save_bridge_cache_in(&mut store, &a, &a0),
+            Err("conflict".into())
+        );
+        let saved = board_in(&mut store, "late-state").unwrap();
+        assert!(saved.preferred_blockers.contains(&pair)); // F-RNK-4: next pass retracts the unwanted planted preference.
+        assert!(!saved.pending_preferences.contains(&pair));
+    }
+
+    #[test]
+    fn f_rnk_4_late_retracted_preference_is_pending_when_wanted_again() {
+        let mut store = MemoryStore::default();
+        let pair = ("a".to_string(), "b".to_string());
+        let mut board = relation_board("late-retract");
+        board.preferred_blockers.insert(pair.clone());
+        update_in(&mut store, board).unwrap();
+        let a0 = board_in(&mut store, "late-retract").unwrap();
+        let mut a = a0.clone();
+        a.preferred_blockers.remove(&pair); // A retracts after the relation returns.
+        write_blocker_in(&mut store, &a0, "a", "b", true, "page", 1).unwrap();
+        assert_eq!(
+            save_bridge_cache_in(&mut store, &a, &a0),
+            Err("conflict".into())
+        );
+        let saved = board_in(&mut store, "late-retract").unwrap();
+        assert!(saved.preferred_blockers.contains(&pair));
+        assert!(saved.pending_preferences.contains(&pair)); // F-RNK-4: next pass restates a preference that A retracted.
     }
 
     #[test]
@@ -4534,14 +4979,44 @@ mod s597_storage_tests {
         bridge.bridged.insert("x".into(), 600);
         bridge.pending_priors.insert("x".into());
         save_bridge_cache_in(&mut store, &bridge, &before).unwrap();
-        let mut late = before;
-        late.active_keys.push("x".into());
-        update_in(&mut store, late).unwrap();
-        assert!(board_in(&mut store, "stale").unwrap().pending_priors.contains("x")); // F-ITM-3
+        let mut late_import = before.clone();
+        late_import.active_keys.push("x".into());
+        save_import_fields_in(&mut store, &late_import, &before).unwrap();
+        assert!(
+            board_in(&mut store, "stale")
+                .unwrap()
+                .pending_priors
+                .contains("x")
+        ); // F-ITM-3: reload preserves bridge intent.
+        let mut late_proposal = before.clone();
+        late_proposal.proposals.push(Proposal {
+            key: "request".into(),
+            index: 0,
+            subject: "new".into(),
+            title: "New".into(),
+            body: String::new(),
+            draft_id: Some("draft".into()),
+        });
+        save_proposal_fields_in(&mut store, &late_proposal, &before).unwrap();
+        assert!(
+            board_in(&mut store, "stale")
+                .unwrap()
+                .pending_priors
+                .contains("x")
+        ); // F-ITM-3: a late draft preserves bridge intent.
+        let mut late_legacy = before;
+        late_legacy.legacy_priors.push("old".into());
+        save_legacy_fields_in(&mut store, &late_legacy).unwrap();
+        assert!(
+            board_in(&mut store, "stale")
+                .unwrap()
+                .pending_priors
+                .contains("x")
+        ); // F-ITM-3: a late scan preserves bridge intent.
     }
 
     #[test]
-    fn s640_r2b_late_top_save_cannot_restore_removed_source_item() {
+    fn s640_f_itm_3_late_top_save_cannot_restore_removed_source_item() {
         let mut store = MemoryStore::default();
         let mut before = sample("late-top");
         before.items.push(Item {
@@ -4564,6 +5039,7 @@ mod s597_storage_tests {
         let saved = board_in(&mut store, "late-top").unwrap();
         assert!(saved.items[0].gone);
         assert!(saved.active_keys.is_empty());
+        assert!(!saved.questions.contains_key("old")); // F-ITM-3: a late top open leaves no question for a removed item.
     }
 
     #[test]
@@ -4594,6 +5070,39 @@ mod s597_storage_tests {
         .expect("settle");
         assert_eq!(store.writes, ["board-settle:first"]); // F-ITM-3: settle scheduling cannot restore a removed source item.
         assert!(board_in(&mut store, "first").expect("board").items[0].gone);
+    }
+
+    #[test]
+    fn s640_p3_3_settle_gate_lease_expiry_recovers_a_cut_worker() {
+        let mut gate = SettleGate::default();
+        assert_eq!(claim_gate(&mut gate, 100), (Some(100), true));
+        assert_eq!(claim_gate(&mut gate, 200), (None, true));
+        assert!(gate.requested);
+        assert_eq!(claim_gate(&mut gate, 5_100), (Some(5_100), true)); // F-RNK-4: a later read can recover after the lease.
+        assert!(!gate.requested);
+    }
+
+    #[test]
+    fn s640_p3_3_settle_gate_queues_one_rerun() {
+        let mut gate = SettleGate::default();
+        let owner = claim_gate(&mut gate, 100).0.unwrap();
+        assert_eq!(claim_gate(&mut gate, 200), (None, true));
+        assert_eq!(claim_gate(&mut gate, 300), (None, false));
+        let next = finish_gate(&mut gate, owner, 400).0.unwrap();
+        assert_eq!(next, 400);
+        assert!(!gate.requested);
+        assert_eq!(finish_gate(&mut gate, next, 500), (None, true));
+        assert_eq!(gate.running_at, 0); // F-RNK-4: a burst adds one further pass.
+    }
+
+    #[test]
+    fn s640_p3_3_old_worker_cannot_finish_a_newer_lease() {
+        let mut gate = SettleGate::default();
+        let old = claim_gate(&mut gate, 100).0.unwrap();
+        let new = claim_gate(&mut gate, 5_100).0.unwrap();
+        assert_eq!(finish_gate(&mut gate, old, 5_101), (None, false));
+        assert_eq!(gate.running_at, new); // F-RNK-4: an expired worker does not clear a newer lease.
+        assert_eq!(finish_gate(&mut gate, new, 5_102), (None, true));
     }
 
     #[test]
@@ -4630,6 +5139,47 @@ mod s597_storage_tests {
             1
         );
         assert!(!resumed.bridge_parts.contains_key("a")); // F-OUT-2: no accepted explanation is shown yet.
+    }
+
+    #[test]
+    fn f_rnk_4_resume_after_priors_but_before_preferences() {
+        use std::cell::Cell;
+        let mut store = MemoryStore::default();
+        let board = Board {
+            effort_scale: true,
+            ..sample("mid-batch")
+        };
+        update_in(&mut store, board).unwrap();
+        let before = board_in(&mut store, "mid-batch").unwrap();
+        let pair = ("a".to_string(), "b".to_string());
+        let work = BridgeWork {
+            carried: vec![(
+                "a".into(),
+                carried_prior(4.0, None, Some(3.0), Some(1.0), Some(3.0), 9000, true),
+            )],
+            scored: BTreeSet::from(["a".into()]),
+            wanted: BTreeSet::from([pair.clone()]),
+        };
+        let mut interrupted = before.clone();
+        record_bridge_intent(&mut interrupted, &work);
+        save_bridge_cache_in(&mut store, &interrupted, &before).unwrap();
+        let intent = interrupted.clone();
+        let prior_calls = Cell::new(0);
+        run_ready(apply_carried_priors_with(
+            &mut interrupted,
+            &work,
+            false,
+            |_, _, _, _| {
+                prior_calls.set(prior_calls.get() + 1);
+                std::future::ready(Ok(()))
+            },
+        ))
+        .unwrap();
+        save_bridge_cache_in(&mut store, &interrupted, &intent).unwrap();
+        let resumed = board_in(&mut store, "mid-batch").unwrap();
+        assert_eq!(prior_calls.get(), 1);
+        assert!(!resumed.pending_priors.contains("a"));
+        assert!(resumed.pending_preferences.contains(&pair)); // F-RNK-4: after a cut, the next bridge states the missing preference.
     }
 
     #[test]

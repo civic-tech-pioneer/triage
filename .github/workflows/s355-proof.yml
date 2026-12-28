@@ -207,6 +207,10 @@ jobs:
         if: matrix.group == 's640'
         run: python3 proof/regress_S640_same_prior_stale_parts.py
         working-directory: triage
+      - name: S640 P3.1 — agent writes do not show a busy top alert
+        if: matrix.group == 's640'
+        run: python3 proof/regress_S640_agent_writes_busy_alert.py
+        working-directory: triage
       - name: S640 P1.10 — capture page changes at 375 and 1280 px
         if: matrix.group == 's640'
         run: |

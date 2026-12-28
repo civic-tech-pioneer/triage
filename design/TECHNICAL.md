@@ -113,6 +113,9 @@ person's own stated value on the same item wins under people-first:
   notice and retried on the next open or provider event. Immediately after a set-back,
   the person sees the saved status and Rating's row as it stands then; a still-running
   top answer can change that row on its later event without changing the saved status.
+  When an item becomes done, the visible order omits it immediately; the newly exposed
+  top can briefly appear without a question. The background work opens that question
+  before the slower Ranking bridge, then tests the top again after the bridge can move it.
   Each bridge reloads board
   status and relations after Rating's awaited score read. A short relation burst is coalesced:
   a detached worker states only the latest graph after half a second, while every relation call

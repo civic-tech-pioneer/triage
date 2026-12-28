@@ -3445,6 +3445,12 @@ impl api::Guest for Mod {
             // Status is committed before the top test. A slow or refused question cannot
             // hold or fail this status call; its later event refreshes the page.
             drop(wit_bindgen::spawn_local(async move {
+                let _ =
+                    retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))
+                        .await;
+                let _ = triage_changes::board_changed(id.clone()).await;
+                // Open the successor before the possibly slow Ranking bridge; test again
+                // afterward because its new prior or preference can change the top.
                 settle_bridge(&id).await;
                 let _ =
                     retry_top_conflicts(|| test_top(&id), || monotonic_clock::wait_for(20_000_000))

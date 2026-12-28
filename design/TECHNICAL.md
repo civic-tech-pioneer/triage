@@ -106,7 +106,7 @@ person's own stated value on the same item wins under people-first:
   prior keeps its last accepted parts and ratio while a new prior is pending; an item with
   no accepted prior shows no unlocked part. Retractions remain recorded until Ranking accepts
   their removal. The bridge saves the batch intent and then the accepted results once per batch.
-  If another pass wins the result save, the late pass marks its successful statements or
+  If a newer pass saves its results before an older pass tries to save, the older pass marks its successful statements or
   retractions against the current board for the next bridge to repair. A prior whose milli has
   not changed is not restated just to update its source; its recorded parts and ratio move
   to the current carried values, while Ranking's source may lag. A kept board with an old
@@ -124,11 +124,12 @@ person's own stated value on the same item wins under people-first:
   top can briefly appear without a question. The background work opens that question
   before the slower Ranking bridge, then tests the top again after the bridge can move it.
   Each bridge reloads board
-  status and relations after Rating's awaited score read. A short relation burst is coalesced:
-  a detached worker states only the latest graph after half a second, while every relation call
-  answers from its own committed write. The settle gate coalesces requests into one queued
-  rerun and saves duplicate work; it does not exclude overlapping bridges or make their
-  statements correct. A five-second lease lets the next read or event recover after a cut,
+  status and relations after Rating's awaited score read. A board worker runs the bridge,
+  top test, legacy refresh and page notice after a committed change. Requests during a pass
+  combine into at most one more pass. Provider event handlers enqueue work and answer without
+  waiting for a worker they did not start. A pass that changes nothing sends no page event.
+  The settle gate saves duplicate work; it does not make overlapping bridge statements correct.
+  A five-second lease lets the next read or event recover after a cut,
   and a newer worker's lease cannot be cleared by an older worker. Its scheduling record
   uses a separate state key, so it cannot rewrite items during a source reload. A read under
   another lens starts no settle.
@@ -472,7 +473,9 @@ A local S607-style call probe on the same pins measured `ranking.add` at
 Both provider calls still grow with other spaces; the 1.5× story target remains open.
 
 S629 user-sim medians on the same providers (8 items, 6 scored, four runs): `rate`
-0.242 s versus 0.077 s on origin/main (3.1×); `rate` until a prior moved
+0.242 s versus 0.077 s on origin/main (3.1×). Since S640, `rate` also waits
+for Rating's score read and the rated item's own Ranking prior; on a quiet
+board the round 3 measurement was 0.54 to 0.63 s. `rate` until a prior moved
 0.248 s versus 0.166 s (1.5×); `add-item` 0.219 s versus 0.118 s (1.9×).
 Main's 0.166 s includes confirmation of a score draft, while its prior remains a draft.
 
@@ -663,7 +666,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
 
-7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board an active relation changes the agent prior and preference in Ranking, so an allowed toolset agent can move the order. The page shows the relation and unlocked arithmetic; the person can remove the relation. Their own values still win under people first, and people only excludes the agent bridge. It never changes the source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Not protected: after a hard kill, a planted preference can remain in Ranking until the next read or provider event starts a bridge; the first read can briefly show the old order. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `bridge_scores`, `get`, `read_order`), `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`, `wit/world.wit`.
+7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board an active relation changes the agent prior and preference in Ranking, so an allowed toolset agent can move the order. The page shows the relation and unlocked arithmetic; the person can remove the relation. Their own values still win under people first, and people only excludes the agent bridge. It never changes the source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Not protected: after a hard kill, a planted preference can remain in Ranking until the next read or provider event starts a bridge; the first read can briefly show the old order. Not protected: when two passes for one board overlap and their Ranking calls interleave, a prior or blocker preference in triage's voice, including one whose relation was taken back, can stay in Ranking until that score or relation changes again; the board does not show it. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `bridge_scores`, `get`, `read_order`), `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`, `wit/world.wit`.
 
 ## Decisions
 

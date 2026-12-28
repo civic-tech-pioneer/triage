@@ -211,6 +211,10 @@ jobs:
         if: matrix.group == 's640'
         run: python3 proof/regress_S640_agent_writes_busy_alert.py
         working-directory: triage
+      - name: S640 F4.2 — agent writes do not starve reads
+        if: matrix.group == 's640'
+        run: python3 proof/regress_S640_agent_writes_starve_reads.py
+        working-directory: triage
       - name: S640 P1.10 — capture page changes at 375 and 1280 px
         if: matrix.group == 's640'
         run: |

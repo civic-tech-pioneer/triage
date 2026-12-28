@@ -564,6 +564,13 @@ fn save_import_fields_in(
 ) -> Result<(), String> {
     for attempt in 0..3 {
         let mut current = board_in(store, &written.id)?;
+        if current.items == written.items
+            && current.active_keys == written.active_keys
+            && current.pending == written.pending
+            && current.registered == written.registered
+        {
+            return Ok(());
+        }
         if current.items != previous.items
             || current.active_keys != previous.active_keys
             || current.pending != previous.pending
@@ -2724,7 +2731,7 @@ fn accepted_parts_for_view(
 }
 #[cfg(test)]
 #[test]
-fn s632_p1_4_pending_prior_keeps_same_plain_own_value_precision() {
+fn s640_f_out_2_pending_prior_keeps_same_plain_own_value_precision() {
     let value = Some(6.333_333_333_333_333);
     assert_eq!(own_display_value(Some((6333, 0)), value), Some(6.333));
     assert_eq!(own_display_value(None, value), Some(6.333));
@@ -3321,6 +3328,32 @@ struct BridgeSnapshot {
     issue: Option<String>,
 }
 
+#[derive(PartialEq)]
+struct BoardWorkSnapshot {
+    bridge: BridgeSnapshot,
+    questions: BTreeMap<String, String>,
+    ungoverned: BTreeSet<String>,
+    answers: BTreeMap<String, u16>,
+    held: BTreeMap<String, u32>,
+    test_issue: Option<String>,
+    legacy_priors: Vec<String>,
+    legacy_holds: Vec<String>,
+    legacy_pending: bool,
+}
+fn board_work_snapshot(board: &Board) -> BoardWorkSnapshot {
+    BoardWorkSnapshot {
+        bridge: bridge_snapshot(board),
+        questions: board.questions.clone(),
+        ungoverned: board.ungoverned.clone(),
+        answers: board.answers.clone(),
+        held: board.held.clone(),
+        test_issue: board.test_issue.clone(),
+        legacy_priors: board.legacy_priors.clone(),
+        legacy_holds: board.legacy_holds.clone(),
+        legacy_pending: board.legacy_pending,
+    }
+}
+
 fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
     BridgeSnapshot {
         bridged: board.bridged.clone(),
@@ -3333,19 +3366,73 @@ fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
     }
 }
 
-/// A relation or status is already committed when this runs. Report a refused provider and
-/// retry on the next open or provider event without holding the person's action reply.
-async fn settle_bridge(id: &str) {
-    let Ok(Some(mut owner)) = claim_settle(id).await else {
-        return;
+const WORK_BRIDGE: u8 = 1;
+const WORK_TOP: u8 = 2;
+const WORK_LEGACY: u8 = 4;
+const WORK_NOTICE: u8 = 8;
+
+/// One board worker owns provider follow-up. An event or tool call only queues its work.
+async fn request_board_work(id: &str, work: u8, wait_for_own_pass: bool) -> Result<(), String> {
+    request_board_work_with_lens(id, work, wait_for_own_pass, None).await
+}
+
+async fn request_board_work_with_lens(
+    id: &str,
+    work: u8,
+    wait_for_own_pass: bool,
+    lens: Option<api::Lens>,
+) -> Result<(), String> {
+    let Some((owner, first)) = claim_settle(id, work).await? else {
+        return Ok(());
     };
+    if wait_for_own_pass {
+        run_board_worker(id.to_string(), owner, first, lens).await?;
+    } else {
+        let id = id.to_string();
+        drop(wit_bindgen::spawn_local(async move {
+            let _ = run_board_worker(id, owner, first, lens).await;
+        }));
+    }
+    Ok(())
+}
+
+async fn run_board_worker(
+    id: String,
+    mut owner: u64,
+    mut work: u8,
+    mut lens: Option<api::Lens>,
+) -> Result<(), String> {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let active_owner = Rc::new(Cell::new(owner));
+    let weak = Rc::downgrade(&active_owner);
+    let heartbeat_id = id.clone();
+    drop(wit_bindgen::spawn_local(async move {
+        loop {
+            monotonic_clock::wait_for(1_000_000_000).await;
+            let Some(active_owner) = weak.upgrade() else {
+                break;
+            };
+            if touch_settle(&heartbeat_id, active_owner.get()).await != Ok(true) {
+                break;
+            }
+        }
+    }));
+    let mut first_error = None;
     loop {
-        settle_bridge_once(id).await;
-        let Ok(Some(next)) = finish_settle(id, owner).await else {
+        let error = run_board_work_once(&id, work, lens.take()).await;
+        if first_error.is_none() {
+            first_error = error;
+        }
+        let Ok(Some((next_owner, next_work))) = finish_settle(&id, owner).await else {
             break;
         };
-        owner = next;
+        owner = next_owner;
+        active_owner.set(owner);
+        work = next_work;
     }
+    drop(active_owner);
+    first_error.map_or(Ok(()), Err)
 }
 
 fn now_millis() -> u64 {
@@ -3355,10 +3442,16 @@ fn now_millis() -> u64 {
 
 #[derive(Default, Serialize, Deserialize)]
 struct SettleGate {
-    /// Five-second lease. It only coalesces double work; overlap is repaired by bridge result saves.
+    /// Five-second lease, refreshed by the owner while a provider call is awaited.
     running_at: u64,
+    /// Stable claim id so an expired worker cannot clear a newer worker's lease.
+    #[serde(default)]
+    owner: u64,
     /// One bit coalesces every request that arrived during the active pass into one rerun.
     requested: bool,
+    /// Work requested since the worker began its current pass.
+    #[serde(default)]
+    work: u8,
 }
 
 fn settle_gate_key(id: &str) -> String {
@@ -3372,6 +3465,10 @@ fn settle_gate_in(store: &mut impl BoardStore, id: &str) -> Result<SettleGate, S
         .map_or(Ok(SettleGate::default()), |bytes| {
             serde_json::from_slice(&bytes).map_err(|_| "invalid_state".into())
         })
+}
+fn settle_running(id: &str) -> Result<bool, String> {
+    let gate = settle_gate_in(&mut HostBoardStore, id)?;
+    Ok(gate.running_at != 0 && now_millis().saturating_sub(gate.running_at) < 5_000)
 }
 
 fn put_settle_gate(store: &mut impl BoardStore, id: &str, gate: &SettleGate) -> Result<(), String> {
@@ -3404,74 +3501,115 @@ async fn edit_settle_gate<T>(
     Err("conflict".into())
 }
 
-fn claim_gate(gate: &mut SettleGate, now: u64) -> (Option<u64>, bool) {
+fn claim_gate(gate: &mut SettleGate, now: u64, work: u8) -> (Option<(u64, u8)>, bool) {
     if gate.running_at != 0 && now.saturating_sub(gate.running_at) < 5_000 {
-        if gate.requested {
+        if gate.requested && gate.work & work == work {
             return (None, false);
         }
         gate.requested = true;
+        gate.work |= work;
         return (None, true);
     }
-    let owner = now.max(gate.running_at.saturating_add(1));
-    gate.running_at = owner;
+    gate.owner = now.max(gate.owner.saturating_add(1));
+    gate.running_at = now;
     gate.requested = false;
-    (Some(owner), true)
+    let first = gate.work | work;
+    gate.work = 0;
+    (Some((gate.owner, first)), true)
 }
-fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (Option<u64>, bool) {
-    if gate.running_at != owner {
+fn touch_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (bool, bool) {
+    if gate.owner != owner || gate.running_at == 0 {
+        return (false, false);
+    }
+    gate.running_at = now;
+    (true, true)
+}
+fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (Option<(u64, u8)>, bool) {
+    if gate.owner != owner || gate.running_at == 0 {
         // A newer worker claimed the expired lease. Its request and lease are its own.
         return (None, false);
     }
     if gate.requested {
         gate.requested = false;
-        let next = now.max(owner.saturating_add(1));
-        gate.running_at = next;
-        (Some(next), true)
+        gate.owner = now.max(owner.saturating_add(1));
+        gate.running_at = now;
+        let next_work = gate.work;
+        gate.work = 0;
+        (Some((gate.owner, next_work)), true)
     } else {
         gate.running_at = 0;
+        gate.owner = 0;
         (None, true)
     }
 }
-async fn claim_settle(id: &str) -> Result<Option<u64>, String> {
-    edit_settle_gate(id, |gate| claim_gate(gate, now_millis())).await
+async fn claim_settle(id: &str, work: u8) -> Result<Option<(u64, u8)>, String> {
+    edit_settle_gate(id, |gate| claim_gate(gate, now_millis(), work)).await
 }
-async fn finish_settle(id: &str, owner: u64) -> Result<Option<u64>, String> {
+async fn finish_settle(id: &str, owner: u64) -> Result<Option<(u64, u8)>, String> {
     edit_settle_gate(id, |gate| finish_gate(gate, owner, now_millis())).await
 }
+async fn touch_settle(id: &str, owner: u64) -> Result<bool, String> {
+    edit_settle_gate(id, |gate| touch_gate(gate, owner, now_millis())).await
+}
 
-async fn settle_bridge_once(id: &str) {
-    let before = self::board(id).ok().map(|board| bridge_snapshot(&board));
-    let result = retry_top_conflicts(
-        || async {
+async fn run_board_work_once(id: &str, work: u8, lens: Option<api::Lens>) -> Option<String> {
+    let before = self::board(id)
+        .ok()
+        .map(|board| board_work_snapshot(&board));
+    let mut bridge_error = None;
+    if work & WORK_TOP != 0 {
+        let _ = background_test_top(id).await;
+    }
+    if work & WORK_BRIDGE != 0 {
+        let result = async {
             let current = self::board(id)?;
-            bridge_scores(id, &board_lens(&current), true).await
-        },
-        || monotonic_clock::wait_for(20_000_000),
-    )
-    .await;
-    let issue = result.err().map(|error| {
-        if error.contains(": ") {
-            error
-        } else {
-            format!("Triage: {error}")
+            bridge_scores(id, &lens.unwrap_or_else(|| board_lens(&current)), true).await
         }
-    });
-    let _ = retry_top_conflicts(
-        || async {
-            let mut board = self::board(id)?;
-            if board.direct_bridges && board.legacy_issue != issue {
-                board.legacy_issue = issue.clone();
-                update(board)?;
+        .await;
+        bridge_error = result.err();
+        let issue = bridge_error.clone().map(|error| {
+            if error.contains(": ") {
+                error
+            } else {
+                format!("Triage: {error}")
             }
-            Ok(())
-        },
-        || monotonic_clock::wait_for(20_000_000),
-    )
-    .await;
-    let after = self::board(id).ok().map(|board| bridge_snapshot(&board));
-    if before != after {
+        });
+        let _ = retry_top_conflicts(
+            || async {
+                let mut board = self::board(id)?;
+                if board.direct_bridges && board.legacy_issue != issue {
+                    board.legacy_issue = issue.clone();
+                    update(board)?;
+                }
+                Ok(())
+            },
+            || monotonic_clock::wait_for(20_000_000),
+        )
+        .await;
+    }
+    let after_bridge = self::board(id).ok().map(|board| bridge_snapshot(&board));
+    let order_may_have_changed =
+        before
+            .as_ref()
+            .zip(after_bridge.as_ref())
+            .is_some_and(|(old, new)| {
+                old.bridge.bridged != new.bridged || old.bridge.preferences != new.preferences
+            });
+    if order_may_have_changed {
+        let _ = background_test_top(id).await;
+    }
+    if work & WORK_LEGACY != 0
+        && let Ok(mut board) = self::board(id)
+    {
+        let _ = refresh_legacy(&mut board).await;
+    }
+    let after = self::board(id)
+        .ok()
+        .map(|board| board_work_snapshot(&board));
+    if before != after || work & WORK_NOTICE != 0 {
         let _ = triage_changes::board_changed(id.to_string()).await;
     }
+    bridge_error
 }
 
 struct Mod;
@@ -3479,11 +3617,9 @@ impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
-                settle_bridge(&board.id).await;
-                if let Ok(mut current) = self::board(&board.id) {
-                    let _ = refresh_legacy(&mut current).await;
-                }
-                let _ = triage_changes::board_changed(board.id.to_owned()).await;
+                let _ =
+                    request_board_work(&board.id, WORK_BRIDGE | WORK_LEGACY | WORK_NOTICE, false)
+                        .await;
             }
         }
         Ok(())
@@ -3493,14 +3629,13 @@ impl ranking_changes::Guest for Mod {
     async fn order_changed(ranking: String) -> Result<(), ranking_changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.ranking == ranking) {
-                if self::board(&board.id).is_ok_and(|current| current.legacy_issue.is_some()) {
-                    settle_bridge(&board.id).await;
+                if settle_running(&board.id).unwrap_or(false) {
+                    // This worker tests the top after its own Ranking statements. Its
+                    // order events must not enqueue the same work again.
+                    continue;
                 }
-                let _ = background_test_top(&board.id).await;
-                if let Ok(mut current) = self::board(&board.id) {
-                    let _ = refresh_legacy(&mut current).await;
-                }
-                let _ = triage_changes::board_changed(board.id.to_owned()).await;
+                let _ = request_board_work(&board.id, WORK_TOP | WORK_LEGACY | WORK_NOTICE, false)
+                    .await;
             }
         }
         Ok(())
@@ -3580,8 +3715,13 @@ impl api::Guest for Mod {
             return Err("no_items".into());
         }
         let id = format!("board:{}", source::hash(&format!("{space}:{source}")));
-        if let Ok(mut existing) = board(&id) {
-            import_entries(&mut existing, &markdown).await?;
+        if board(&id).is_ok() {
+            retry_conflicts(
+                || async { import_entries(&mut board(&id)?, &markdown).await },
+                || monotonic_clock::wait_for(20_000_000),
+                12,
+            )
+            .await?;
             return Ok(id);
         }
         attitudes::declare(
@@ -3832,21 +3972,12 @@ impl api::Guest for Mod {
                 at,
             },
         )?;
-        if done_changed {
-            let id = board.clone();
-            // Status is committed before the top test. A slow or refused question cannot
-            // hold or fail this status call; its later event refreshes the page.
-            drop(wit_bindgen::spawn_local(async move {
-                let _ = background_test_top(&id).await;
-                let _ = triage_changes::board_changed(id.clone()).await;
-                // Open the successor before the possibly slow Ranking bridge; test again
-                // afterward because its new prior or preference can change the top.
-                settle_bridge(&id).await;
-                let _ = background_test_top(&id).await;
-                let _ = triage_changes::board_changed(id).await;
-            }));
-        }
-        let _ = triage_changes::board_changed(board).await;
+        let work = if done_changed {
+            WORK_BRIDGE | WORK_TOP | WORK_LEGACY | WORK_NOTICE
+        } else {
+            WORK_NOTICE
+        };
+        let _ = request_board_work(&board, work, false).await;
         Ok(())
     }
     async fn set_blocker(
@@ -3869,22 +4000,12 @@ impl api::Guest for Mod {
             &who,
             at,
         )?;
-        if current.effort_scale {
-            let id = board.clone();
-            let expected = blockers_in(&mut HostBoardStore, &id).ok();
-            drop(wit_bindgen::spawn_local(async move {
-                // Only the worker for the latest graph sends a burst of relations to Ranking.
-                monotonic_clock::wait_for(500_000_000).await;
-                if self::board(&id).is_ok_and(|latest| {
-                    expected
-                        .as_ref()
-                        .is_none_or(|graph| latest.blockers == *graph)
-                }) {
-                    settle_bridge(&id).await;
-                }
-            }));
-        }
-        let _ = triage_changes::board_changed(board).await;
+        let work = if current.effort_scale {
+            WORK_BRIDGE | WORK_NOTICE
+        } else {
+            WORK_NOTICE
+        };
+        let _ = request_board_work(&board, work, false).await;
         Ok(())
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
@@ -4098,11 +4219,8 @@ impl api::Guest for Mod {
                 .get(subject)
                 .is_some_and(|status| status.value == "done")
         };
-        if pending_bridge {
-            let id = board.id.clone();
-            drop(wit_bindgen::spawn_local(
-                async move { settle_bridge(&id).await },
-            ));
+        if pending_bridge && !settle_running(&board.id).unwrap_or(false) {
+            let _ = request_board_work(&board.id, WORK_BRIDGE | WORK_TOP, false).await;
         }
         Ok(api::BoardView {
             id: board.id,
@@ -4191,11 +4309,11 @@ impl api::Guest for Mod {
         board.population = population_name(&lens.population).into();
         board.basis = lens.basis.clone().unwrap_or_else(default_basis);
         update(board.clone())?;
-        bridge_scores(&board.id, &lens, false).await
+        request_board_work(&board.id, WORK_BRIDGE | WORK_TOP | WORK_NOTICE, true).await
     }
     async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
         require_page()?;
-        bridge_scores(&board, &lens, false).await
+        request_board_work_with_lens(&board, WORK_BRIDGE | WORK_TOP, true, Some(lens)).await
     }
     async fn rate(
         board: String,
@@ -4219,10 +4337,8 @@ impl api::Guest for Mod {
         // restated by the later settle, as they are after a relation change.
         let result = bridge_rate_subject(&board.id, &board_lens(&board), &subject).await;
         if result.is_ok() {
-            let id = board.id.clone();
-            drop(wit_bindgen::spawn_local(
-                async move { settle_bridge(&id).await },
-            ));
+            let _ =
+                request_board_work(&board.id, WORK_BRIDGE | WORK_TOP | WORK_NOTICE, false).await;
         }
         result
     }
@@ -4845,10 +4961,20 @@ mod s597_storage_tests {
         update_in(&mut store, sample("two-gets")).unwrap();
         let previous = board_in(&mut store, "two-gets").unwrap();
         let mut written = previous.clone();
-        written.items.push(Item { key: "proposal:p".into(), subject: "p".into(), title: "P".into(), body: String::new(), link: String::new(), gone: false });
+        written.items.push(Item {
+            key: "proposal:p".into(),
+            subject: "p".into(),
+            title: "P".into(),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        });
         written.registered.push("p".into());
         save_import_fields_in(&mut store, &written, &previous).unwrap();
-        assert_eq!(save_import_fields_in(&mut store, &written, &previous), Ok(()));
+        assert_eq!(
+            save_import_fields_in(&mut store, &written, &previous),
+            Ok(())
+        );
     }
 
     #[derive(Default)]
@@ -4885,7 +5011,7 @@ mod s597_storage_tests {
     }
 
     #[test]
-    fn f_rnk_4_overlapping_bridges_leave_late_prior_unrepaired() {
+    fn f_rnk_4_overlapping_bridges_repair_late_prior() {
         let mut store = MemoryStore::default();
         update_in(&mut store, sample("race")).unwrap();
         let work = |s: f64| BridgeWork {
@@ -4983,7 +5109,7 @@ mod s597_storage_tests {
     }
 
     #[test]
-    fn f_itm_3_late_whole_board_save_keeps_bridge_marks() {
+    fn f_itm_6_f_rnk_4_late_whole_board_save_keeps_bridge_marks() {
         let mut store = MemoryStore::default();
         update_in(&mut store, sample("stale")).unwrap();
         let before = board_in(&mut store, "stale").unwrap();
@@ -4999,7 +5125,7 @@ mod s597_storage_tests {
                 .unwrap()
                 .pending_priors
                 .contains("x")
-        ); // F-ITM-3: reload preserves bridge intent.
+        ); // F-ITM-2, F-RNK-4: reload preserves bridge intent.
         let mut late_proposal = before.clone();
         late_proposal.proposals.push(Proposal {
             key: "request".into(),
@@ -5015,7 +5141,7 @@ mod s597_storage_tests {
                 .unwrap()
                 .pending_priors
                 .contains("x")
-        ); // F-ITM-3: a late draft preserves bridge intent.
+        ); // F-ITM-6, F-RNK-4: a late draft preserves bridge intent.
         let mut late_legacy = before;
         late_legacy.legacy_priors.push("old".into());
         save_legacy_fields_in(&mut store, &late_legacy).unwrap();
@@ -5024,11 +5150,11 @@ mod s597_storage_tests {
                 .unwrap()
                 .pending_priors
                 .contains("x")
-        ); // F-ITM-3: a late scan preserves bridge intent.
+        ); // F-ITM-6, F-RNK-4: a late scan preserves bridge intent.
     }
 
     #[test]
-    fn s640_f_itm_3_late_top_save_cannot_restore_removed_source_item() {
+    fn s640_f_itm_2_late_top_save_cannot_restore_removed_source_item() {
         let mut store = MemoryStore::default();
         let mut before = sample("late-top");
         before.items.push(Item {
@@ -5077,6 +5203,7 @@ mod s597_storage_tests {
             &SettleGate {
                 running_at: 5,
                 requested: true,
+                ..SettleGate::default()
             },
         )
         .expect("settle");
@@ -5087,33 +5214,39 @@ mod s597_storage_tests {
     #[test]
     fn s640_p3_3_settle_gate_lease_expiry_recovers_a_cut_worker() {
         let mut gate = SettleGate::default();
-        assert_eq!(claim_gate(&mut gate, 100), (Some(100), true));
-        assert_eq!(claim_gate(&mut gate, 200), (None, true));
+        assert_eq!(
+            claim_gate(&mut gate, 100, WORK_BRIDGE),
+            (Some((100, WORK_BRIDGE)), true)
+        );
+        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
         assert!(gate.requested);
-        assert_eq!(claim_gate(&mut gate, 5_100), (Some(5_100), true)); // F-RNK-4: a later read can recover after the lease.
+        assert_eq!(
+            claim_gate(&mut gate, 5_100, WORK_NOTICE),
+            (Some((5_100, WORK_TOP | WORK_NOTICE)), true)
+        ); // F-RNK-4: a later read can recover after the lease.
         assert!(!gate.requested);
     }
 
     #[test]
     fn s640_p3_3_settle_gate_queues_one_rerun() {
         let mut gate = SettleGate::default();
-        let owner = claim_gate(&mut gate, 100).0.unwrap();
-        assert_eq!(claim_gate(&mut gate, 200), (None, true));
-        assert_eq!(claim_gate(&mut gate, 300), (None, false));
+        let owner = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
+        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
+        assert_eq!(claim_gate(&mut gate, 300, WORK_TOP), (None, false));
         let next = finish_gate(&mut gate, owner, 400).0.unwrap();
-        assert_eq!(next, 400);
+        assert_eq!(next, (400, WORK_TOP));
         assert!(!gate.requested);
-        assert_eq!(finish_gate(&mut gate, next, 500), (None, true));
+        assert_eq!(finish_gate(&mut gate, next.0, 500), (None, true));
         assert_eq!(gate.running_at, 0); // F-RNK-4: a burst adds one further pass.
     }
 
     #[test]
     fn s640_p3_3_old_worker_cannot_finish_a_newer_lease() {
         let mut gate = SettleGate::default();
-        let old = claim_gate(&mut gate, 100).0.unwrap();
-        let new = claim_gate(&mut gate, 5_100).0.unwrap();
+        let old = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
+        let new = claim_gate(&mut gate, 5_100, WORK_TOP).0.unwrap().0;
         assert_eq!(finish_gate(&mut gate, old, 5_101), (None, false));
-        assert_eq!(gate.running_at, new); // F-RNK-4: an expired worker does not clear a newer lease.
+        assert_eq!(gate.owner, new); // F-RNK-4: an expired worker does not clear a newer lease.
         assert_eq!(finish_gate(&mut gate, new, 5_102), (None, true));
     }
 

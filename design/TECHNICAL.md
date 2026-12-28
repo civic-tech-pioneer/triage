@@ -100,10 +100,14 @@ person's own stated value on the same item wins under people-first:
   as one agent opinion (`a` above `b`) and retracts it when the edge becomes inactive or is removed.
   A preference can place an unscored blocker without giving it a prior, and can lower the blocked
   item beyond its plain rating score; the overview's `blocked by` relation explains that effect.
-  One graph is built per bridge pass. The bridge caches the last accepted ratio, parts and preferences,
-  and saves once per batch. A prior whose milli has not changed is not restated just to update
-  its source; a kept board with an old prior records its plain parts until a changed value is
-  accepted. Done items leave the visible order and triage retracts their own agent prior, then
+  One graph is built per bridge pass. Before calling Ranking, the bridge saves its intended
+  priors and preferences with pending markers in the board; it clears a marker only after
+  Ranking accepts the statement. A retry restates pending intents, and the overview shows
+  only accepted parts. Retractions remain recorded until Ranking accepts their removal.
+  The bridge saves the batch intent and then the accepted results. A prior whose milli has
+  not changed is not restated just to update its source; its recorded parts and ratio move
+  to the current carried values, while Ranking's source may lag. A kept board with an old
+  prior records its plain parts until a changed value is accepted. Done items leave the visible order and triage retracts their own agent prior, then
   restates it if they return. Status and blocker writes answer after their state commit and
   trigger the bridge in the background. A refused bridge is reported in the board's provider
   notice and retried on the next open or provider event. Each bridge reloads board
@@ -559,6 +563,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs`, `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`.
    Not protected: a page from another origin can set triage's drag type;
    the person must drop it, and triage checks that the subject is on the board.
+   Not protected: a reload that exhausts twelve conflict retries can leave an active item out of Ranking until the next reload; the provider notice shows the failure.
 3. **Agent role turns.** A rater or comparer acts only through one awaited rating or ranking
    `role-turn`, for a role the board enabled (`rater_disabled`, `comparer_disabled` otherwise).
    A done item is refused by `run-rater` as `item_done`, and `run-comparer`

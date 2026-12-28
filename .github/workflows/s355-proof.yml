@@ -195,6 +195,18 @@ jobs:
           TRIAGE_OLD_DIR: ${{ github.workspace }}/triage-before-s640
         run: python3 proof/regress_S640_kept_effort_board_stale.py
         working-directory: triage
+      - name: S640 F2.1 — taken-back agent relations leave no preference
+        if: matrix.group == 's640'
+        run: python3 proof/adv_S640_hidden_preference_sinks_top.py
+        working-directory: triage
+      - name: S640 F2.1 — source removal during a bridge
+        if: matrix.group == 's640'
+        run: python3 proof/regress_S640_reload_during_bridge.py
+        working-directory: triage
+      - name: S640 F2.2 — same prior refreshes overview parts
+        if: matrix.group == 's640'
+        run: python3 proof/regress_S640_same_prior_stale_parts.py
+        working-directory: triage
       - name: S640 P1.10 — capture page changes at 375 and 1280 px
         if: matrix.group == 's640'
         run: |

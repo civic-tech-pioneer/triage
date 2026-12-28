@@ -1,5 +1,10 @@
 # Design change log
 
+## 2026-12-27: S640 review round 2
+
+- The agentic-harness mock pin at `1b0843a34f35e7d85a48fede5907d140e78e5060` is the deputy's explicit request for the fixed agent mock in the S640 proofs and CI (agentic-harness#395).
+- An unchanged prior milli keeps Ranking's accepted number while the board refreshes the parts and ratio that explain it. Ranking's source may lag until the number changes.
+
 ## 2026-12-26: the export covers the whole collection
 
 The human (Merlijn, in the project thread) answered "yes" to closing two gaps, the first being that "the board loads only watane's own list".

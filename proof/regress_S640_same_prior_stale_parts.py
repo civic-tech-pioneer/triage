@@ -67,7 +67,7 @@ def main():
             milli, parts = held(preview, after['ranking'], a)
             print('before:', before[0], before[1] and before[1].group(0), 'after:', milli, parts and parts.group(0),
                   'overview:', part['own-value'], '+', part['unlocked-value'], 'expected unlocks', expected)
-                        assert round(part['unlocked-value'] * 1000) == expected, part  # F-OUT-2: the overview explains them
+            assert round(part['unlocked-value'] * 1000) == expected, part  # F-OUT-2: the overview explains them
             print('regress_S640_same_prior_stale_parts: ok')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

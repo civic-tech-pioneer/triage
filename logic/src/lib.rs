@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use wasi::clocks::{monotonic_clock, system_clock};
 use watane::host::{caller, state};
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Item {
     key: String,
     subject: String,
@@ -75,8 +75,17 @@ struct Board {
     basis: String,
     #[serde(default)]
     bridged: BTreeMap<String, u32>,
+    /// Statements recorded before calling Ranking, but not yet confirmed by its reply.
+    #[serde(default)]
+    pending_priors: BTreeSet<String>,
     #[serde(default)]
     preferred_blockers: BTreeSet<(String, String)>,
+    #[serde(default)]
+    pending_preferences: BTreeSet<(String, String)>,
+    #[serde(default)]
+    settle_running_at: u64,
+    #[serde(default)]
+    settle_requested: bool,
     #[serde(default)]
     bridge_parts: BTreeMap<String, (u64, u64)>,
     /// The ratio shown with the parts accepted by Ranking, not a fresh display calculation.
@@ -864,12 +873,16 @@ async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result
             ranking_adapter::retract_prior(&board.ranking, subject)
         })
         .await?;
+        board.pending_priors.remove(subject);
         board.bridge_parts.remove(subject);
         board.bridge_display.remove(subject);
     }
     // Ranking will refuse a preference retract after either endpoint leaves its entries.
     for (blocker, blocked) in preferences_touching_removed(&board.preferred_blockers, removed) {
         absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)?;
+        board
+            .pending_preferences
+            .remove(&(blocker.clone(), blocked.clone()));
         board.preferred_blockers.remove(&(blocker, blocked));
     }
     Ok(())
@@ -902,6 +915,18 @@ fn provider_issue(provider: &str, error: String, name_provider: bool) -> String 
     }
 }
 async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
+    for attempt in 0..12 {
+        match bridge_scores_once(id, lens, name_provider).await {
+            Err(error) if error == "conflict" && attempt < 11 => {
+                monotonic_clock::wait_for(20_000_000).await;
+            }
+            result => return result,
+        }
+    }
+    Err("conflict".into())
+}
+
+async fn bridge_scores_once(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
     let board = self::board(id)?;
     let scores = rating::scores(board.scale.to_owned(), rating_lens(lens))
         .await
@@ -909,32 +934,40 @@ async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Resul
     // A score event may have started before a status or relation call committed. Use the
     // state after the provider read so that its late reply cannot restore an old graph.
     let mut board = self::board(id)?;
-    let before = (
-        board.bridged.clone(),
-        board.bridge_parts.clone(),
-        board.bridge_display.clone(),
-        board.preferred_blockers.clone(),
-    );
-    let result = apply_bridge(&mut board, &scores, name_provider).await;
-    if before
-        != (
-            board.bridged.clone(),
-            board.bridge_parts.clone(),
-            board.bridge_display.clone(),
-            board.preferred_blockers.clone(),
-        )
-    {
-        save_bridge_cache(&board)?;
+    let work = bridge_work(&board, &scores);
+    let before = board.clone();
+    record_bridge_intent(&mut board, &work);
+    if !same_bridge_cache(&before, &board) {
+        save_bridge_cache(&board, &before)?;
+    }
+    let intent = board.clone();
+    let result = apply_bridge(&mut board, &work, name_provider).await;
+    if !same_bridge_cache(&intent, &board) {
+        save_bridge_cache(&board, &intent)?;
     }
     result
 }
 
-fn save_bridge_cache(written: &Board) -> Result<(), String> {
+fn same_bridge_cache(left: &Board, right: &Board) -> bool {
+    left.bridged == right.bridged
+        && left.pending_priors == right.pending_priors
+        && left.bridge_parts == right.bridge_parts
+        && left.bridge_display == right.bridge_display
+        && left.preferred_blockers == right.preferred_blockers
+        && left.pending_preferences == right.pending_preferences
+}
+
+fn save_bridge_cache(written: &Board, previous: &Board) -> Result<(), String> {
     // Ranking emits its own change events during the batch. Retry only the one cache save,
     // preserving other board fields that those events may have changed.
     for attempt in 0..3 {
         let mut current = self::board(&written.id)?;
-        if current.statuses != written.statuses || current.blockers != written.blockers {
+        if current.statuses != written.statuses
+            || current.blockers != written.blockers
+            || current.items != written.items
+            || current.active_keys != written.active_keys
+            || !same_bridge_cache(&current, previous)
+        {
             return Err("conflict".into());
         }
         current.bridged = written.bridged.clone();
@@ -949,11 +982,13 @@ fn save_bridge_cache(written: &Board) -> Result<(), String> {
     Err("conflict".into())
 }
 
-async fn apply_bridge(
-    board: &mut Board,
-    scores: &[rating::ScoreRow],
-    name_provider: bool,
-) -> Result<(), String> {
+struct BridgeWork {
+    carried: Vec<(String, CarriedPrior)>,
+    scored: BTreeSet<String>,
+    wanted: BTreeSet<(String, String)>,
+}
+
+fn bridge_work(board: &Board, scores: &[rating::ScoreRow]) -> BridgeWork {
     let active = active_blockers(board);
     let links: Vec<_> = active
         .iter()
@@ -977,6 +1012,7 @@ async fn apply_bridge(
         })
         .map(|row| row.subject.clone())
         .collect();
+    let mut carried_rows = Vec::new();
     for row in scores {
         if !item_on_board(board, &row.subject) || done(board, &row.subject) {
             continue;
@@ -996,51 +1032,83 @@ async fn apply_bridge(
                 reachable,
                 board.effort_scale,
             );
-            let key = row.subject.clone();
-            if !needs_prior(board, &key, carried.milli) {
-                // Kept boards already have this prior. Its number was accepted before this
-                // cache existed, so keep its plain explanation without restating the value.
-                if board.effort_scale && !board.bridge_parts.contains_key(&key) {
-                    board.bridge_parts.insert(key.clone(), (carried.own, 0));
-                    board.bridge_display.insert(key, score);
-                }
-                continue;
-            }
-            state_scored_prior(&mut board.bridged, &key, carried.milli, || async {
-                if board.effort_scale && carried.unlocked > 0 {
-                    ranking_adapter::state_unlocked_prior(
-                        &board.ranking,
-                        &row.subject,
-                        carried.milli,
-                        &board.scale,
-                        carried.own,
-                        carried.unlocked,
-                    )
-                    .await
-                } else {
-                    ranking_adapter::state_prior(
-                        &board.ranking,
-                        &row.subject,
-                        carried.milli,
-                        &board.scale,
-                    )
-                    .await
-                }
-            })
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-            if board.effort_scale {
-                board
-                    .bridge_parts
-                    .insert(key.clone(), (carried.own, carried.unlocked));
-                board.bridge_display.insert(key, carried.score);
-            }
+            carried_rows.push((row.subject.clone(), carried));
         }
+    }
+    BridgeWork {
+        carried: carried_rows,
+        scored,
+        wanted: active
+            .into_iter()
+            .map(|row| (row.blocker, row.blocked))
+            .collect(),
+    }
+}
+
+fn record_bridge_intent(board: &mut Board, work: &BridgeWork) {
+    for (subject, carried) in &work.carried {
+        if needs_prior(board, subject, carried.milli) {
+            board.bridged.insert(subject.clone(), carried.milli);
+            board.pending_priors.insert(subject.clone());
+            board.bridge_parts.remove(subject);
+            board.bridge_display.remove(subject);
+        }
+    }
+    if board.effort_scale {
+        for pair in work
+            .wanted
+            .difference(&board.preferred_blockers)
+            .cloned()
+            .collect::<Vec<_>>()
+        {
+            board.preferred_blockers.insert(pair.clone());
+            board.pending_preferences.insert(pair);
+        }
+    }
+}
+
+fn record_unchanged(board: &mut Board, key: &str, carried: &CarriedPrior) {
+    if board.effort_scale {
+        board
+            .bridge_parts
+            .insert(key.into(), (carried.own, carried.unlocked));
+        board.bridge_display.insert(key.into(), carried.score);
+    }
+}
+
+async fn apply_bridge(
+    board: &mut Board,
+    work: &BridgeWork,
+    name_provider: bool,
+) -> Result<(), String> {
+    for (key, carried) in &work.carried {
+        if !board.pending_priors.contains(key) {
+            // Kept boards already have this prior. Its number was accepted before this
+            // cache existed. Ranking's source may lag while the milli stays unchanged.
+            record_unchanged(board, key, carried);
+            continue;
+        }
+        let result = if board.effort_scale && carried.unlocked > 0 {
+            ranking_adapter::state_unlocked_prior(
+                &board.ranking,
+                key,
+                carried.milli,
+                &board.scale,
+                carried.own,
+                carried.unlocked,
+            )
+            .await
+        } else {
+            ranking_adapter::state_prior(&board.ranking, key, carried.milli, &board.scale).await
+        };
+        result.map_err(|error| provider_issue("Ranking", error, name_provider))?;
+        board.pending_priors.remove(key);
+        record_unchanged(board, key, carried);
     }
     for subject in board
         .bridged
         .keys()
-        .filter(|subject| !scored.contains(*subject))
+        .filter(|subject| !work.scored.contains(*subject))
         .cloned()
         .collect::<Vec<_>>()
     {
@@ -1049,49 +1117,36 @@ async fn apply_bridge(
         })
         .await
         .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+        board.pending_priors.remove(&subject);
         board.bridge_parts.remove(&subject);
         board.bridge_display.remove(&subject);
     }
     if board.effort_scale {
-        let wanted: BTreeSet<_> = active
-            .into_iter()
-            .map(|row| (row.blocker, row.blocked))
-            .collect();
         for (blocker, blocked) in board
             .preferred_blockers
-            .difference(&wanted)
+            .difference(&work.wanted)
             .cloned()
             .collect::<Vec<_>>()
         {
             absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            board
+                .pending_preferences
+                .remove(&(blocker.clone(), blocked.clone()));
             board.preferred_blockers.remove(&(blocker, blocked));
         }
-        for (blocker, blocked) in wanted
-            .difference(&board.preferred_blockers)
+        for (blocker, blocked) in work
+            .wanted
+            .intersection(&board.pending_preferences)
             .cloned()
             .collect::<Vec<_>>()
         {
             ranking_adapter::state_blocker(&board.ranking, &blocker, &blocked)
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-            board.preferred_blockers.insert((blocker, blocked));
+            board.pending_preferences.remove(&(blocker, blocked));
         }
     }
-    Ok(())
-}
-async fn state_scored_prior<State, FutureResult>(
-    bridged: &mut BTreeMap<String, u32>,
-    subject: &str,
-    milli: u32,
-    state: State,
-) -> Result<(), String>
-where
-    State: FnOnce() -> FutureResult,
-    FutureResult: Future<Output = Result<(), String>>,
-{
-    state().await?;
-    bridged.insert(subject.to_string(), milli);
     Ok(())
 }
 async fn retract_unscored_prior<Retract, FutureResult>(
@@ -2388,7 +2443,7 @@ fn carried_prior(
 }
 
 fn needs_prior(board: &Board, subject: &str, milli: u32) -> bool {
-    board.bridged.get(subject) != Some(&milli)
+    board.bridged.get(subject) != Some(&milli) || board.pending_priors.contains(subject)
 }
 
 #[cfg(test)]
@@ -2434,12 +2489,20 @@ mod s640_unlocked_tests {
     fn same_milli_different_parts_still_explains_current_parts() {
         let old = carried_prior(100.0, None, Some(1.0), Some(1.0), Some(1.0), 99_000, true);
         let new = carried_prior(104.0, None, Some(1.0), Some(1.0), Some(1.0), 103_000, true);
-        let mut board = Board { effort_scale: true, ..Board::default() };
+        let mut board = Board {
+            effort_scale: true,
+            ..Board::default()
+        };
         board.bridged.insert("a".into(), old.milli);
-        board.bridge_parts.insert("a".into(), (old.own, old.unlocked));
+        board
+            .bridge_parts
+            .insert("a".into(), (old.own, old.unlocked));
         board.bridge_display.insert("a".into(), old.score);
         assert_eq!((old.milli, new.milli), (990, 990));
-        assert!(needs_prior(&board, "a", new.milli) || board.bridge_parts["a"] == (new.own, new.unlocked)); // F-OUT-2
+        assert!(!needs_prior(&board, "a", new.milli));
+        record_unchanged(&mut board, "a", &new);
+        assert_eq!(board.bridge_parts["a"], (new.own, new.unlocked)); // F-OUT-2
+        assert_eq!(board.bridge_display["a"], new.score); // F-RAT-2
     }
 
     #[test]
@@ -2741,19 +2804,25 @@ fn choose_pair(
         .ok_or_else(|| "no-pair".into())
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq)]
 struct BridgeSnapshot {
     bridged: BTreeMap<String, u32>,
+    pending_priors: BTreeSet<String>,
     parts: BTreeMap<String, (u64, u64)>,
+    display: BTreeMap<String, f64>,
     preferences: BTreeSet<(String, String)>,
+    pending_preferences: BTreeSet<(String, String)>,
     issue: Option<String>,
 }
 
 fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
     BridgeSnapshot {
         bridged: board.bridged.clone(),
+        pending_priors: board.pending_priors.clone(),
         parts: board.bridge_parts.clone(),
+        display: board.bridge_display.clone(),
         preferences: board.preferred_blockers.clone(),
+        pending_preferences: board.pending_preferences.clone(),
         issue: board.legacy_issue.clone(),
     }
 }
@@ -2761,6 +2830,71 @@ fn bridge_snapshot(board: &Board) -> BridgeSnapshot {
 /// A relation or status is already committed when this runs. Report a refused provider and
 /// retry on the next open or provider event without holding the person's action reply.
 async fn settle_bridge(id: &str) {
+    if claim_settle(id).await != Ok(true) {
+        return;
+    }
+    loop {
+        settle_bridge_once(id).await;
+        match finish_settle(id).await {
+            Ok(true) => continue,
+            _ => break,
+        }
+    }
+}
+
+fn now_millis() -> u64 {
+    let now = system_clock::now();
+    u64::try_from(now.seconds).unwrap_or(0) * 1000 + u64::from(now.nanoseconds / 1_000_000)
+}
+
+async fn claim_settle(id: &str) -> Result<bool, String> {
+    for attempt in 0..12 {
+        let mut board = self::board(id)?;
+        let now = now_millis();
+        let running =
+            board.settle_running_at != 0 && now.saturating_sub(board.settle_running_at) < 60_000;
+        if running && board.settle_requested {
+            return Ok(false);
+        }
+        if running {
+            board.settle_requested = true;
+        } else {
+            board.settle_running_at = now;
+            board.settle_requested = false;
+        }
+        match update(board) {
+            Ok(()) => return Ok(!running),
+            Err(error) if error == "conflict" && attempt < 11 => {
+                monotonic_clock::wait_for(20_000_000).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err("conflict".into())
+}
+
+async fn finish_settle(id: &str) -> Result<bool, String> {
+    for attempt in 0..12 {
+        let mut board = self::board(id)?;
+        let again = board.settle_requested;
+        board.settle_requested = false;
+        if !again {
+            board.settle_running_at = 0;
+        } else {
+            board.settle_running_at = now_millis();
+        }
+        match update(board) {
+            Ok(()) => return Ok(again),
+            Err(error) if error == "conflict" && attempt < 11 => {
+                monotonic_clock::wait_for(20_000_000).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err("conflict".into())
+}
+
+async fn settle_bridge_once(id: &str) {
     let before = self::board(id).ok().map(|board| bridge_snapshot(&board));
     let result = retry_top_conflicts(
         || async {
@@ -2780,7 +2914,7 @@ async fn settle_bridge(id: &str) {
     let _ = retry_top_conflicts(
         || async {
             let mut board = self::board(id)?;
-            if board.legacy_issue != issue {
+            if board.direct_bridges && board.legacy_issue != issue {
                 board.legacy_issue = issue.clone();
                 update(board)?;
             }
@@ -2934,7 +3068,11 @@ impl api::Guest for Mod {
             population: "people-first".into(),
             basis: default_basis(),
             bridged: BTreeMap::new(),
+            pending_priors: BTreeSet::new(),
             preferred_blockers: BTreeSet::new(),
+            pending_preferences: BTreeSet::new(),
+            settle_running_at: 0,
+            settle_requested: false,
             bridge_parts: BTreeMap::new(),
             bridge_display: BTreeMap::new(),
             direct_bridges: true,
@@ -3244,8 +3382,13 @@ impl api::Guest for Mod {
             .collect();
         let pending_bridge = board.effort_scale
             && board.direct_bridges
+            && lens.population == population(&board.population)
+            && lens.basis.as_deref().unwrap_or("both")
+                == board_lens(&board).basis.as_deref().unwrap_or("both")
             && (board.legacy_issue.is_some()
                 || wanted_blockers != board.preferred_blockers
+                || !board.pending_priors.is_empty()
+                || !board.pending_preferences.is_empty()
                 || score_rows.iter().any(|row| {
                     row.score.is_some()
                         && item_on_board(&board, &row.subject)
@@ -3262,6 +3405,7 @@ impl api::Guest for Mod {
                     && lens.population != api::Population::People
                     && !done(&board, &row.subject)
                     && row.score.is_some()
+                    && !board.pending_priors.contains(&row.subject)
                 {
                     board.bridge_parts.get(&row.subject).copied()
                 } else {
@@ -3808,21 +3952,18 @@ fn s629_f2_1_only_exact_self_source_and_scale_are_old_bridge_values() {
 #[cfg(test)]
 #[test]
 fn s629_r2_1_refused_prior_is_retried_on_later_bridge() {
-    let mut bridged = BTreeMap::new();
-    assert_eq!(
-        run_ready(state_scored_prior(&mut bridged, "a", 500, || {
-            std::future::ready(Err("not_granted".into()))
-        })),
-        Err("not_granted".into())
-    );
-    assert!(bridged.is_empty());
-    assert_eq!(
-        run_ready(state_scored_prior(&mut bridged, "a", 500, || {
-            std::future::ready(Ok(()))
-        })),
-        Ok(())
-    );
-    assert_eq!(bridged["a"], 500);
+    let mut board = Board::default();
+    let carried = carried_prior(1.0, None, Some(1.0), None, None, 0, false);
+    let work = BridgeWork {
+        carried: vec![("a".into(), carried)],
+        scored: BTreeSet::from(["a".into()]),
+        wanted: BTreeSet::new(),
+    };
+    record_bridge_intent(&mut board, &work);
+    assert_eq!(board.bridged["a"], work.carried[0].1.milli);
+    assert!(needs_prior(&board, "a", work.carried[0].1.milli)); // F-RNK-4: a refused or interrupted statement remains pending for retry.
+    board.pending_priors.remove("a");
+    assert!(!needs_prior(&board, "a", work.carried[0].1.milli));
 }
 
 #[cfg(test)]

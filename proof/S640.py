@@ -51,14 +51,14 @@ def expected_prior(part):
 
 
 def settled(preview, board, ranking, subject, expected_unlocked):
-    for _ in range(40):
+    for _ in range(160):
         frame = view(preview, board)
         part = next(row for row in frame['ratings'] if row['subject'] == subject)
         row = prior(preview, ranking, subject)
         if expected_unlocked(frame, part) and row['prior-milli'] == expected_prior(part):
             return frame, part, row
         time.sleep(.05)
-    raise AssertionError((frame['ratings'], frame['blockers'], row))
+    raise AssertionError((frame['ratings'], frame['blockers'], frame.get('legacy-issue'), row))
 
 
 def triage_prior_sequences(preview, ranking, subjects):

@@ -1081,7 +1081,9 @@ async fn apply_bridge(
     work: &BridgeWork,
     name_provider: bool,
 ) -> Result<(), String> {
+    let mut heartbeat_at = now_millis();
     for (key, carried) in &work.carried {
+        touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
         if !board.pending_priors.contains(key) {
             // Kept boards already have this prior. Its number was accepted before this
             // cache existed. Ranking's source may lag while the milli stays unchanged.
@@ -1112,6 +1114,7 @@ async fn apply_bridge(
         .cloned()
         .collect::<Vec<_>>()
     {
+        touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
         retract_unscored_prior(&mut board.bridged, &subject, || {
             ranking_adapter::retract_prior(&board.ranking, &subject)
         })
@@ -1128,6 +1131,7 @@ async fn apply_bridge(
             .cloned()
             .collect::<Vec<_>>()
         {
+            touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
             absent(ranking_adapter::retract_blocker(&board.ranking, &blocker, &blocked).await)
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             board
@@ -1141,6 +1145,7 @@ async fn apply_bridge(
             .cloned()
             .collect::<Vec<_>>()
         {
+            touch_settle_if_due(&board.id, &mut heartbeat_at).await?;
             ranking_adapter::state_blocker(&board.ranking, &blocker, &blocked)
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
@@ -2847,12 +2852,35 @@ fn now_millis() -> u64 {
     u64::try_from(now.seconds).unwrap_or(0) * 1000 + u64::from(now.nanoseconds / 1_000_000)
 }
 
+async fn touch_settle_if_due(id: &str, heartbeat_at: &mut u64) -> Result<(), String> {
+    let now = now_millis();
+    if now.saturating_sub(*heartbeat_at) < 1_000 {
+        return Ok(());
+    }
+    *heartbeat_at = now;
+    for attempt in 0..12 {
+        let mut board = self::board(id)?;
+        if board.settle_running_at == 0 {
+            return Ok(());
+        }
+        board.settle_running_at = now;
+        match update(board) {
+            Ok(()) => return Ok(()),
+            Err(error) if error == "conflict" && attempt < 11 => {
+                monotonic_clock::wait_for(20_000_000).await;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err("conflict".into())
+}
+
 async fn claim_settle(id: &str) -> Result<bool, String> {
     for attempt in 0..12 {
         let mut board = self::board(id)?;
         let now = now_millis();
         let running =
-            board.settle_running_at != 0 && now.saturating_sub(board.settle_running_at) < 60_000;
+            board.settle_running_at != 0 && now.saturating_sub(board.settle_running_at) < 5_000;
         if running && board.settle_requested {
             return Ok(false);
         }

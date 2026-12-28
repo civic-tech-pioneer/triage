@@ -653,7 +653,16 @@ fn save_top_state_in(
     written: &Board,
     previous: &Board,
 ) -> Result<(), String> {
+    if written.questions == previous.questions
+        && written.ungoverned == previous.ungoverned
+        && written.answers == previous.answers
+        && written.held == previous.held
+        && written.holds_up == previous.holds_up
+    {
+        return Ok(());
+    }
     let mut current = board_in(store, &written.id)?;
+    let original = current.clone();
     for (subject, question) in &written.questions {
         if previous.questions.get(subject) != Some(question) && item_on_board(&current, subject) {
             current.questions.insert(subject.clone(), question.clone());
@@ -679,6 +688,14 @@ fn save_top_state_in(
     }
     if written.holds_up != previous.holds_up {
         current.holds_up = written.holds_up.clone();
+    }
+    if current.questions == original.questions
+        && current.ungoverned == original.ungoverned
+        && current.answers == original.answers
+        && current.held == original.held
+        && current.holds_up == original.holds_up
+    {
+        return Ok(());
     }
     update_in(store, current)
 }
@@ -2214,7 +2231,12 @@ where
 /// Opens a deliberation for each item entering the top, then carries every tested item's answer
 /// into "holds up". A refusal is kept as the board's `test-issue` and returned.
 async fn test_top(id: &str) -> Result<(), String> {
-    test_top_with_issue(id, true).await
+    retry_conflicts(
+        || test_top_with_issue(id, false),
+        || monotonic_clock::wait_for(100_000_000),
+        12,
+    )
+    .await
 }
 async fn background_test_top(id: &str) -> Result<(), String> {
     retry_conflicts(
@@ -2236,8 +2258,11 @@ async fn test_top_with_issue(id: &str, record_conflict: bool) -> Result<(), Stri
         return result;
     }
     let mut saved = self::board(id)?;
-    saved.test_issue = result.as_ref().err().cloned();
-    update(saved)?;
+    let issue = result.as_ref().err().cloned();
+    if saved.test_issue != issue {
+        saved.test_issue = issue;
+        update(saved)?;
+    }
     result
 }
 async fn open_and_bridge(board: &mut Board) -> Result<(), String> {
@@ -3370,6 +3395,7 @@ const WORK_BRIDGE: u8 = 1;
 const WORK_TOP: u8 = 2;
 const WORK_LEGACY: u8 = 4;
 const WORK_NOTICE: u8 = 8;
+const WORK_TOP_EARLY: u8 = 16;
 
 /// One board worker owns provider follow-up. An event or tool call only queues its work.
 async fn request_board_work(id: &str, work: u8, wait_for_own_pass: bool) -> Result<(), String> {
@@ -3382,15 +3408,31 @@ async fn request_board_work_with_lens(
     wait_for_own_pass: bool,
     lens: Option<api::Lens>,
 ) -> Result<(), String> {
-    let Some((owner, first)) = claim_settle(id, work).await? else {
-        return Ok(());
+    let mut claim = claim_settle(id, work).await?;
+    if claim.is_none() && wait_for_own_pass {
+        for _ in 0..300 {
+            monotonic_clock::wait_for(20_000_000).await;
+            if !settle_running(id)? {
+                claim = claim_settle(id, work).await?;
+                if claim.is_some() {
+                    break;
+                }
+            }
+        }
+    }
+    let Some((owner, first)) = claim else {
+        return if wait_for_own_pass {
+            Err("conflict".into())
+        } else {
+            Ok(())
+        };
     };
     if wait_for_own_pass {
-        run_board_worker(id.to_string(), owner, first, lens).await?;
+        run_board_worker(id.to_string(), owner, first, lens, false).await?;
     } else {
         let id = id.to_string();
         drop(wit_bindgen::spawn_local(async move {
-            let _ = run_board_worker(id, owner, first, lens).await;
+            let _ = run_board_worker(id, owner, first, lens, true).await;
         }));
     }
     Ok(())
@@ -3401,6 +3443,7 @@ async fn run_board_worker(
     mut owner: u64,
     mut work: u8,
     mut lens: Option<api::Lens>,
+    debounce: bool,
 ) -> Result<(), String> {
     use std::cell::Cell;
     use std::rc::Rc;
@@ -3418,6 +3461,16 @@ async fn run_board_worker(
             }
         }
     }));
+    if debounce {
+        loop {
+            monotonic_clock::wait_for(500_000_000).await;
+            match absorb_settle(&id, owner).await {
+                Ok(Some(0)) => break,
+                Ok(Some(queued)) => work |= queued,
+                _ => return Err("conflict".into()),
+            }
+        }
+    }
     let mut first_error = None;
     loop {
         let error = run_board_work_once(&id, work, lens.take()).await;
@@ -3524,6 +3577,18 @@ fn touch_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (bool, bool) {
     gate.running_at = now;
     (true, true)
 }
+fn absorb_gate(gate: &mut SettleGate, owner: u64) -> (Option<u8>, bool) {
+    if gate.owner != owner || gate.running_at == 0 {
+        return (None, false);
+    }
+    if !gate.requested {
+        return (Some(0), false);
+    }
+    gate.requested = false;
+    let work = gate.work;
+    gate.work = 0;
+    (Some(work), true)
+}
 fn finish_gate(gate: &mut SettleGate, owner: u64, now: u64) -> (Option<(u64, u8)>, bool) {
     if gate.owner != owner || gate.running_at == 0 {
         // A newer worker claimed the expired lease. Its request and lease are its own.
@@ -3551,13 +3616,16 @@ async fn finish_settle(id: &str, owner: u64) -> Result<Option<(u64, u8)>, String
 async fn touch_settle(id: &str, owner: u64) -> Result<bool, String> {
     edit_settle_gate(id, |gate| touch_gate(gate, owner, now_millis())).await
 }
+async fn absorb_settle(id: &str, owner: u64) -> Result<Option<u8>, String> {
+    edit_settle_gate(id, |gate| absorb_gate(gate, owner)).await
+}
 
 async fn run_board_work_once(id: &str, work: u8, lens: Option<api::Lens>) -> Option<String> {
     let before = self::board(id)
         .ok()
         .map(|board| board_work_snapshot(&board));
     let mut bridge_error = None;
-    if work & WORK_TOP != 0 {
+    if work & WORK_TOP_EARLY != 0 {
         let _ = background_test_top(id).await;
     }
     if work & WORK_BRIDGE != 0 {
@@ -3595,7 +3663,7 @@ async fn run_board_work_once(id: &str, work: u8, lens: Option<api::Lens>) -> Opt
             .is_some_and(|(old, new)| {
                 old.bridge.bridged != new.bridged || old.bridge.preferences != new.preferences
             });
-    if order_may_have_changed {
+    if work & WORK_TOP != 0 || order_may_have_changed {
         let _ = background_test_top(id).await;
     }
     if work & WORK_LEGACY != 0
@@ -3973,7 +4041,7 @@ impl api::Guest for Mod {
             },
         )?;
         let work = if done_changed {
-            WORK_BRIDGE | WORK_TOP | WORK_LEGACY | WORK_NOTICE
+            WORK_BRIDGE | WORK_TOP_EARLY | WORK_LEGACY | WORK_NOTICE
         } else {
             WORK_NOTICE
         };
@@ -5177,7 +5245,33 @@ mod s597_storage_tests {
         let saved = board_in(&mut store, "late-top").unwrap();
         assert!(saved.items[0].gone);
         assert!(saved.active_keys.is_empty());
-        assert!(!saved.questions.contains_key("old")); // F-ITM-3: a late top open leaves no question for a removed item.
+        assert!(!saved.questions.contains_key("old")); // F-ITM-2: a late top open leaves no question for a removed item.
+    }
+
+    #[test]
+    fn s640_f_top_1_unchanged_top_state_makes_no_board_write() {
+        let mut store = MemoryStore::default();
+        let mut initial = sample("quiet-top");
+        initial.items.push(Item {
+            key: "x".into(),
+            subject: "x".into(),
+            title: "X".into(),
+            body: String::new(),
+            link: String::new(),
+            gone: false,
+        });
+        update_in(&mut store, initial).unwrap();
+        let board = board_in(&mut store, "quiet-top").unwrap();
+        store.writes.clear();
+        save_top_state_in(&mut store, &board, &board).unwrap();
+        assert!(store.writes.is_empty()); // F-TOP-1: an unchanged top does not wake another pass.
+        let mut changed = board.clone();
+        changed.questions.insert("x".into(), "q".into());
+        save_top_state_in(&mut store, &changed, &board).unwrap();
+        assert_eq!(store.writes, [board_key("quiet-top")]);
+        store.writes.clear();
+        save_top_state_in(&mut store, &changed, &board).unwrap();
+        assert!(store.writes.is_empty()); // F-TOP-1: a repeated result does not write the board twice.
     }
 
     #[test]
@@ -5238,6 +5332,16 @@ mod s597_storage_tests {
         assert!(!gate.requested);
         assert_eq!(finish_gate(&mut gate, next.0, 500), (None, true));
         assert_eq!(gate.running_at, 0); // F-RNK-4: a burst adds one further pass.
+    }
+
+    #[test]
+    fn s640_f_rnk_4_settle_gate_absorbs_debounced_requests() {
+        let mut gate = SettleGate::default();
+        let owner = claim_gate(&mut gate, 100, WORK_BRIDGE).0.unwrap().0;
+        assert_eq!(claim_gate(&mut gate, 200, WORK_TOP), (None, true));
+        assert_eq!(absorb_gate(&mut gate, owner), (Some(WORK_TOP), true));
+        assert_eq!(absorb_gate(&mut gate, owner), (Some(0), false));
+        assert_eq!(finish_gate(&mut gate, owner, 300), (None, true));
     }
 
     #[test]

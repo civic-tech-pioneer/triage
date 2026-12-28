@@ -501,14 +501,7 @@
       "args": {
         "scale": "scale:1"
       },
-      "emits": [
-        {
-          "event": "changes.board-changed",
-          "args": {
-            "board": "board:7785a7ea461677a6"
-          }
-        }
-      ]
+      "emits": []
     },
     {
       "call": "api.add-dimension",
@@ -527,14 +520,7 @@
       "args": {
         "ranking": "ranking:1"
       },
-      "emits": [
-        {
-          "event": "changes.board-changed",
-          "args": {
-            "board": "board:7785a7ea461677a6"
-          }
-        }
-      ]
+      "emits": []
     },
     {
       "deliver": "changes.scores-changed",

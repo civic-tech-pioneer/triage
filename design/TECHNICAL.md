@@ -118,16 +118,18 @@ person's own stated value on the same item wins under people-first:
   Immediately after a set-back,
   the person sees the saved status and Rating's row as it stands then; a still-running
   top answer can change that row on its later event without changing the saved status.
-  A pending prior without earlier accepted parts shows no unlocked part. Its plain own value
-  uses the same milli precision as the accepted row, so a set-back alone does not change it.
+  The plain own value of an item without earlier accepted parts uses the same milli precision
+  as the accepted row, so a set-back alone does not change it.
   When an item becomes done, the visible order omits it immediately; the newly exposed
   top can briefly appear without a question. The background work opens that question
   before the slower Ranking bridge, then tests the top again after the bridge can move it.
   Each bridge reloads board
   status and relations after Rating's awaited score read. A board worker runs the bridge,
-  top test, legacy refresh and page notice after a committed change. Requests during a pass
+  top test, legacy refresh and page notice after a committed change. It starts a detached
+  first pass half a second after the last request in a rapid relation burst. Requests during a pass
   combine into at most one more pass. Provider event handlers enqueue work and answer without
   waiting for a worker they did not start. A pass that changes nothing sends no page event.
+  An unchanged top answer or provider issue makes no board write.
   The settle gate saves duplicate work; it does not make overlapping bridge statements correct.
   A five-second lease lets the next read or event recover after a cut,
   and a newer worker's lease cannot be cleared by an older worker. Its scheduling record
@@ -478,6 +480,8 @@ for Rating's score read and the rated item's own Ranking prior; on a quiet
 board the round 3 measurement was 0.54 to 0.63 s. `rate` until a prior moved
 0.248 s versus 0.166 s (1.5×); `add-item` 0.219 s versus 0.118 s (1.9×).
 Main's 0.166 s includes confirmation of a score draft, while its prior remains a draft.
+The round 4 40-item judge-board probe measured 0.34 s for a rate on a heavily blocked item
+while an agent wrote relations and statuses; that run still reached the host event limit.
 
 ## 7. Known limits
 

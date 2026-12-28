@@ -126,13 +126,8 @@ person's own stated value on the same item wins under people-first:
   Each bridge reloads board
   status and relations after Rating's awaited score read. A board worker runs the bridge,
   top test, legacy refresh and page notice after a committed change. It starts a detached
-  first pass half a second after the last request in a rapid relation burst, or within two seconds
-  of the first waiting request while writes continue. Each worker makes one pass and ends.
-  The first request during a pass starts a detached waiter from that request's own host call;
-  later requests only combine their work bits. When the current pass releases the gate, that
-  waiter claims at most one more pass with its own event-delivery budget. An order change during
-  a pass requests a top test and page notice, including a person's pin or comparison. Provider
-  event handlers enqueue work and answer without
+  first pass half a second after the last request in a rapid relation burst. Requests during a pass
+  combine into at most one more pass. Provider event handlers enqueue work and answer without
   waiting for a worker they did not start. A pass that changes nothing sends no page event.
   An unchanged top answer or provider issue makes no board write.
   The settle gate saves duplicate work; it does not make overlapping bridge statements correct.

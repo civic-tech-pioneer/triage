@@ -14,8 +14,8 @@ concurrency:
   group: provider-wit-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  PIN_ATTITUDES: b3f4c8199ab0f13cabd4bcbdf065c257a1d461e7
-  PIN_RATING: 4729916d62e6c0182a4b02f0143c44cf632845c8
+  PIN_ATTITUDES: 1dcc6ad56c7823a2ece0af1f1aeffdb1a7c649ed
+  PIN_RATING: a3cca0483f3ac72cb5531a36c76780c17f0616eb
   PIN_RANKING: 11b8618a1d32e2a1248d0aef5cd868b064b17cc8
   PIN_DELIBERATION: 4143e6cf5e2e6643e4cf452cac8cb0f14e85b5d5
   PIN_SYSTEM_ONE: 6759f4082a98ecd23b5ec09d4bcda42d187cb2eb

@@ -60,6 +60,10 @@ pub async fn comparer_voice(id: &str, profile: &str) -> Result<String, String> {
     comparer_voice_with(ranking::role_voice, id, profile).await
 }
 
+pub fn comparer_role(profile: &str) -> String {
+    format!("comparer-{profile}")
+}
+
 async fn comparer_voice_with<Voice, VF>(
     voice: Voice,
     id: &str,
@@ -69,7 +73,7 @@ where
     Voice: FnOnce(String, String, String) -> VF,
     VF: Future<Output = Result<String, String>>,
 {
-    voice(id.into(), format!("comparer-{profile}"), profile.into())
+    voice(id.into(), comparer_role(profile), profile.into())
         .await
         .map_err(|error| format!("ranking_role_voice_unavailable: {error}"))
 }
@@ -174,6 +178,19 @@ mod tests {
             [("rank:1".into(), "comparer-careful".into(), "careful".into())]
         );
         assert_eq!(voice, "agent:other/ranking/comparer-careful/careful");
+    }
+
+    #[test]
+    fn s652_ac2_old_ranking_refuses_without_a_guessed_voice() {
+        let result = run_ready(comparer_voice_with(
+            |_, _, _| std::future::ready(Err("no_function".into())),
+            "rank:1",
+            "careful",
+        ));
+        assert_eq!(
+            result,
+            Err("ranking_role_voice_unavailable: no_function".into())
+        );
     }
 
     #[test]

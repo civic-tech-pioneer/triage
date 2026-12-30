@@ -1,7 +1,7 @@
 /** Published identity and refresh ordering on the board, owned by design/TECHNICAL.md sections 2 and 5. */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
-import App, { type Board } from './App';
+import App, { isCarriedAnswerSource, isTriageRatingVoice, type Board } from './App';
 
 const sample: Board = {
   id: 'b', source: 'plan.md', space: 's', scale: 'scale', ranking: 'rank',
@@ -18,15 +18,17 @@ const sample: Board = {
 
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 
-function mount() {
+function mount(rateResult: () => { ok: null } | { err: string } = () => ({ ok: null }),
+               shown: Board = sample, comparerResult: () => { err: string } | { ok: string } = () => ({ err: 'no-pair' })) {
   localStorage.setItem('triage-board', 'b');
   let changed: (event: { type: string; function?: string }) => void = () => {};
   const call = vi.fn(async (name: string) => {
     if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
     if (name === 'api.continue-import') return { ok: true };
-    if (name === 'api.get') return { ok: structuredClone(sample) };
-    if (name === 'api.pin' || name === 'api.rate') { changed({ type: 'event', function: 'board-changed' }); changed({ type: 'changed' }); return { ok: null }; }
-    if (name === 'api.inspect-ratings') return { ok: [{ subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:other-publisher/rating/for:publisher/triage', basis: 'assessment', state: 'stated', value: 5000, source: 'deliberation answer@1 q:1' }] };
+    if (name === 'api.get') return { ok: structuredClone(shown) };
+    if (name === 'api.run-comparer') return comparerResult();
+    if (name === 'api.pin' || name === 'api.rate') { changed({ type: 'event', function: 'board-changed' }); changed({ type: 'changed' }); return name === 'api.rate' ? rateResult() : { ok: null }; }
+    if (name === 'api.inspect-ratings') return { ok: [{ subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:other-publisher/rating/rater-importance/careful/for:publisher/triage', basis: 'assessment', state: 'stated', value: 5000, source: 'caller:publisher/triage; deliberation answer@1 q:1' }] };
     return { ok: null };
   });
   window.watane = { call, on: handler => { changed = handler; } } as typeof window.watane;
@@ -37,8 +39,31 @@ function mount() {
 it('s652_ac1_f_top_4_published_voice_is_labelled_as_triage', async () => {
   const { host, dispose } = mount();
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Beta up"]')).not.toBeNull());
+  expect(Array.from(host.querySelectorAll('.overview-title .kit-subject strong')).map(node => node.textContent)).toEqual(['Alpha', 'Beta']);
   (host.querySelector('.rating-detail-toggle') as HTMLElement).click();
   await vi.waitFor(() => expect(host.querySelector('.row-detail a')?.textContent).toBe('from triage: deliberation'));
+  dispose();
+});
+
+it('s652_p1_4_only_the_exact_rating_voice_and_answer_source_get_the_triage_label', () => {
+  const own = 'agent:publisher/triage';
+  expect(isTriageRatingVoice('agent:local/rating/for:local/triage', 'agent:local/triage')).toBe(true);
+  expect(isTriageRatingVoice('agent:other-publisher/rating/rater-importance/careful/for:publisher/triage', own)).toBe(true);
+  expect(isTriageRatingVoice('agent:other-publisher/rating/for:other/triage', own)).toBe(false);
+  expect(isTriageRatingVoice('agent:other-publisher/triage/for:publisher/triage', own)).toBe(false);
+  expect(isTriageRatingVoice('padded-agent:other-publisher/rating/for:publisher/triage', own)).toBe(false);
+  expect(isTriageRatingVoice('agent:other-publisher/rating/for:publisher/triage:extra', own)).toBe(false);
+  expect(isCarriedAnswerSource('caller:publisher/triage; deliberation answer@1 q:1', 'q:1', own)).toBe(true);
+  expect(isCarriedAnswerSource('caller:publisher/triage; deliberation answer@1 q:12', 'q:1', own)).toBe(false);
+  expect(isCarriedAnswerSource('caller:other/triage; deliberation answer@1 q:1', 'q:1', own)).toBe(false);
+});
+
+it('s652_p1_3_an_old_ranking_names_the_update_needed_on_the_page', async () => {
+  const { host, dispose } = mount(undefined, { ...sample, 'comparer-profile': 'careful' },
+    () => ({ err: 'ranking_role_voice_unavailable: no_function' }));
+  await vi.waitFor(() => expect(Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Run comparer')).toBeDefined());
+  Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Run comparer')!.click();
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Ranking is too old for this board. Update Ranking'));
   dispose();
 });
 
@@ -65,5 +90,33 @@ it('s652_ac3_f_agt_2_numeric_score_choice_survives_multiple_refreshes', async ()
   changed(); changed(); changed();
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get').length).toBeGreaterThan(reads));
   expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('7000');
+  dispose();
+});
+
+it('s652_ac3_refused_score_returns_to_rate_and_can_be_retried_after_approval', async () => {
+  let allowed = false;
+  const { host, call, dispose } = mount(() => allowed ? { ok: null } : { err: 'self_state_not_granted' });
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Alpha: importance"]')).not.toBeNull());
+  const score = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
+  score.value = '7000'; score.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector('.items [role="status"]')?.textContent).toContain("can't state as you yet"));
+  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('');
+  allowed = true; // the person grants Rating's self-state on Attitudes
+  const attempts = call.mock.calls.filter(([name]) => name === 'api.rate').length;
+  const retry = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
+  retry.value = '7000'; retry.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.rate').length).toBe(attempts + 1));
+  await vi.waitFor(() => expect(host.querySelector('.items [role="status"]')?.textContent).toContain('Counted.'));
+  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('7000');
+  dispose();
+});
+
+it('s652_ac3_failed_score_returns_to_rate', async () => {
+  const { host, dispose } = mount(() => { throw new Error('offline'); });
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Alpha: importance"]')).not.toBeNull());
+  const score = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
+  score.value = '7000'; score.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('offline'));
+  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('');
   dispose();
 });

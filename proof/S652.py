@@ -7,6 +7,7 @@ import tempfile
 from contextlib import contextmanager
 import urllib.request
 import urllib.error
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,7 +129,41 @@ def script(ready, mods, profile, subject, answer):
     ok(ready, mods['agent'], 'script.allow', {'client': mods['attitudes']['identity'], 'profile': profile})
 
 
-def check_page(ready, mods, tested_subject, expected_voice):
+def assert_first_comparison(order, standings, pair, items):
+    """One answered A-over-B pair counts once for each side and not for the third item."""
+    assert [row['subject'] for row in order] == [pair['a'], pair['b']], order
+    assert [row['comparisons'] for row in order] == [1, 1], order
+    counts = {row['subject']: row['comparisons'] for row in standings}
+    assert len(counts) == 3 and counts[pair['a']] == 1 and counts[pair['b']] == 1, counts
+    third = next(subject for subject in items if subject not in (pair['a'], pair['b']))
+    assert counts[third] == 0, counts
+
+
+def assert_rating_and_carried(ratings, carried, rated_subject, tested_subject, scale, question):
+    assert any(row['state'] == 'stated' and row['value'] == 8000 for row in ratings), ratings
+    assert any(row['subject'] == rated_subject and row['kind'] == 'rating score'
+               and row['source'] == scale for row in carried), carried
+    assert any(row['subject'] == tested_subject and row['kind'] == 'deliberation'
+               and row['source'] == question for row in carried), carried
+
+
+def assert_answer(tested_rows, subject, question):
+    row = next(row for row in tested_rows if row['subject'] == subject and row['question'] == question)
+    assert row['answer'] == 700, row
+    assert row['holds-up'] == 6600, row
+
+
+def assert_next_comparer(first, second, returned):
+    assert second != first and returned == second, (first, second, returned)
+
+
+def assert_tool_order(order, tool_rows):
+    placed = [row for row in tool_rows if row['place'] is not None]
+    assert [row['subject'] for row in placed] == [row['subject'] for row in order], (order, tool_rows)
+    assert [row['place'] for row in placed] == list(range(1, len(placed) + 1)), tool_rows
+
+
+def check_page(mods, tested_subject, expected_voice, expected_question, expected_order, expected_titles):
     """Check the live published page at both widths; capture only on request."""
     from playwright.sync_api import sync_playwright
     screenshots = os.getenv('S652_SCREENSHOTS') == '1'
@@ -153,15 +188,22 @@ def check_page(ready, mods, tested_subject, expected_voice):
                 page.locator(f'[id="ratings-{tested_subject}"]').click()
                 source = page.locator('.row-detail a').filter(has_text='from triage: deliberation').first
                 source.wait_for(timeout=30000)
-                assert 'question=' in source.get_attribute('href'), source.get_attribute('href')
+                assert parse_qs(urlparse(source.get_attribute('href')).query).get('question') == [expected_question]
                 assert expected_voice in page.locator('.row-detail').first.inner_text()
                 if screenshots:
                     page.locator('.row-detail').first.screenshot(path=str(out / f'voice-detail-{width}.png'), animations='disabled')
-                before = page.locator('.order li[data-subject]').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
+                before = page.locator('.order li[data-subject]:not(.unplaced)').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
+                assert before == expected_order, (before, expected_order)
+                overview = page.locator('[aria-label="Item overview"] tbody tr')
+                assert overview.count() == 3
+                titles = overview.locator('.overview-title .kit-subject strong').all_inner_texts()
+                assert sorted(titles) == ['Alpha', 'Beta', 'Gamma'], titles
+                assert titles[:len(expected_titles)] == expected_titles, (titles, expected_titles)
                 page.reload()
                 page.locator('.order li').first.wait_for(timeout=30000)
-                after = page.locator('.order li[data-subject]').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
-                assert after == before, (before, after)
+                after = page.locator('.order li[data-subject]:not(.unplaced)').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
+                assert after == expected_order, (expected_order, after)
+                assert page.locator('[aria-label="Item overview"] tbody tr').count() == 3
                 assert page.get_by_label('Alpha: importance').count() == 1
                 context.close()
         finally:
@@ -222,9 +264,26 @@ def exercise_in_home(mode, home):
         script(ready, mods, 'careful', agent_input(ready, mods, pair), 'a')
         compared = ok(ready, mods['triage'], 'api.run-comparer', {'board': board, 'lens': LENS, 'skip': []})
         assert compared == pair, (compared, pair)
+        after_pair = view(ready, mods, board)
+        standings = ok(ready, mods['ranking'], 'api.standings', {'ranking': current['ranking'],
+            'lens': rank_lens, 'k': 20})
+        assert_first_comparison(after_pair['order'], standings, pairs[0], items)
         later = ok(ready, mods['ranking'], 'api.next-pairs', {'ranking': current['ranking'],
             'lens': rank_lens, 'taker': voice, 'count': 20})
         assert pair not in [row['id'] for row in later], later  # F-RNK-1: an answered pair does not return
+        second = later[0]['id']
+        script(ready, mods, 'careful', agent_input(ready, mods, second), 'a')
+        returned = ok(ready, mods['triage'], 'api.run-comparer', {'board': board, 'lens': LENS, 'skip': []})
+        assert_next_comparer(pair, second, returned)
+        effort = next(row['id'] for row in current['dimensions'] if row['name'] == 'effort')
+        effort_args = {'board': board, 'subject': items[0], 'dimension': effort}
+        effort_first = call(ready, mods['triage'], 'api.run-rater', effort_args)
+        assert effort_first == {'err': 'refused'}, effort_first
+        todos = ok(ready, mods['attitudes'], 'api.current', {'space': SPACE,
+            'kinds': [f"{mods['rating']['identity']}#rating.todo"], 'subjects': None})
+        effort_ask = agent_input(ready, mods, todos[-1]['subject'])
+        script(ready, mods, 'careful', effort_ask, '2')
+        ok(ready, mods['triage'], 'api.run-rater', effort_args)
         for _ in range(10):
             tested = call(ready, mods['triage'], 'api.test-top', {'board': board})
             if 'ok' in tested:
@@ -243,6 +302,12 @@ def exercise_in_home(mode, home):
             'decisions': [{'id': draft, 'action': 'confirm', 'value': None}]})
         ok(ready, mods['triage'], 'api.test-top', {'board': board})
         current = view(ready, mods, board)
+        assert_rating_and_carried(ok(ready, mods['rating'], 'api.inspect', {'scale': current['scale'],
+            'subject': items[0], 'dimension': dim}), current['carried'], items[0], tested['subject'],
+            current['scale'], tested['question'])
+        assert_answer(current['tested'], tested['subject'], tested['question'])
+        tool_order = ok(ready, mods['triage'], 'api.read-order', {'board': board})
+        assert_tool_order(current['order'], tool_order)
         assert any(row['subject'] == tested['subject'] and row['holds-up'] is not None
                    for row in current['tested']), current['tested']  # F-TOP-2
         holds = next(row['id'] for row in current['dimensions'] if row['name'] == 'holds up')
@@ -262,10 +327,16 @@ def exercise_in_home(mode, home):
         assert after_restart['items'] == current['items']
         assert after_restart['order'] == current['order']
         assert after_restart['tested'] == current['tested']  # F-ITM-1, F-TOP-2: host restart kept the board
+        restarted_tool_order = ok(restarted, restarted_mods['triage'], 'api.read-order', {'board': board})
+        assert_tool_order(after_restart['order'], restarted_tool_order)
+        assert restarted_tool_order == tool_order
         if mode == 'per-mod':
             voice = next(row['voice'] for row in details if row['state'] == 'stated'
                          and row['voice'].endswith(f'/for:{triage_name}'))
-            check_page(restarted, restarted_mods, tested['subject'], voice)
+            titles = {row['subject']: row['title'] for row in current['items']}
+            check_page(restarted_mods, tested['subject'], voice, tested['question'],
+                       [row['subject'] for row in current['order']],
+                       [titles[row['subject']] for row in current['order']])
         print(f'{mode}: {triage_name}, {ranking_name}, board {board}, pair {pair}')
         return ready, mods
     finally:

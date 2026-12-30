@@ -1,5 +1,9 @@
 # Design change log
 
+## 2026-12-30: S652 kept-board provenance label
+
+An old `local/triage` board keeps its items, order, ratings and carried values when this build opens it on the same home. Its "holds up" provenance now appears as the link "from triage: deliberation" where main displayed the raw source. Main's equality check never matched a real carried row; the new label makes the source readable without changing its value.
+
 ## 2026-12-26: the export covers the whole collection
 
 The human (Merlijn, in the project thread) answered "yes" to closing two gaps, the first being that "the board loads only watane's own list".

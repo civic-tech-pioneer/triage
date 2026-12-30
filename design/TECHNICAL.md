@@ -80,10 +80,19 @@ Owned item and proposal kinds are `<installed triage identity>#triage.item` and
 helper wrapping `caller.self-identity`, never from its caller and never with a
 `local/` fallback. Ranking supplies a comparer role voice through
 `role-voice(ranking, role, profile)`; triage refuses a provider without that call.
+Watane checks the compiled async call link when the mods are installed. If Ranking lacks
+`role-voice`, installation refuses the incompatible link with `NoFunction` and a
+`missing provider export …role-voice` diagnostic; it does not install a board
+that could guess the voice. If a link becomes unavailable during a later call,
+triage returns `ranking_role_voice_unavailable` and the page asks the person to
+update Ranking.
 A local install keeps its byte-identical old names and does not rewrite records. The board returns
 `triage-voice` for its own `agent` voice; Rating reports carried rows as its
 provider voice ending in `/for:<triage identity>`. The page matches that suffix
-from triage's own name while displaying Rating's full returned voice.
+from triage's own name while displaying Rating's full returned voice. Rating's
+stored answer source is `caller:<triage identity>; deliberation answer@1
+<question>`; the page matches that complete source and the carried question
+before linking it.
 
 The capabilities never read each other. Triage states carried values through
 ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers
@@ -432,8 +441,9 @@ Main's 0.166 s includes confirmation of a score draft, while its prior remains a
 Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
 
 - **Ranking close pairs on the board (#189).** The pinned ranking counts a taker's
-  own comparisons for coverage. Triage uses ranking's `role-voice` for the configured comparer when selecting its next pair and makes no comparisons
-  in that voice, so its worklist offers only ranking `cover` rows. The board does
+  own comparisons for coverage. Triage's worklist still selects with taker `triage`,
+  while its configured comparer uses ranking's `role-voice` to select and answer pairs.
+  Triage makes no comparisons as the worklist taker, so its worklist offers only ranking `cover` rows. The board does
   not show ranking's personal review questions. F-AGT-3's close-pair outcome waits
   for a provider call that can count the person's comparisons without exposing
   those questions to another mod.

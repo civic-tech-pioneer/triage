@@ -185,5 +185,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/s652-python"
           "$RUNNER_TEMP/s652-python/bin/pip" install playwright==1.62.0
           "$RUNNER_TEMP/s652-python/bin/python" -m playwright install --with-deps chromium
-          "$RUNNER_TEMP/s652-python/bin/python" proof/S652.py
+          "$RUNNER_TEMP/s652-python/bin/python" -m unittest discover -s tests -p test_S652_proof.py
+          "$RUNNER_TEMP/s652-python/bin/python" -u proof/S652.py
         working-directory: triage

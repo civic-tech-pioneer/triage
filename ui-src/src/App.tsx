@@ -59,6 +59,10 @@ function Title(props: { text: string }) { return <span class="kit-subject"><stro
 const CLIPBOARD_REFUSED = 'The browser did not let the page copy the order. Allow clipboard access for this page, then try again.';
 const rateable = (dimension: Dimension) => dimension.name !== HOLDS_UP;
 const missingScore = (row: Rating | undefined): string => (row?.missing ?? []).map(side => side === 'cost' ? 'effort' : side).join(' and ');
+export const isTriageRatingVoice = (voice: string, own: string | undefined): boolean =>
+  !!own && /^agent:[^/:]+\/triage$/.test(own) && /^agent:[^/:]+\/rating(?:\/[^/:]+)*\/for:[^/:]+\/triage$/.test(voice) && voice.endsWith(`/for:${own.slice('agent:'.length)}`);
+export const isCarriedAnswerSource = (rowSource: string, question: string, own: string | undefined): boolean =>
+  !!own && /^agent:[^/:]+\/triage$/.test(own) && rowSource === `caller:${own.slice('agent:'.length)}; deliberation answer@1 ${question}`;
 export default function App() {
   const [board, setBoard] = createSignal<Board | null>(null);
   const [stableOrder, setStableOrder] = createStore<Ordered[]>([]);
@@ -132,10 +136,6 @@ export default function App() {
   const ratingUrl = () => siblingUrl('rating');
   const carriedUrl = (value: Carried) => value.kind === 'deliberation' ? deliberationQuestionUrl(value.source) : ratingUrl();
   const carriedFor = (subject: string) => board()?.carried?.filter(value => value.subject === subject) ?? [];
-  const isTriageRatingVoice = (voice: string) => {
-    const own = board()?.['triage-voice'];
-    return !!own && (voice === own || (own.startsWith('agent:') && voice.endsWith(`/for:${own.slice('agent:'.length)}`)));
-  };
   const actionRefusal = (reason: unknown, provider: 'Ranking' | 'Rating') => failureCode(reason) === 'self_state_not_granted' ? `${provider} can't state as you yet. Allow it on Attitudes, then try again.` : null;
   const legacyBlocker = () => { const issue = board()?.['legacy-issue']; if (!issue) return null; const [provider, code] = issue.split(': ', 2); return { provider, permission: ['not_granted', 'self_state_not_granted', 'creator_only'].some(value => code?.includes(value)) }; };
   const deliberationUrl = () => siblingUrl('deliberation');
@@ -213,7 +213,7 @@ export default function App() {
       }
     } else if (!pendingAdd) setAddError('');
   });
-  const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return isConflict(reason) ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
+  const errorMessage = (reason: unknown, fromTestTop = false, isBatch = false) => { const code = failureCode(reason); return isConflict(reason) ? 'The board is busy. Try again in a moment.' : code === 'session-limit' ? `Board ${board()?.source ?? boardId()} is blocked by the live-session limit. Start this ${isBatch ? 'batch' : 'turn'} again later.` : code === 'refused' ? 'The role turn was refused. Enable the role and check its profile in Attitudes, then try again.' : code.startsWith('ranking_role_voice_unavailable:') ? 'Ranking is too old for this board. Update Ranking, then try the comparer again.' : code.includes('Import is incomplete') ? 'Import is incomplete. Reload this page to continue it.' : code.includes(CLIPBOARD_REFUSED) ? CLIPBOARD_REFUSED : (fromTestTop && ((reason instanceof Error && 'code' in reason && reason.code === 'trap') || code.includes('provider deliberation is disabled or unavailable') || code.includes('deliberation_unavailable'))) ? 'Deliberation is unavailable right now. Try testing the top again later.' : code.includes('role_conflict') ? 'A role with this name already exists with another profile on this board or another board in the space. Use the same profile or leave the field empty.' : code.includes('too many page calls') ? 'The board is busy. Wait a moment, then try again.' : String(reason); };
   const proposalError = (reason: unknown) => {
     const code = failureCode(reason);
     if (code === 'invalid_proposal_answer' || code === 'invalid_proposal_count' || code === 'invalid_proposal_entry' || code === 'proposal_answer_too_large') return 'The agent answer was not a valid proposal list. Ask again, perhaps with a narrower request.';
@@ -287,7 +287,11 @@ export default function App() {
     catch (reason) { await refresh().catch(() => undefined); const message = actionRefusal(reason, provider); if (message) { showActionNotice(kind, subject, message); return; } throw reason; }
     await refresh(); showActionNotice(kind, subject, 'Counted.');
   };
-  const rate = (subject: string, dimension: string, milli: number) => run(() => stateOnBoard('Rating', 'rating', subject, () => call<string>('rate', { board: boardId(), subject, dimension, milli })));
+  const rate = (subject: string, dimension: string, milli: number) => run(() => stateOnBoard('Rating', 'rating', subject, () => call<string>('rate', { board: boardId(), subject, dimension, milli }).catch(reason => {
+    const key = `${subject}/${dimension}`;
+    setScoreChoice(previous => { if (previous[key] !== String(milli)) return previous; const { [key]: _ignored, ...rest } = previous; return rest; });
+    throw reason;
+  })));
   const compare = (a: string, b: string, choice: string) => run(() => stateOnBoard('Ranking', 'order', a, () => call<string>('prefer', { board: boardId(), a, b, choice })));
   // Each awaited comparer turn releases its claim before the next turn starts.
   const runPairs = () => batch(async () => {
@@ -616,7 +620,7 @@ export default function App() {
     ? <a href={`#ratings-${value.subject}`} onClick={event => { event.preventDefault(); if (openDetail() !== value.subject) showDetail(value.subject); requestAnimationFrame(() => document.getElementById(`ratings-${value.subject}`)?.scrollIntoView?.({ block: 'nearest' })); }}>from triage: {value.kind}</a>
     : <a href={carriedUrl(value)}>from triage: {value.kind}</a>;
   const detailDimensions = () => [...new Set(detailRows().map(row => row.dimension))];
-  const detailTable = () => <Show when={!detailLoading()} fallback="Loading ratings…"><Show when={detailRows().length} fallback={<p>No ratings yet</p>}><For each={detailDimensions()}>{(dimension, index) => <section class="dimension-detail" aria-labelledby={`rating-dimension-${index()}`}><h3 id={`rating-dimension-${index()}`}>{item(openDetail())?.title ?? 'Item'}: {dimension}</h3><div class="kit-table-scroll"><table aria-labelledby={`rating-dimension-${index()}`}><thead><tr><th>Value</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th></tr></thead><tbody><For each={detailRows().filter(row => row.dimension === dimension)}>{row => <tr><td data-label="Value">{row.value === null ? 'Declined' : (row.value / 1000).toFixed(1)}</td><td data-label="Author and voice"><AuthorVoice author={row.author} voice={row.voice} /></td><td data-label="Basis">{row.basis}</td><td data-label="State">{row.state}</td><td data-label="Provenance"><Show when={isTriageRatingVoice(row.voice) && row.source.includes("deliberation answer@1") && carriedFor(row.subject).find(value => value.kind === "deliberation" && row.source.includes(value.source))} fallback={row.source}>{value => <a href={carriedUrl(value())}>from triage: deliberation</a>}</Show></td></tr>}</For></tbody></table></div></section>}</For></Show></Show>;
+  const detailTable = () => <Show when={!detailLoading()} fallback="Loading ratings…"><Show when={detailRows().length} fallback={<p>No ratings yet</p>}><For each={detailDimensions()}>{(dimension, index) => <section class="dimension-detail" aria-labelledby={`rating-dimension-${index()}`}><h3 id={`rating-dimension-${index()}`}>{item(openDetail())?.title ?? 'Item'}: {dimension}</h3><div class="kit-table-scroll"><table aria-labelledby={`rating-dimension-${index()}`}><thead><tr><th>Value</th><th>Author and voice</th><th>Basis</th><th>State</th><th>Provenance</th></tr></thead><tbody><For each={detailRows().filter(row => row.dimension === dimension)}>{row => <tr><td data-label="Value">{row.value === null ? 'Declined' : (row.value / 1000).toFixed(1)}</td><td data-label="Author and voice"><AuthorVoice author={row.author} voice={row.voice} /></td><td data-label="Basis">{row.basis}</td><td data-label="State">{row.state}</td><td data-label="Provenance"><Show when={isTriageRatingVoice(row.voice, board()?.['triage-voice']) && carriedFor(row.subject).find(value => value.kind === "deliberation" && isCarriedAnswerSource(row.source, value.source, board()?.['triage-voice']))} fallback={row.source}>{value => <a href={carriedUrl(value())}>from triage: deliberation</a>}</Show></td></tr>}</For></tbody></table></div></section>}</For></Show></Show>;
   onCleanup(() => clearTimeout(movementTimer));
   return <main class="shell">
     <header><p class="eyebrow">Collective capabilities / triage</p><h1>Triage a plan</h1><p>Bring work in from a markdown file, then rate and rank it together.</p></header>

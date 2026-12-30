@@ -2128,6 +2128,19 @@ fn agent_voice(identity: &str) -> String {
     format!("agent:{identity}")
 }
 
+async fn declare_owned_kinds<Declare, Declaration>(
+    identity: Result<String, String>,
+    declare: Declare,
+) -> Result<(), String>
+where
+    Declare: FnOnce(Vec<String>, Vec<String>) -> Declaration,
+    Declaration: Future<Output = Result<(), String>>,
+{
+    let identity = identity?;
+    let kinds = vec![item_kind(&identity), proposal_kind(&identity)];
+    declare(kinds.clone(), kinds).await
+}
+
 fn admit(status: Option<&str>, has_draft: bool, already_registered: bool) -> bool {
     has_draft && !already_registered && status == Some("confirmed")
 }
@@ -2460,11 +2473,7 @@ impl api::Guest for Mod {
             import_entries(&mut existing, &markdown).await?;
             return Ok(id);
         }
-        attitudes::declare(
-            vec![item_kind(&own_identity()?), proposal_kind(&own_identity()?)],
-            vec![item_kind(&own_identity()?), proposal_kind(&own_identity()?)],
-        )
-        .await?;
+        declare_owned_kinds(own_identity(), attitudes::declare).await?;
         let (scale, ranking) = both(
             open_scale(&space, &source, rater_profile.as_deref()),
             ranking_adapter::open(
@@ -2618,11 +2627,7 @@ impl api::Guest for Mod {
         }
         let board_space = self::board(&board)?.space;
         // Existing boards predate this kind; declare it before spending an agent turn.
-        attitudes::declare(
-            vec![item_kind(&own_identity()?), proposal_kind(&own_identity()?)],
-            vec![item_kind(&own_identity()?), proposal_kind(&own_identity()?)],
-        )
-        .await?;
+        declare_owned_kinds(own_identity(), attitudes::declare).await?;
         attitudes::history(
             board_space,
             vec![proposal_kind(&own_identity()?)],
@@ -2961,7 +2966,7 @@ impl api::Guest for Mod {
             legacy_pending: board.legacy_pending,
             legacy_updating: !board.direct_bridges,
             legacy_issue: board.legacy_issue,
-            triage_voice: format!("agent:{}", own_identity()?),
+            triage_voice: agent_voice(&own_identity()?),
         })
     }
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
@@ -3189,7 +3194,7 @@ impl api::Guest for Mod {
         };
         ranking::role_turn(
             board.ranking.to_owned(),
-            format!("comparer-{profile}"),
+            ranking_adapter::comparer_role(&profile),
             profile.to_owned(),
             rank_lens.to_owned(),
             Some(pair.id.clone()),
@@ -3270,6 +3275,22 @@ fn s652_ac1_installed_name_owns_kinds_and_voice() {
     );
     assert_eq!(agent_voice("publisher/triage"), "agent:publisher/triage");
     assert_eq!(item_kind("local/triage"), "local/triage#triage.item");
+}
+
+// F-TOP-4: a failed identity read prevents either declaration before provider I/O.
+#[cfg(test)]
+#[test]
+fn s652_ac3_failed_identity_declares_nothing() {
+    let called = std::cell::Cell::new(false);
+    let result = run_ready(declare_owned_kinds(
+        Err("caller_unavailable".into()),
+        |_, _| {
+            called.set(true);
+            std::future::ready(Ok(()))
+        },
+    ));
+    assert_eq!(result, Err("caller_unavailable".into()));
+    assert!(!called.get());
 }
 
 #[cfg(test)]

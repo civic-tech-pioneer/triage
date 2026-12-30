@@ -4,23 +4,6 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 
 ## In flight
 
-### S652: a board works when everything is installed from a publisher (for dogfood-triage / T13)
-Main line, ahead of S640: no published version of triage, rating, ranking or deliberation can write to Attitudes, so no published install can hold a board. A mod from a folder runs as `local/<slug>`, one from a publisher as `<publisher key>/<slug>`, and triage writes `local/triage` and `local/ranking` as constants; attitudes refuses a kind its caller does not own (`kind_not_owned`). The last of five slices: attitudes S648 (runner), rating S649, ranking S650 and deliberation S651 fix their own names. Sketched 2026-12-30 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs. No spec-check of its own. Why this way, with the traps found: https://github.com/civic-tech-pioneer/ranking/blob/main/factory/decisions/D003-own-identity.md
-
-Outcomes:
-1. Every kind, voice and source triage owns carries its installed name: items, proposals, drafts, carried priors and "holds up" values, what it declares to attitudes, and what it recognises as its own older values.
-2. Triage never builds another mod's name. The comparer's voice comes from ranking's `role-voice(ranking, role, profile)`; a ranking without that call gives a clear refusal. A pair the comparer answered does not come back.
-3. The whole proof (served, headless, agent mock): attitudes, rating, ranking, deliberation, triage and their other providers installed under a publisher's name; a person makes a board of a few items, the rater role rates one item, the comparer compares one pair, the order and the overview show both, an answer from deliberation reaches the "holds up" value, and the board is the same after a restart. Again with ranking under another publisher than triage.
-4. The page and what a toolset agent reads show and label voices the same under both names.
-5. As `local/triage` nothing changes: a board made by the version before this slice opens, orders and carries values as before.
-
-- Rulings: the own name comes only from the host's `caller.self-identity`, read through one helper; when it fails the call refuses, it never falls back to `local/`. Who called (`caller.identity`) stays a separate question. No stored record, id or approval is rewritten. Moving a board from a `local/` install to a published one is not part of this.
-- The runner: `runner/` in attitudes (S648, attitudes#246). It installs built mods as signed releases under throwaway keys, and the same folders as `local/`. Use it; do not build a second one. Pin each provider at the commit of its merged slice, or at the head of `slice/S648`, `slice/S649`, `slice/S650` and `slice/S651` while one is not merged, and say in the PR which pins still have to move to `main`.
-- Known places: `logic/src/lib.rs` 2118, 2119, 2221, 3156; `old_prior_source` and what calls it. Look for more. A check in the gate fails on a new `local/<mod>` name outside tests and recordings.
-- Touches: `logic/src/`, `wit/deps/`, `ui-src/`, `ui/`, `tests/`, `proof/`, `.github/workflows/`, `design/TECHNICAL.md`, `design/LOG.md`. The proof runs beside the others within their time limit.
-- Leaves out: S640 (on hold on its own branch; it merges this later), changes in other mods (a fault found there goes into the PR with a failing test), publishing, a version bump.
-
-
 ### S640: an item that unlocks others rises in the order, and the board shows why (Initiative part: dogfood-triage / T12b)
 **On hold, then re-sketched (2026-12-30):** builds on attitudes S646 (merged, attitudes#243) and ranking's set wrapper (next); see factory/decisions/D001-unlock-statements.md.
 Main line (story DT9). Sketched 2026-12-27 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs: a relation that a toolset agent states now moves the order (design/TECHNICAL.md 9). No spec-check of its own: the ledger's consults of 2026-12-26 read the owning sections.
@@ -45,6 +28,7 @@ Outcomes:
 ## Done
 
 ## Deputy decisions
+- 2026-12-30 (Deputy Scissors) S652 merged on r3 approve (r1 2/10, r2 1/4, r3 0/2; adversary HELD r1; user-sim ACCEPTED r1 and r2). Triage uses its installed name and asks ranking for the comparer's voice (ranking D003). Accepted P1.10: on an old local board the "holds up" provenance reads as a link now. Undo: cheap.
 - 2026-12-30 (Deputy Scissors, rung 2, D001) Unlocked value goes on through a redesign: one call in attitudes that replaces a mod's own agent set, a ranking wrapper, then S640 on top, instead of shipping S640 with its limits. Clauses: attitudes V6, V7; triage F-RNK-1, F-AGT-2. Undo: revert attitudes#243 while ranking does not use it. The question to the human on #220 is withdrawn.
 - 2026-12-27 (Deputy Scissors) S636 merged on r4 approve (r1 6/8, r2 2/6, r3 0/7, r4 0/2; adversary BREACHED r1 (2) and r2 (1), HELD r3; user-sim ACCEPTED at r4). r3 was approved with one rejection: fixed, not merged over. Decided: stating needs both items active, removing needs neither; hidden relations count for circles and for the limit of 1024, and the refusal says so; "Add" states, picking does not; when something goes because of someone else, focus goes where the next key changes no relation, status or order. Undo: cheap.
 - 2026-12-27 (Deputy Scissors) S632 merged on r5 approve (r1 6/9, r2 1/7, r3 2/6, r4 0/5, r5 0/5; adversary HELD twice, then not run; user-sim ACCEPTED at r5). r4 was approved with two small rejections: fixed, not merged over. Decided: any allowed caller, a toolset agent included, may set any status, also over the person's, and the newest counts; a done item keeps its attitudes; when someone else finishes the item a person is on, focus goes to the neighbour's row, where keys change nothing. Accepted R1.1 to R1.3, R2.2 to R2.4 (TECHNICAL 9). Leftovers #215. Undo: cheap.

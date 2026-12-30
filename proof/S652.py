@@ -147,6 +147,25 @@ def assert_rating_and_carried(ratings, carried, rated_subject, tested_subject, s
                and row['source'] == question for row in carried), carried
 
 
+def assert_ranking_prior(rows, triage_name, ranking_name, scale):
+    """The Rating score reached Ranking under the host's installed caller name."""
+    source = f'{triage_name}: rating scores@1 {scale}'
+    voice = f'agent:{ranking_name}/for:{triage_name}'
+    assert any(row['state'] == 'stated' and row['voice'] == voice
+               and row['source'] == source
+               and json.loads(bytes(row['value']).decode())['source'] == source
+               and json.loads(bytes(row['value']).decode())['label'] == 'rating score'
+               for row in rows), rows
+
+
+def assert_rating_hold(rows, triage_name, rating_name, question):
+    """The Deliberation answer reached Rating, not only triage's own board view."""
+    source = f'caller:{triage_name}; deliberation answer@1 {question}'
+    voice = f'agent:{rating_name}/for:{triage_name}'
+    assert any(row['state'] == 'stated' and row['voice'] == voice
+               and row['source'] == source and row['value'] == 6600 for row in rows), rows
+
+
 def assert_answer(tested_rows, subject, question):
     row = next(row for row in tested_rows if row['subject'] == subject and row['question'] == question)
     assert row['answer'] == 700, row
@@ -284,6 +303,10 @@ def exercise_in_home(mode, home):
         effort_ask = agent_input(ready, mods, todos[-1]['subject'])
         script(ready, mods, 'careful', effort_ask, '2')
         ok(ready, mods['triage'], 'api.run-rater', effort_args)
+        current = view(ready, mods, board)
+        ranking_prior_rows = ok(ready, mods['ranking'], 'api.inspect',
+            {'ranking': current['ranking'], 'target': items[0], 'lens': rank_lens})
+        assert_ranking_prior(ranking_prior_rows, triage_name, ranking_name, current['scale'])  # F-RNK-1
         for _ in range(10):
             tested = call(ready, mods['triage'], 'api.test-top', {'board': board})
             if 'ok' in tested:
@@ -313,8 +336,7 @@ def exercise_in_home(mode, home):
         holds = next(row['id'] for row in current['dimensions'] if row['name'] == 'holds up')
         details = ok(ready, mods['rating'], 'api.inspect', {'scale': current['scale'],
             'subject': tested['subject'], 'dimension': holds})
-        assert any(row['state'] == 'stated' and row['voice'].endswith(f'/for:{triage_name}')
-                   and 'deliberation answer@1' in row['source'] for row in details), details  # F-TOP-4
+        assert_rating_hold(details, triage_name, mods['rating']['identity'], tested['question'])  # F-TOP-4
         assert current['triage-voice'] == f'agent:{triage_name}'
         assert view(ready, mods, board)['items'] == current['items']  # saved board reads the same
         stop(process)

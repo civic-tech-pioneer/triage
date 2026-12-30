@@ -19,7 +19,8 @@ const sample: Board = {
 afterEach(() => { localStorage.clear(); document.body.replaceChildren(); });
 
 function mount(rateResult: () => { ok: null } | { err: string } = () => ({ ok: null }),
-               shown: Board = sample, comparerResult: () => { err: string } | { ok: string } = () => ({ err: 'no-pair' })) {
+               shown: Board = sample, comparerResult: () => { err: string } | { ok: string } = () => ({ err: 'no-pair' }),
+               answerSource = 'caller:publisher/triage; deliberation answer@1 q:1') {
   localStorage.setItem('triage-board', 'b');
   let changed: (event: { type: string; function?: string }) => void = () => {};
   const call = vi.fn(async (name: string) => {
@@ -28,7 +29,7 @@ function mount(rateResult: () => { ok: null } | { err: string } = () => ({ ok: n
     if (name === 'api.get') return { ok: structuredClone(shown) };
     if (name === 'api.run-comparer') return comparerResult();
     if (name === 'api.pin' || name === 'api.rate') { changed({ type: 'event', function: 'board-changed' }); changed({ type: 'changed' }); return name === 'api.rate' ? rateResult() : { ok: null }; }
-    if (name === 'api.inspect-ratings') return { ok: [{ subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:other-publisher/rating/rater-importance/careful/for:publisher/triage', basis: 'assessment', state: 'stated', value: 5000, source: 'caller:publisher/triage; deliberation answer@1 q:1' }] };
+    if (name === 'api.inspect-ratings') return { ok: [{ subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:other-publisher/rating/for:publisher/triage', basis: 'assessment', state: 'stated', value: 5000, source: answerSource }] };
     return { ok: null };
   });
   window.watane = { call, on: handler => { changed = handler; } } as typeof window.watane;
@@ -45,10 +46,20 @@ it('s652_ac1_f_top_4_published_voice_is_labelled_as_triage', async () => {
   dispose();
 });
 
+it('s652_p1_4_another_callers_answer_source_shows_raw_on_the_page', async () => {
+  const foreign = 'caller:other/triage; deliberation answer@1 q:1';
+  const { host, dispose } = mount(undefined, sample, undefined, foreign);
+  await vi.waitFor(() => expect(host.querySelector('.rating-detail-toggle')).not.toBeNull());
+  (host.querySelector('.rating-detail-toggle') as HTMLElement).click();
+  await vi.waitFor(() => expect(host.querySelector('.row-detail td[data-label="Provenance"]')?.textContent).toBe(foreign));
+  expect(host.querySelector('.row-detail a')?.textContent).not.toBe('from triage: deliberation');
+  dispose();
+});
+
 it('s652_p1_4_only_the_exact_rating_voice_and_answer_source_get_the_triage_label', () => {
   const own = 'agent:publisher/triage';
   expect(isTriageRatingVoice('agent:local/rating/for:local/triage', 'agent:local/triage')).toBe(true);
-  expect(isTriageRatingVoice('agent:other-publisher/rating/rater-importance/careful/for:publisher/triage', own)).toBe(true);
+  expect(isTriageRatingVoice('agent:other-publisher/rating/for:publisher/triage', own)).toBe(true);
   expect(isTriageRatingVoice('agent:other-publisher/rating/for:other/triage', own)).toBe(false);
   expect(isTriageRatingVoice('agent:other-publisher/triage/for:publisher/triage', own)).toBe(false);
   expect(isTriageRatingVoice('padded-agent:other-publisher/rating/for:publisher/triage', own)).toBe(false);

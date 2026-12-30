@@ -1,9 +1,15 @@
-"""One-change mutants for the live S652 proof's behavioural assertions."""
+"""Synthetic rows check assertion wiring, not whether a real provider was called.
+
+The served proof reads Ranking and Rating directly. The state_prior and uncounted
+comparison program mutants are run against that proof in temporary copies.
+"""
 import copy
+import json
 import unittest
 
 from proof.S652 import (assert_answer, assert_first_comparison,
-                        assert_next_comparer, assert_rating_and_carried)
+                        assert_next_comparer, assert_rating_and_carried,
+                        assert_ranking_prior, assert_rating_hold)
 
 
 class ProofMutants(unittest.TestCase):
@@ -19,18 +25,21 @@ class ProofMutants(unittest.TestCase):
         self.tested = [{'subject': 'item:a', 'question': 'question:1',
                         'answer': 700, 'holds-up': 6600}]
 
-    def test_baseline_and_four_mutants(self):
+    def test_baseline_and_two_data_mutants(self):
         assert_first_comparison(self.order, self.standings, self.pair, self.items)
         assert_rating_and_carried(self.ratings, self.carried, 'item:a', 'item:a', 'scale:1', 'question:1')
+        prior_source = 'publisher/triage: rating scores@1 scale:1'
+        assert_ranking_prior([{'state': 'stated', 'voice': 'agent:publisher/ranking/for:publisher/triage',
+            'source': prior_source, 'value': list(json.dumps({'label': 'rating score',
+            'source': prior_source}).encode())}], 'publisher/triage', 'publisher/ranking', 'scale:1')
+        assert_rating_hold([{'state': 'stated', 'voice': 'agent:publisher/rating/for:publisher/triage',
+            'source': 'caller:publisher/triage; deliberation answer@1 question:1', 'value': 6600}],
+            'publisher/triage', 'publisher/rating', 'question:1')
         assert_answer(self.tested, 'item:a', 'question:1')
         assert_next_comparer('pair:1', 'pair:2', 'pair:2')
 
-        uncounted = copy.deepcopy(self.order)
-        uncounted[0]['comparisons'] = 0
-        with self.assertRaises(AssertionError):
-            assert_first_comparison(uncounted, self.standings, self.pair, self.items)
-        with self.assertRaises(AssertionError):
-            assert_rating_and_carried(self.ratings, self.carried[1:], 'item:a', 'item:a', 'scale:1', 'question:1')
+        # These synthetic changes prove the assertions reject bad rows. They do
+        # not prove that the program writes a row to Ranking or counts a turn.
         wrong_holds = copy.deepcopy(self.tested)
         wrong_holds[0]['holds-up'] = 4200
         with self.assertRaises(AssertionError):

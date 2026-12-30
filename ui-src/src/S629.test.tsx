@@ -31,8 +31,8 @@ function mount(refused = '', moveResult = '', updating = false, legacyIssue: str
     if (name === 'api.continue-import') return { ok: true };
     if (name === 'api.get') return { ok: view };
     if (name === 'api.inspect-ratings') return { ok: [
-      { subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:local/rating/rater-importance/careful/for:local/triage', basis: 'assessment', state: 'stated', value: 7000, source: 'rating scores@1 scale' },
-      { subject: 'a', dimension: 'holds up', author: 'Triage', voice: 'agent:local/rating/rater-holds-up/careful/for:local/triage', basis: 'assessment', state: 'stated', value: 5000, source: 'caller:local/triage; deliberation answer@1 q:1' },
+      { subject: 'a', dimension: 'importance', author: 'Triage', voice: 'agent:local/rating/for:local/triage', basis: 'assessment', state: 'stated', value: 7000, source: 'rating scores@1 scale' },
+      { subject: 'a', dimension: 'holds up', author: 'Triage', voice: 'agent:local/rating/for:local/triage', basis: 'assessment', state: 'stated', value: 5000, source: 'caller:local/triage; deliberation answer@1 q:1' },
       { subject: 'a', dimension: 'holds up', author: 'Other', voice: 'agent:other', basis: 'assessment', state: 'stated', value: 4000, source: 'deliberation answer@1 q:1' },
     ] };
     if (name === 'api.move-item' && moveResult) {

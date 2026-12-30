@@ -82,3 +82,5 @@ From the S289 sketch (spec-check 22274e4, items a to d) and the build team's cho
 - TECHNICAL 2: the "holds up" draft path and its source; the bridge's lens (deliberation's full lens); opening on the item as subject with one position, governed with the board's roles; re-entry keeps the item's own deliberation; unconfirmed drafts do not enter the order, and the journey's "draft order" is the order without them.
 - TECHNICAL 3: crux rows (priority VoI / 2) join the merged worklist; rating's "holds up" rows leave it.
 - TECHNICAL 7: R3.1 dropped (fixed in S285); the item read grant for deliberation and the missing deep link recorded as known limits.
+
+- S652: Owned kinds and draft voices use the host's installed triage identity. Ranking supplies the comparer voice. Existing local records keep their names; page score choices persist across change-event refreshes.

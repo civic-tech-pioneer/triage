@@ -55,6 +55,25 @@ pub async fn remove(id: &str, subjects: &[String]) -> Result<(), String> {
     ranking::remove(id.to_owned(), subjects.to_vec()).await
 }
 
+/// Ranking owns the canonical comparer voice, including its publisher identity.
+pub async fn comparer_voice(id: &str, profile: &str) -> Result<String, String> {
+    comparer_voice_with(ranking::role_voice, id, profile).await
+}
+
+async fn comparer_voice_with<Voice, VF>(
+    voice: Voice,
+    id: &str,
+    profile: &str,
+) -> Result<String, String>
+where
+    Voice: FnOnce(String, String, String) -> VF,
+    VF: Future<Output = Result<String, String>>,
+{
+    voice(id.into(), format!("comparer-{profile}"), profile.into())
+        .await
+        .map_err(|error| format!("ranking_role_voice_unavailable: {error}"))
+}
+
 pub const BRIDGE_VOICE: &str = "agent";
 
 fn prior_args(scale: &str) -> (String, String, String) {
@@ -135,6 +154,26 @@ mod tests {
                 BRIDGE_VOICE.into()
             )]
         );
+    }
+
+    // F-RNK-1: the provider, including a different publisher, supplies its voice.
+    #[test]
+    fn s652_ac2_uses_ranking_comparer_voice() {
+        let mut asked = Vec::new();
+        let voice = run_ready(comparer_voice_with(
+            |ranking, role, profile| {
+                asked.push((ranking, role, profile));
+                std::future::ready(Ok("agent:other/ranking/comparer-careful/careful".into()))
+            },
+            "rank:1",
+            "careful",
+        ))
+        .expect("voice");
+        assert_eq!(
+            asked,
+            [("rank:1".into(), "comparer-careful".into(), "careful".into())]
+        );
+        assert_eq!(voice, "agent:other/ranking/comparer-careful/careful");
     }
 
     #[test]

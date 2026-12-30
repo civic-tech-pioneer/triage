@@ -5,6 +5,7 @@ Kept by the deputy (`/deputy`). The factory's process: `.claude/factory/README.m
 ## In flight
 
 ### S640: an item that unlocks others rises in the order, and the board shows why (Initiative part: dogfood-triage / T12b)
+**On hold, then re-sketched (2026-12-30):** builds on attitudes S646 (merged, attitudes#243) and ranking's set wrapper (next); see factory/decisions/D001-unlock-statements.md.
 Main line (story DT9). Sketched 2026-12-27 by Deputy Scissors. Builder Codex, reviewer Claude. The adversary runs: a relation that a toolset agent states now moves the order (design/TECHNICAL.md 9). No spec-check of its own: the ledger's consults of 2026-12-26 read the owning sections.
 Ledger: https://github.com/civic-tech-pioneer/watane-mods/blob/main/initiatives/dogfood-triage.md. Part T12b, the last one of DT9; it builds on T12a (S636, merged), T10 and K3.
 Story and demo: "Repair bridge" is worth 3 on its own and costs 3. It blocks "Restore lights", worth 9. Merlijn sees "Repair bridge" move up; the overview says "value 3 + unlocks 9". He sets "Restore lights" done, and "Repair bridge" goes back to where its own value puts it.
@@ -27,6 +28,7 @@ Outcomes:
 ## Done
 
 ## Deputy decisions
+- 2026-12-30 (Deputy Scissors, rung 2, D001) Unlocked value goes on through a redesign: one call in attitudes that replaces a mod's own agent set, a ranking wrapper, then S640 on top, instead of shipping S640 with its limits. Clauses: attitudes V6, V7; triage F-RNK-1, F-AGT-2. Undo: revert attitudes#243 while ranking does not use it. The question to the human on #220 is withdrawn.
 - 2026-12-27 (Deputy Scissors) S636 merged on r4 approve (r1 6/8, r2 2/6, r3 0/7, r4 0/2; adversary BREACHED r1 (2) and r2 (1), HELD r3; user-sim ACCEPTED at r4). r3 was approved with one rejection: fixed, not merged over. Decided: stating needs both items active, removing needs neither; hidden relations count for circles and for the limit of 1024, and the refusal says so; "Add" states, picking does not; when something goes because of someone else, focus goes where the next key changes no relation, status or order. Undo: cheap.
 - 2026-12-27 (Deputy Scissors) S632 merged on r5 approve (r1 6/9, r2 1/7, r3 2/6, r4 0/5, r5 0/5; adversary HELD twice, then not run; user-sim ACCEPTED at r5). r4 was approved with two small rejections: fixed, not merged over. Decided: any allowed caller, a toolset agent included, may set any status, also over the person's, and the newest counts; a done item keeps its attitudes; when someone else finishes the item a person is on, focus goes to the neighbour's row, where keys change nothing. Accepted R1.1 to R1.3, R2.2 to R2.4 (TECHNICAL 9). Leftovers #215. Undo: cheap.
 - 2026-12-27 (Deputy Scissors) S632: anyone the person allowed may set any status, also over the person's; the newest counts and says who set it. A done item is hidden from the order, its attitudes are kept. Undo: cheap.

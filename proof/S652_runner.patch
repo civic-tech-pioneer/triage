@@ -1,0 +1,47 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -75,7 +75,7 @@
+ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+     let cwd = std::env::current_dir()?;
+     let temp = tempfile::tempdir_in(cwd.parent().unwrap_or(&cwd))?;
+-    let host = Host::open(
++    let mut host = Host::open(
+         &temp.path().join("home"),
+         Mode::Home {
+             app: Some(Arc::new(Approve)),
+@@ -208,7 +208,7 @@
+         host.plan_with(sources, binds)?
+     };
+     let installed = host.install(plan, Requester::App).await?;
+-    let served = host.serve(config.port, axum::Router::new()).await?;
++    let mut served = host.serve(config.port, axum::Router::new()).await?;
+     let mods: Vec<_> = installed
+         .iter()
+         .map(|m| {
+@@ -224,7 +224,25 @@
+     {
+         use tokio::signal::unix::{SignalKind, signal};
+         let mut term = signal(SignalKind::terminate())?;
+-        tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
++        let mut restart = signal(SignalKind::user_defined1())?;
++        loop {
++            let again = tokio::select! {
++                _ = tokio::signal::ctrl_c() => false,
++                _ = term.recv() => false,
++                _ = restart.recv() => true,
++            };
++            if !again { break; }
++            let port = served.port;
++            served.shutdown().await;
++            drop(host);
++            host = Host::open(
++                &temp.path().join("home"),
++                Mode::Home { app: Some(Arc::new(Approve)) },
++                Limits::default(),
++            )?;
++            served = host.serve(port, axum::Router::new()).await?;
++            println!("{}", serde_json::json!({"restarted": true, "port": served.port}));
++        }
+     }
+     #[cfg(not(unix))]
+     tokio::signal::ctrl_c().await?;

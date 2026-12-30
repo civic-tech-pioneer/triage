@@ -80,7 +80,10 @@ Owned item and proposal kinds are `<installed triage identity>#triage.item` and
 helper wrapping `caller.self-identity`, never from its caller and never with a
 `local/` fallback. Ranking supplies a comparer role voice through
 `role-voice(ranking, role, profile)`; triage refuses a provider without that call.
-A local install keeps its byte-identical old names and does not rewrite records.
+A local install keeps its byte-identical old names and does not rewrite records. The board returns
+`triage-voice` for its own `agent` voice; Rating reports carried rows as its
+provider voice ending in `/for:<triage identity>`. The page matches that suffix
+from triage's own name while displaying Rating's full returned voice.
 
 The capabilities never read each other. Triage states carried values through
 ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers

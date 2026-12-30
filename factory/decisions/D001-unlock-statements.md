@@ -276,7 +276,7 @@ What would change my mind: evidence that a change inside triage or the host alon
 
 Specify whether correctness means eventual convergence after changes stop, a bounded delay, or observation of every intermediate order. Also specify recovery when the final event disappears and no further write occurs.
 
-The blocker arithmetic needs its own contract: direct or transitive blocked value, shared descendants, missing scores, and interaction with personal relations and pins. The checked-in [triage technical contract](triage/design/TECHNICAL.md) currently says blockers do not change the order. The measured feature therefore needs that contract updated independently of its transport.
+The blocker arithmetic needs its own contract: direct or transitive blocked value, shared descendants, missing scores, and interaction with personal relations and pins. The checked-in [triage technical contract](../../design/TECHNICAL.md) currently says blockers do not change the order. The measured feature therefore needs that contract updated independently of its transport.
 
 2. **I see three options.**
 

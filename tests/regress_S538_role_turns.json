@@ -117,6 +117,9 @@
       "add": {
         "ok": null
       },
+      "role-voice": {
+        "ok": "agent:local/ranking/comparer-careful/careful"
+      },
       "next-pairs": {
         "ok": [
           {

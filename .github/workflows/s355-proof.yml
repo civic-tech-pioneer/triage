@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [scale, board, proposals, corrections, s629, s632, s636]
+        group: [scale, board, proposals, corrections, s629, s632, s636, s652]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +46,13 @@ jobs:
           repository: civic-tech-pioneer/triage
           ref: e73c73815a35486b270650109671da17dd852c3b
           path: triage-before-s629
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.group == 's652'
+        with:
+          repository: civic-tech-pioneer/triage
+          ref: cdfe5d32760c6b8e226f6fa01be89032692355b5
+          path: triage-main-s652
           persist-credentials: false
       - name: Install watane-dev
         env:
@@ -169,4 +176,15 @@ jobs:
       - name: S636 F-ITM-9 F-OUT-3 — blockers from page and tool
         if: matrix.group == 's636'
         run: python3 proof/S636.py
+        working-directory: triage
+      - name: S652 F-ITM-1 F-RNK-1 F-TOP-2/4 — signed publisher and mixed-publisher board
+        if: matrix.group == 's652'
+        env:
+          TRIAGE_MAIN_DIR: ${{ github.workspace }}/triage-main-s652
+        run: |
+          python3 -m venv "$RUNNER_TEMP/s652-python"
+          "$RUNNER_TEMP/s652-python/bin/pip" install playwright==1.62.0
+          "$RUNNER_TEMP/s652-python/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/s652-python/bin/python" -m unittest discover -s tests -p test_S652_proof.py
+          "$RUNNER_TEMP/s652-python/bin/python" -u proof/S652.py
         working-directory: triage

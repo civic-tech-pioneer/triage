@@ -772,7 +772,7 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
         if !known.iter().any(|item| item.key == entry.key) {
             let subject = attitudes::subject(
                 board.space.clone(),
-                ITEM_KIND.into(),
+                item_kind(&own_identity()?),
                 entry.title.clone(),
                 entry.body.clone(),
                 vec![],
@@ -950,7 +950,7 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
     if board.direct_bridges {
         return Ok(());
     }
-    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+    let self_mod = own_identity()?;
     if !board.legacy_scanned {
         let mut priors = Vec::new();
         let mut holds = Vec::new();
@@ -1103,7 +1103,7 @@ async fn refresh_legacy_pending(board: &mut Board) -> Result<(), String> {
     if !board.legacy_pending {
         return Ok(());
     }
-    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+    let self_mod = own_identity()?;
     let pending = legacy_pending_now(board, &self_mod).await?;
     if !pending {
         refresh_legacy(board).await?;
@@ -1115,7 +1115,7 @@ async fn refresh_legacy(board: &mut Board) -> Result<(), String> {
         return Ok(());
     }
     let mut priors = Vec::new();
-    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+    let self_mod = own_identity()?;
     let lens = legacy_lens();
     for subject in legacy_targets(board, &board.legacy_priors) {
         if ranking::inspect(board.ranking.clone(), subject.clone(), lens.clone())
@@ -1861,7 +1861,7 @@ async fn holds_up_dimension(board: &mut Board) -> Result<String, String> {
     Ok(id)
 }
 async fn ensure_bridge_judge(scale: &str, dimension: &str) -> Result<(), String> {
-    let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+    let self_mod = own_identity()?;
     let judges = rating::agent_judges(scale.into()).await?;
     if !judges
         .iter()
@@ -2046,7 +2046,7 @@ async fn open_scale(
         )
         .await?
     };
-    rating::allow_kind(scale.clone(), ITEM_KIND.into()).await?;
+    rating::allow_kind(scale.clone(), item_kind(&own_identity()?)).await?;
     if let Some(profile) = rater_profile {
         for dimension in rating::get(scale.to_owned()).await?.dimensions {
             let name = rater_role(&dimension.name);
@@ -2115,8 +2115,31 @@ fn effort_prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     (1000.0 * ratio / (1.0 + ratio)).round().clamp(0.0, 1000.0) as u32
 }
 
-const ITEM_KIND: &str = "local/triage#triage.item";
-const PROPOSAL_KIND: &str = "local/triage#triage.proposal";
+fn own_identity() -> Result<String, String> {
+    caller::self_identity().map_err(|_| "caller_unavailable".to_string())
+}
+fn item_kind(identity: &str) -> String {
+    format!("{identity}#triage.item")
+}
+fn proposal_kind(identity: &str) -> String {
+    format!("{identity}#triage.proposal")
+}
+fn agent_voice(identity: &str) -> String {
+    format!("agent:{identity}")
+}
+
+async fn declare_owned_kinds<Declare, Declaration>(
+    identity: Result<String, String>,
+    declare: Declare,
+) -> Result<(), String>
+where
+    Declare: FnOnce(Vec<String>, Vec<String>) -> Declaration,
+    Declaration: Future<Output = Result<(), String>>,
+{
+    let identity = identity?;
+    let kinds = vec![item_kind(&identity), proposal_kind(&identity)];
+    declare(kinds.clone(), kinds).await
+}
 
 fn admit(status: Option<&str>, has_draft: bool, already_registered: bool) -> bool {
     has_draft && !already_registered && status == Some("confirmed")
@@ -2212,13 +2235,13 @@ async fn draft_proposal(space: &str, row: &Proposal) -> Result<String, String> {
     attitudes::draft(
         space.into(),
         row.subject.clone(),
-        PROPOSAL_KIND.into(),
+        proposal_kind(&own_identity()?),
         vec![1],
         "opinion".into(),
         attitudes::SourceProvenance {
             source: format!("triage proposal: {}", row.key),
         },
-        "agent:local/triage".into(),
+        agent_voice(&own_identity()?),
     )
     .await
 }
@@ -2236,7 +2259,7 @@ async fn proposal_statuses(board: &Board) -> Result<BTreeMap<String, String>, St
     }
     let rows = attitudes::history(
         board.space.clone(),
-        vec![PROPOSAL_KIND.into()],
+        vec![proposal_kind(&own_identity()?)],
         Some(subjects),
     )
     .await;
@@ -2450,11 +2473,7 @@ impl api::Guest for Mod {
             import_entries(&mut existing, &markdown).await?;
             return Ok(id);
         }
-        attitudes::declare(
-            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
-            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
-        )
-        .await?;
+        declare_owned_kinds(own_identity(), attitudes::declare).await?;
         let (scale, ranking) = both(
             open_scale(&space, &source, rater_profile.as_deref()),
             ranking_adapter::open(
@@ -2563,7 +2582,7 @@ impl api::Guest for Mod {
         }
         let subject = attitudes::subject(
             board.space.clone(),
-            ITEM_KIND.into(),
+            item_kind(&own_identity()?),
             title.clone(),
             body.clone(),
             vec![],
@@ -2608,20 +2627,20 @@ impl api::Guest for Mod {
         }
         let board_space = self::board(&board)?.space;
         // Existing boards predate this kind; declare it before spending an agent turn.
-        attitudes::declare(
-            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
-            vec![ITEM_KIND.into(), PROPOSAL_KIND.into()],
+        declare_owned_kinds(own_identity(), attitudes::declare).await?;
+        attitudes::history(
+            board_space,
+            vec![proposal_kind(&own_identity()?)],
+            Some(vec![]),
         )
-        .await?;
-        attitudes::history(board_space, vec![PROPOSAL_KIND.into()], Some(vec![]))
-            .await
-            .map_err(|error| {
-                if unknown_when_refused(&error) {
-                    "not_granted".into()
-                } else {
-                    error
-                }
-            })?;
+        .await
+        .map_err(|error| {
+            if unknown_when_refused(&error) {
+                "not_granted".into()
+            } else {
+                error
+            }
+        })?;
         let answer = sessions::role_turn(proposal_turn_key(&board, &key), profile, prompt)
             .await
             .map_err(proposal_role_failure)?;
@@ -2637,7 +2656,7 @@ impl api::Guest for Mod {
             } else {
                 let subject = attitudes::subject(
                     board.space.clone(),
-                    ITEM_KIND.into(),
+                    item_kind(&own_identity()?),
                     row.title.clone(),
                     row.body.clone(),
                     vec![],
@@ -2947,10 +2966,7 @@ impl api::Guest for Mod {
             legacy_pending: board.legacy_pending,
             legacy_updating: !board.direct_bridges,
             legacy_issue: board.legacy_issue,
-            triage_voice: format!(
-                "agent:{}",
-                caller::self_identity().map_err(|_| "caller_unavailable".to_string())?
-            ),
+            triage_voice: agent_voice(&own_identity()?),
         })
     }
     async fn set_lens(board: String, lens: api::Lens) -> Result<(), String> {
@@ -3051,7 +3067,7 @@ impl api::Guest for Mod {
     async fn use_triage_values(board: String) -> Result<(), String> {
         require_page()?;
         let mut board = self::board(&board)?;
-        let self_mod = caller::self_identity().map_err(|_| "caller_unavailable".to_string())?;
+        let self_mod = own_identity()?;
         let lens = legacy_lens();
         for subject in board.legacy_priors.clone() {
             let old = ranking::inspect(board.ranking.clone(), subject.clone(), lens.clone())
@@ -3153,7 +3169,7 @@ impl api::Guest for Mod {
         let board = self::board(&board)?;
         let profile = board.comparer_profile.ok_or("comparer_disabled")?;
         let rank_lens = ranking_lens(&lens);
-        let taker = format!("agent:local/ranking/comparer-{profile}/{profile}");
+        let taker = ranking_adapter::comparer_voice(&board.ranking, &profile).await?;
         let item_count = board.items.iter().filter(|item| !item.gone).count();
         let all_pairs = item_count.saturating_mul(item_count.saturating_sub(1)) / 2;
         let limit = u32::try_from(all_pairs).unwrap_or(u32::MAX).max(20);
@@ -3178,7 +3194,7 @@ impl api::Guest for Mod {
         };
         ranking::role_turn(
             board.ranking.to_owned(),
-            format!("comparer-{profile}"),
+            ranking_adapter::comparer_role(&profile),
             profile.to_owned(),
             rank_lens.to_owned(),
             Some(pair.id.clone()),
@@ -3245,11 +3261,44 @@ fn run_ready<F: Future>(future: F) -> F::Output {
     }
 }
 
+// F-ITM-1, F-ITM-6, F-TOP-4: installed identity owns the kinds and voice.
+#[cfg(test)]
+#[test]
+fn s652_ac1_installed_name_owns_kinds_and_voice() {
+    assert_eq!(
+        item_kind("publisher/triage"),
+        "publisher/triage#triage.item"
+    );
+    assert_eq!(
+        proposal_kind("publisher/triage"),
+        "publisher/triage#triage.proposal"
+    );
+    assert_eq!(agent_voice("publisher/triage"), "agent:publisher/triage");
+    assert_eq!(item_kind("local/triage"), "local/triage#triage.item");
+}
+
+// F-TOP-4: a failed identity read prevents either declaration before provider I/O.
+#[cfg(test)]
+#[test]
+fn s652_ac3_failed_identity_declares_nothing() {
+    let called = std::cell::Cell::new(false);
+    let result = run_ready(declare_owned_kinds(
+        Err("caller_unavailable".into()),
+        |_, _| {
+            called.set(true);
+            std::future::ready(Ok(()))
+        },
+    ));
+    assert_eq!(result, Err("caller_unavailable".into()));
+    assert!(!called.get());
+}
+
 #[cfg(test)]
 #[test]
 fn s629_ac4_f_top_4_old_confirmed_prior_keeps_its_value_source() {
     let value = br#"{"per_mille":500,"label":"rating score","source":"local/triage: rating scores@1 scale:7"}"#;
     assert!(old_prior_source(value, "scale:7", "local/triage"));
+    assert!(!old_prior_source(value, "scale:7", "publisher/triage"));
     assert!(!old_prior_source(value, "scale:8", "local/triage"));
 }
 

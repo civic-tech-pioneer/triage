@@ -13,7 +13,6 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from regress_S345_triage_item_read import call, check_pins, page_url, serve
-from provider_pins import pins
 
 SPACE = 'overlap'
 PLAN = ''.join(f'- Item {n}\n' for n in range(25))
@@ -48,7 +47,6 @@ def ok(preview, package, name, args):
 
 def main():
     check_pins()
-    assert pins()['ranking'] == '0c5b227e246cb95daeb2b59ffe38519bf7b31299', 'F-ITM-2: ranking scoped-write and direct-state pin'
     with tempfile.TemporaryDirectory(prefix='triage-s538-get-') as directory:
         tmp = Path(directory)
         env = dict(os.environ, WATANE_HOME=str(tmp / 'home'))

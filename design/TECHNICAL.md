@@ -74,9 +74,29 @@ source ─► items ─► rating scale (importance, urgency, effort, holds up) 
                                                      rating "holds up"
 ```
 
+Owned item and proposal kinds are `<installed triage identity>#triage.item` and
+`<installed triage identity>#triage.proposal`; the draft proposal voice is
+`agent:<installed triage identity>`. Triage obtains that identity through one
+helper wrapping `caller.self-identity`, never from its caller and never with a
+`local/` fallback. Ranking supplies a comparer role voice through
+`role-voice(ranking, role, profile)`; triage refuses a provider without that call.
+Watane checks the compiled async call link when the mods are installed. If Ranking lacks
+`role-voice`, installation refuses the incompatible link with `NoFunction` and a
+`missing provider export …role-voice` diagnostic; it does not install a board
+that could guess the voice. If a link becomes unavailable during a later call,
+triage returns `ranking_role_voice_unavailable` and the page asks the person to
+update Ranking.
+A local install keeps its byte-identical old names and does not rewrite records. The board returns
+`triage-voice` for its own `agent` voice; Rating reports carried rows as its
+provider voice ending in `/for:<triage identity>`. The page matches that suffix
+from triage's own name while displaying Rating's full returned voice. Rating's
+stored answer source is `caller:<triage identity>; deliberation answer@1
+<question>`; the page matches that complete source and the carried question
+before linking it.
+
 The capabilities never read each other. Triage states carried values through
 ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers
-name the immediate caller as `local/triage`. The score source is
+name the immediate caller from the host's `caller.self-identity`. A failed read refuses the dependent call. The score source is
 `rating scores@1 <scale>` and the answer source is `deliberation answer@1
 <question>`. These values count at once and stay outside people-only. A
 person's own stated value on the same item wins under people-first:
@@ -421,8 +441,9 @@ Main's 0.166 s includes confirmation of a score draft, while its prior remains a
 Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
 
 - **Ranking close pairs on the board (#189).** The pinned ranking counts a taker's
-  own comparisons for coverage. Triage uses taker `triage` and makes no comparisons
-  in that voice, so its worklist offers only ranking `cover` rows. The board does
+  own comparisons for coverage. Triage's worklist still selects with taker `triage`,
+  while its configured comparer uses ranking's `role-voice` to select and answer pairs.
+  Triage makes no comparisons as the worklist taker, so its worklist offers only ranking `cover` rows. The board does
   not show ranking's personal review questions. F-AGT-3's close-pair outcome waits
   for a provider call that can count the person's comparisons without exposing
   those questions to another mod.
@@ -465,7 +486,7 @@ Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
   of triage's item kind only once their scale and ranking exist, so on a home where no board
   was made before, the second attempt asks for those reads (three attempts in all). A new
   space on a used home needs one round. So the Attitudes page
-  shows ranking's and rating's read of `local/triage#triage.item` only in the second
+  shows ranking's and rating's read of `<installed triage identity>#triage.item` only in the second
   round; there it can be approved (#60, checked by
   `tests/regress_S345_triage_item_read.py`).
 - **The page links to one question.** Tested rows and cruxes link to Deliberation
@@ -476,7 +497,7 @@ Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
 Realises: –  the questions the human answers.
 
 - **Q1 Bridge voice under a lens.** Settled for this slice: the bridge is
-  the provider's `agent` voice for `local/triage`. People-only leaves it out;
+  the provider's `agent` voice for triage's installed identity. People-only leaves it out;
   people-first prefers the person's own value. The bridge reads under the
   board's saved lens as before.
 

@@ -2,7 +2,6 @@
 import json
 import os
 import signal
-import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -15,29 +14,19 @@ PROVIDERS = Path(os.environ.get('S652_PROVIDERS', ROOT.parent))
 RUNNER = PROVIDERS / 'attitudes/runner/target/debug/attitudes-release-runner'
 FOLDERS = [PROVIDERS / 'agentic-harness/mock', *[PROVIDERS / name for name in
            ('attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'gateway', 'vault')], ROOT]
+OLD_TRIAGE = None
 @contextmanager
 def built_inputs():
-    """Use pinned builds, or stage and build them with the existing local proof harness."""
+    """Build the pinned runner and stage the provider stack with the local proof harness."""
     global FOLDERS
-    with tempfile.TemporaryDirectory(prefix='triage-s652-runner-', dir=ROOT.parent) as runner_work:
-        runner_src = Path(runner_work) / 'runner'
-        shutil.copytree(PROVIDERS / 'attitudes/runner', runner_src,
-                        ignore=shutil.ignore_patterns('target', '.git'))
-        with (ROOT / 'proof/S652_runner.patch').open('rb') as patch:
-            subprocess.run(['patch', '-p1', '-d', str(runner_src)], stdin=patch, check=True)
-        runner_env = dict(os.environ, CARGO_TARGET_DIR=str(PROVIDERS / 'attitudes/runner/target'))
-        subprocess.run(['cargo', 'build', '--manifest-path', str(runner_src / 'Cargo.toml'), '--locked'],
-                       env=runner_env, check=True)
-        with built_mods():
-            yield
+    subprocess.run(['cargo', 'build', '--manifest-path', str(PROVIDERS / 'attitudes/runner/Cargo.toml'), '--locked'], check=True)
+    with built_mods():
+        yield
 
 
 @contextmanager
 def built_mods():
-    global FOLDERS
-    if all((folder / 'logic.wasm').is_file() for folder in FOLDERS) and not os.getenv('S652_FORCE_STAGE'):
-        yield
-        return
+    global FOLDERS, OLD_TRIAGE
     import sys
     sys.path.insert(0, str(ROOT / 'tests'))
     from regress_S345_triage_item_read import check_pins, serve
@@ -53,6 +42,15 @@ def built_mods():
                    ('attitudes', 'rating', 'ranking', 'deliberation', 'system-one', 'gateway', 'vault')],
                    temporary / 'triage']
         assert all((folder / 'logic.wasm').is_file() for folder in FOLDERS), FOLDERS
+        old_source = Path(os.environ['TRIAGE_MAIN_DIR']).resolve()
+        old = temporary / 'triage-main'
+        from regress_S345_triage_item_read import copy_mod
+        copy_mod(old_source, old)
+        (old / '.watane-dev.json').write_text((temporary / 'triage/.watane-dev.json').read_text())
+        subprocess.run(['watane-dev', 'test', '--json', '--dir', str(old)], env=env,
+                       capture_output=True, check=True, timeout=300)
+        assert (old / 'logic.wasm').is_file(), old
+        OLD_TRIAGE = old
         yield
 
 
@@ -60,9 +58,13 @@ LENS = {'population': 'both'}
 SPACE = 's652-published'
 
 
-def start(mode):
-    process = subprocess.Popen([str(RUNNER), '--identity', mode, *map(str, FOLDERS)],
-                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def start(mode, home, folders=None):
+    command = [str(RUNNER), '--identity', mode, '--home', str(home), '--port', '0']
+    if mode == 'per-mod':
+        command.append('--pick-providers')
+    command.extend(map(str, folders if folders is not None else FOLDERS))
+    process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, text=True)
     line = process.stdout.readline()
     if not line:
         raise RuntimeError(f'runner exited: {process.stderr.read()}')
@@ -126,13 +128,15 @@ def script(ready, mods, profile, subject, answer):
     ok(ready, mods['agent'], 'script.allow', {'client': mods['attitudes']['identity'], 'profile': profile})
 
 
-def capture(ready, mods, tested_subject):
-    """Screenshots of the live published page at both requested widths."""
+def check_page(ready, mods, tested_subject, expected_voice):
+    """Check the live published page at both widths; capture only on request."""
     from playwright.sync_api import sync_playwright
+    screenshots = os.getenv('S652_SCREENSHOTS') == '1'
     out = ROOT / 'proof/S652'
-    out.mkdir(exist_ok=True)
+    if screenshots:
+        out.mkdir(exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path='/usr/bin/chromium',
+        browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE') or None,
             args=['--no-sandbox', '--host-resolver-rules=MAP *.localhost 127.0.0.1'])
         try:
             for width in (375, 1280):
@@ -143,13 +147,21 @@ def capture(ready, mods, tested_subject):
                 score = page.get_by_label('Alpha: importance')
                 score.select_option('7000')
                 page.locator('.items [role="status"]').wait_for(timeout=30000)
-                page.locator('.grid > .panel').nth(1).screenshot(path=str(out / f'rating-{width}.png'), animations='disabled')
-                page.locator('.order').screenshot(path=str(out / f'order-{width}.png'), animations='disabled')
+                if screenshots:
+                    page.locator('.grid > .panel').nth(1).screenshot(path=str(out / f'rating-{width}.png'), animations='disabled')
+                    page.locator('.order').screenshot(path=str(out / f'order-{width}.png'), animations='disabled')
                 page.locator(f'[id="ratings-{tested_subject}"]').click()
-                page.locator('.row-detail a').first.wait_for(timeout=30000)
-                page.locator('.row-detail').first.screenshot(path=str(out / f'voice-detail-{width}.png'), animations='disabled')
+                source = page.locator('.row-detail a').filter(has_text='from triage: deliberation').first
+                source.wait_for(timeout=30000)
+                assert 'question=' in source.get_attribute('href'), source.get_attribute('href')
+                assert expected_voice in page.locator('.row-detail').first.inner_text()
+                if screenshots:
+                    page.locator('.row-detail').first.screenshot(path=str(out / f'voice-detail-{width}.png'), animations='disabled')
+                before = page.locator('.order li[data-subject]').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
                 page.reload()
                 page.locator('.order li').first.wait_for(timeout=30000)
+                after = page.locator('.order li[data-subject]').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')
+                assert after == before, (before, after)
                 assert page.get_by_label('Alpha: importance').count() == 1
                 context.close()
         finally:
@@ -157,7 +169,12 @@ def capture(ready, mods, tested_subject):
 
 
 def exercise(mode):
-    process, ready, mods = start(mode)
+    with tempfile.TemporaryDirectory(prefix=f'triage-s652-{mode}-', dir=ROOT.parent) as name:
+        return exercise_in_home(mode, Path(name))
+
+
+def exercise_in_home(mode, home):
+    process, ready, mods = start(mode, home)
     try:
         triage_name = mods['triage']['identity']
         ranking_name = mods['ranking']['identity']
@@ -235,22 +252,110 @@ def exercise(mode):
                    and 'deliberation answer@1' in row['source'] for row in details), details  # F-TOP-4
         assert current['triage-voice'] == f'agent:{triage_name}'
         assert view(ready, mods, board)['items'] == current['items']  # saved board reads the same
-        process.send_signal(signal.SIGUSR1)
-        restarted = json.loads(process.stdout.readline())
-        assert restarted == {'restarted': True, 'port': ready['port']}, restarted
-        after_restart = view(ready, mods, board)
+        stop(process)
+        process = None
+        process, restarted, restarted_mods = start(mode, home)
+        assert {name: mod['identity'] for name, mod in restarted_mods.items()} == {
+            name: mod['identity'] for name, mod in mods.items()}
+        assert all(mod['change'] == 'unchanged' for mod in restarted_mods.values()), restarted_mods
+        after_restart = view(restarted, restarted_mods, board)
         assert after_restart['items'] == current['items']
         assert after_restart['order'] == current['order']
         assert after_restart['tested'] == current['tested']  # F-ITM-1, F-TOP-2: host restart kept the board
         if mode == 'per-mod':
-            capture(ready, mods, tested['subject'])
+            voice = next(row['voice'] for row in details if row['state'] == 'stated'
+                         and row['voice'].endswith(f'/for:{triage_name}'))
+            check_page(restarted, restarted_mods, tested['subject'], voice)
         print(f'{mode}: {triage_name}, {ranking_name}, board {board}, pair {pair}')
         return ready, mods
     finally:
-        stop(process)
+        if process is not None and process.poll() is None:
+            stop(process)
+
+
+def kept_local_board():
+    """A board written by current main's local triage survives an update on one home."""
+    assert OLD_TRIAGE is not None
+    with tempfile.TemporaryDirectory(prefix='triage-s652-kept-', dir=ROOT.parent) as name:
+        home = Path(name)
+        process, ready, mods = start('local', home, [*FOLDERS[:-1], OLD_TRIAGE])
+        try:
+            args = {'space': 's652-kept', 'source': 'before.md',
+                    'markdown': '- Repair bridge\n- Restore lights\n',
+                    'rater-profile': 'careful', 'comparer-profile': 'careful', 'deliberation-roles': []}
+            for _ in range(10):
+                result = call(ready, mods['triage'], 'api.open-board', args)
+                if 'ok' in result:
+                    break
+                assert result == {'err': 'not_granted'}, result
+                for row in ok(ready, mods['attitudes'], 'owner.access', {'space': 's652-kept'}):
+                    ok(ready, mods['attitudes'], 'owner.approve', {'space': 's652-kept',
+                       'identity': row['identity'], 'reads': row['declared-reads'], 'writes': row['declared-writes']})
+            board = result['ok']
+            for _ in range(10):
+                if ok(ready, mods['triage'], 'api.continue-import', {'board': board}):
+                    break
+            before = view(ready, mods, board)
+            assert len(before['items']) == 2, before
+            items = [row['subject'] for row in before['items']]
+            for role in ok(ready, mods['attitudes'], 'api.roles', {'space': 's652-kept'}):
+                ok(ready, mods['attitudes'], 'owner.enable-role', {'space': 's652-kept',
+                    'identity': role['identity'], 'name': role['name'], 'enabled': True})
+            dimension = next(row['id'] for row in before['dimensions'] if row['name'] == 'importance')
+            assert call(ready, mods['triage'], 'api.run-rater', {'board': board,
+                'subject': items[0], 'dimension': dimension}) == {'err': 'refused'}
+            todos = ok(ready, mods['attitudes'], 'api.current', {'space': 's652-kept',
+                'kinds': [f"{mods['rating']['identity']}#rating.todo"], 'subjects': None})
+            assert todos, todos
+            script(ready, mods, 'careful', agent_input(ready, mods, todos[0]['subject']), '8')
+            ok(ready, mods['triage'], 'api.run-rater', {'board': board,
+                'subject': items[0], 'dimension': dimension})
+            before = view(ready, mods, board)
+            voice = ok(ready, mods['ranking'], 'api.role-voice',
+                {'ranking': before['ranking'], 'role': 'comparer-careful', 'profile': 'careful'})
+            pairs = ok(ready, mods['ranking'], 'api.next-pairs', {'ranking': before['ranking'],
+                'lens': {'voices': [], 'basis': 'both', 'weights': []}, 'taker': voice, 'count': 20})
+            assert pairs, pairs
+            script(ready, mods, 'careful', agent_input(ready, mods, pairs[0]['id']), 'a')
+            ok(ready, mods['triage'], 'api.run-comparer', {'board': board, 'lens': LENS, 'skip': []})
+            for _ in range(10):
+                tested = call(ready, mods['triage'], 'api.test-top', {'board': board})
+                if 'ok' in tested:
+                    break
+                assert tested == {'err': 'not_granted'}, tested
+                for row in ok(ready, mods['attitudes'], 'owner.access', {'space': 's652-kept'}):
+                    ok(ready, mods['attitudes'], 'owner.approve', {'space': 's652-kept',
+                       'identity': row['identity'], 'reads': row['declared-reads'], 'writes': row['declared-writes']})
+            before = view(ready, mods, board)
+            assert before['tested'], before
+            question = next(row for row in ok(ready, mods['deliberation'], 'api.list', {'space': 's652-kept'})
+                            if row['id'] == before['tested'][0]['question'])
+            draft = ok(ready, mods['deliberation'], 'api.stance', {'space': 's652-kept',
+                'node': question['roots'][0], 'per-mille': 700, 'basis': 'opinion', 'mode': 'draft'})
+            ok(ready, mods['attitudes'], 'owner.confirm', {'space': 's652-kept',
+                'decisions': [{'id': draft, 'action': 'confirm', 'value': None}]})
+            ok(ready, mods['triage'], 'api.test-top', {'board': board})
+            before = view(ready, mods, board)
+            assert before['order'] and before['ratings'] and before['carried'], before
+            stop(process)
+            process = None
+            process, restarted, updated = start('local', home)
+            assert updated['triage']['change'] == 'update', updated['triage']
+            assert all(row['change'] == 'unchanged' for name, row in updated.items() if name != 'triage'), updated
+            assert updated['triage']['identity'] == mods['triage']['identity'] == 'local/triage'
+            after = view(restarted, updated, board)
+            assert after['items'] == before['items'], (before, after)
+            assert after['order'] == before['order'], (before, after)
+            assert after['ratings'] == before['ratings'], (before, after)
+            assert after['carried'] == before['carried'], (before, after)
+            print(f'local kept board: {board}, order and carried values retained')
+        finally:
+            if process is not None and process.poll() is None:
+                stop(process)
 
 
 if __name__ == '__main__':
     with built_inputs():
         exercise('shared')
         exercise('per-mod')
+        kept_local_board()

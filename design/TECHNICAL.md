@@ -8,8 +8,8 @@ three capabilities through their interfaces, carries values between them
 
 Realises: –  the split of ownership between triage and the capabilities it calls (V4).
 
-Triage is a `watane:host@0.2.0` mod: its world imports the 0.2.0 host,
-rating 0.3.0 and the 0.2.0 interfaces of attitudes, ranking, deliberation and agent sessions,
+Triage is a `mods:triage@0.3.0` mod on `watane:host@0.2.0`: its world imports the 0.2.0 host,
+rating 0.3.1, attitudes 0.2.1, ranking 0.2.1, deliberation 0.2.1 and agent sessions 0.2.0,
 from the provider set pinned in section 6. Its calls
 are async.
 

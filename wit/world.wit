@@ -1,4 +1,4 @@
-package mods:triage@0.2.0;
+package mods:triage@0.3.0;
 
 /// The board composes rating, ranking and deliberation without computing their aggregates.
 interface api {
@@ -57,14 +57,14 @@ world triage {
   import watane:host/caller@0.2.0;
   import wasi:clocks/system-clock@0.3.0;
   import wasi:clocks/monotonic-clock@0.3.0;
-  import mods:attitudes/api@0.2.0;
+  import mods:attitudes/api@0.2.1;
   import mods:agent/sessions@0.2.0;
-  import mods:rating/api@0.3.0;
-  export mods:rating/changes@0.3.0;
-  import mods:ranking/api@0.2.0;
-  export mods:ranking/changes@0.2.0;
-  import mods:deliberation/api@0.2.0;
-  export mods:deliberation/changes@0.2.0;
+  import mods:rating/api@0.3.1;
+  export mods:rating/changes@0.3.1;
+  import mods:ranking/api@0.2.1;
+  export mods:ranking/changes@0.2.1;
+  import mods:deliberation/api@0.2.1;
+  export mods:deliberation/changes@0.2.1;
   import changes;
   export api;
 }

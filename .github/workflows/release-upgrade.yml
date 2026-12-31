@@ -1,0 +1,43 @@
+# S658: preserve published local homes and check the publisher install on real binaries.
+name: release upgrade
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  published-upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: triage
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out release provider set
+        run: python3 triage/scripts/provider_pins.py "$GITHUB_WORKSPACE"
+      - name: Install watane-dev
+        env:
+          WATANE_VERSION: 0.2.0
+          WATANE_SHA256: 4c96781a9c88bc3dfa56696dcef1fea3f3130f13dde118fee3573a761cbb9d68
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          a=watane-$WATANE_VERSION-x86_64-unknown-linux-gnu
+          u=https://github.com/civic-tech-pioneer/watane/releases/download/v$WATANE_VERSION
+          curl -fsSL --retry 3 -O "$u/$a.tar.gz"
+          echo "$WATANE_SHA256  $a.tar.gz" | sha256sum --check -
+          tar xzf "$a.tar.gz"
+          echo "$RUNNER_TEMP/$a/bin" >> "$GITHUB_PATH"
+          rustup target add wasm32-wasip2 wasm32-wasip3
+          rustup target add wasm32-wasip2 wasm32-wasip3 --toolchain stable
+      - name: Install browser probe
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
+        working-directory: triage
+      - name: Old homes and each update
+        run: python3 tests/release_upgrade.py
+        working-directory: triage

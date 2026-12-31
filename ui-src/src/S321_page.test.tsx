@@ -25,7 +25,7 @@ it('ac2_successful_later_refresh_clears_unavailable_failure', async () => {
 });
 it('ac3_role_conflict_has_actionable_words', async () => {
   const { host, dispose } = mount(async name => name === 'api.get' ? { err: 'role_conflict' } : { ok: null });
-  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('another profile'));
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('another agent profile'));
   expect(host.querySelector('[role=alert]')?.textContent).not.toContain('role_conflict'); dispose();
 });
 it('regress_S321_run_error_survives_background_refresh', async () => {
@@ -52,6 +52,8 @@ it('regress_S321_role_conflict_names_the_profile', async () => {
   const text = host.querySelector('[role=alert]')?.textContent ?? '';
   expect(text).not.toContain('Finish that run');
   expect(text.toLowerCase()).toContain('profile');
+  expect(text).toContain('another space');
+  expect(text).toContain('Use that profile');
   dispose();
 });
 it('regress_S321_unselected_lens_follows_rating_and_external_choice', async () => {

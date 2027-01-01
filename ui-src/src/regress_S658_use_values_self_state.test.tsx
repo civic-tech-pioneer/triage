@@ -34,3 +34,23 @@ it('regress_S658_use_values_asks_to_state_as_you', async () => {
   expect(host.textContent).not.toContain('Access not granted yet');
   dispose();
 });
+
+it('regress_S658_test_top_asks_deliberation_to_state_as_you', async () => {
+  localStorage.setItem('triage-board', board.id);
+  const call = vi.fn(async (name: string) => {
+    if (name === 'api.list-boards') return { ok: [{ id: 'b', space: 's', source: 'plan.md' }] };
+    if (name === 'api.continue-import') return { ok: true };
+    if (name === 'api.get') return { ok: structuredClone(board) };
+    if (name === 'api.test-top') return { err: 'self_state_not_granted' };
+    return { ok: null };
+  });
+  window.watane = { call, on: vi.fn() } as typeof window.watane;
+  const host = document.createElement('div'); document.body.append(host);
+  const dispose = render(() => <App />, host);
+  await vi.waitFor(() => expect(host.textContent).toContain('Top, tested'));
+  (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Test the top') as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: 'b' }));
+  await vi.waitFor(() => expect(host.textContent).toContain("Deliberation can't state as you yet"));
+  expect(host.querySelector('a[href*="attitudes"]')).not.toBeNull();
+  dispose();
+});

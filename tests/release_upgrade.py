@@ -447,6 +447,12 @@ def post_upgrade_actions(paths, home):
             'refused action changed a rating', denied)
         access = {entry['identity']: entry for entry in served.ok(
             ready, attitudes, 'owner.access', {'space': SPACE})}
+        # regress: the older-home line names "Let it state as you" for Deliberation;
+        # Attitudes offers that only to an approved writer.
+        deliberation = access[row(ready, 'deliberation')['identity']]
+        assert deliberation['approved-writes'], (
+            'older home: Deliberation needs its access approved, not "Let it state as you"',
+            deliberation)
         assert all(row(ready, provider)['identity'] not in served.ok(
             ready, attitudes, 'owner.self-state-access', {'space': SPACE})
             for provider in ('rating', 'ranking')), 'old home already allowed state as you'

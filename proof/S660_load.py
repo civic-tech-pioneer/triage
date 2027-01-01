@@ -102,6 +102,11 @@ def main():
                 started = time.perf_counter()
                 ok(preview, 'api.get', {'board': board, 'lens': LENS})
                 quiet_before.append(round(time.perf_counter() - started, 2))
+            equal_before = host_counts(preview)
+            ok(preview, 'api.bridge', {'board': board, 'lens': LENS})
+            equal_after = host_counts(preview)
+            if os.environ.get('S660_TRACE_DELIVERIES') == '1':
+                assert equal_after == equal_before, (equal_before, equal_after)  # F-RNK-4: an equal set emits nothing.
             reads, done = [], threading.Event()
             rated, relation_seen = [], []
 

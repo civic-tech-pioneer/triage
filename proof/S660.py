@@ -145,13 +145,15 @@ def check_change_cost(preview):
     assert sum(row['score'] is not None for row in view(preview, board)['ratings']) == 40  # F-RNK-4: a fully scored board.
     settled(preview, board, frame['ranking'], ids[38],
         lambda current, part: part['unlocked-value'] > 0)
+    before_unrelated = [row['subject'] for row in view(preview, board)['order'] if row['subject'] != ids[38]]
     before = triage_prior_sequences(preview, frame['ranking'], ids)
     started = time.perf_counter()
     retry(preview, 'api.set-blocker', {'board': board, 'blocker': ids[38],
         'blocked': ids[39], 'present': False})
     replied = time.perf_counter() - started
-    _, part, row = settled(preview, board, frame['ranking'], ids[38],
+    after_frame, part, row = settled(preview, board, frame['ranking'], ids[38],
         lambda current, value: value['unlocked-value'] == 0)
+    assert [entry['subject'] for entry in after_frame['order'] if entry['subject'] != ids[38]] == before_unrelated  # F-RNK-4: a relation never demotes any nonblocker.
     settled_time = time.perf_counter() - started
     after = triage_prior_sequences(preview, frame['ranking'], ids)
     changed = [subject for subject in ids if before[subject] != after[subject]]

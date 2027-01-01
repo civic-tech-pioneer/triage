@@ -5138,6 +5138,36 @@ mod s294_worklist_tests {
 mod s660_unlocked_tests {
     use super::*;
 
+    fn score(board: &Board, subject: &str, value: f64, cost: f64) -> rating::ScoreRow {
+        rating::ScoreRow {
+            subject: subject.into(),
+            score: Some(value / cost),
+            override_value: None,
+            place: None,
+            value: Some(value),
+            factor: None,
+            cost: Some(cost),
+            parts: Vec::new(),
+            missing: Vec::new(),
+            splits: Vec::new(),
+            divergences: Vec::new(),
+            quadrant: None,
+            lens: rating_lens(&board_lens(board)),
+        }
+    }
+
+    fn board_with(subjects: &[&str]) -> Board {
+        Board {
+            effort_scale: true,
+            scale: "scale:1".into(),
+            items: subjects.iter().map(|subject| Item {
+                key: (*subject).into(), subject: (*subject).into(), title: (*subject).into(),
+                body: String::new(), link: String::new(), gone: false,
+            }).collect(),
+            ..Board::default()
+        }
+    }
+
     #[test]
     fn ac1_f_rnk_4_diamond_is_order_independent_and_counts_once() {
         let links = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")];
@@ -5158,5 +5188,93 @@ mod s660_unlocked_tests {
         assert_eq!(unlocked_value("a", &links[..1], &values), 9000); // F-RNK-4
         assert_eq!(unlocked_prior(3000, 9000, 3000), 800); // F-RNK-4
         assert_eq!(unlocked_prior(3000, 0, 3000), 500); // F-RNK-4
+    }
+
+    #[test]
+    fn s660_f_out_2_shown_ratio_keeps_unlocked_value_above_nine() {
+        let links = [("a", "b"), ("a", "c")];
+        let values = BTreeMap::from([("a", 3000), ("b", 9000), ("c", 9000)]);
+        let unlocked = unlocked_value("a", &links, &values);
+        assert_eq!(shown_ratio(3000, unlocked, None, 3000), 7.0); // F1.1: no clamp at 9.
+        assert_eq!(unlocked_prior(weighted_value(3000, unlocked, None), 0, 3000), 875);
+    }
+
+    #[test]
+    fn s660_f_rnk_4_relations_move_only_the_blockers_priors() {
+        let mut board = board_with(&["a", "b", "c"]);
+        let scores = [score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0),
+            score(&board, "c", 5.0, 2.0)];
+        let (before, _, _, _) = desired_agent_set(&board, &scores);
+        board.blockers.insert(("a".into(), "b".into()), Blocker {
+            blocker: "a".into(), blocked: "b".into(), by: "agent".into(), at: 1,
+        });
+        let (after, preferences, _, _) = desired_agent_set(&board, &scores);
+        assert!(preferences.is_empty()); // F-RNK-4: no relation preference demotes b.
+        assert_eq!(after[0].per_mille, 800);
+        assert_eq!(after[1..].iter().map(|row| (&row.subject, row.per_mille)).collect::<Vec<_>>(),
+            before[1..].iter().map(|row| (&row.subject, row.per_mille)).collect::<Vec<_>>()); // F-RNK-4: every nonblocker keeps its own prior.
+        assert_eq!(after[0].label, "rating score"); // F-TOP-4: exact provenance remains.
+        assert_eq!(after[0].source, "rating scores@1 scale:1");
+    }
+
+    #[test]
+    fn s660_p1_1_done_item_keeps_own_prior_but_adds_no_unlocked_value() {
+        let mut board = board_with(&["a", "b"]);
+        board.blockers.insert(("a".into(), "b".into()), Blocker {
+            blocker: "a".into(), blocked: "b".into(), by: "page".into(), at: 1,
+        });
+        board.statuses.insert("b".into(), ItemStatus { value: "done".into(), by: "page".into(), at: 2 });
+        let (priors, _, _, _) = desired_agent_set(&board,
+            &[score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0)]);
+        assert_eq!(priors.len(), 2); // P1.1: b retains its own prior.
+        assert_eq!(priors[0].per_mille, 500); // F-RNK-4: done b adds zero to a.
+    }
+
+    #[test]
+    fn s660_p1_6_prior_cap_names_every_omitted_subject_in_fixed_order() {
+        let names: Vec<_> = (0..1030).map(|n| format!("item:{n:04}")).collect();
+        let refs: Vec<_> = names.iter().map(String::as_str).collect();
+        let board = board_with(&refs);
+        let scores: Vec<_> = refs.iter().map(|name| score(&board, name, 3.0, 3.0)).collect();
+        let (priors, preferences, _, omitted) = desired_agent_set(&board, &scores);
+        assert!(preferences.is_empty());
+        assert_eq!(priors.len(), 1024);
+        assert_eq!(priors[0].subject, "item:0000");
+        assert_eq!(priors[1023].subject, "item:1023");
+        assert_eq!(omitted, 6); // P1.6: the notice counts cut priors.
+    }
+
+    #[test]
+    fn s660_p1_8_override_unrated_and_gone_do_not_gain_unlocked_value() {
+        let mut board = board_with(&["a", "b", "c"]);
+        board.blockers.insert(("a".into(), "b".into()), Blocker {
+            blocker: "a".into(), blocked: "b".into(), by: "page".into(), at: 1,
+        });
+        let mut override_a = score(&board, "a", 3.0, 3.0);
+        override_a.override_value = Some(2500);
+        let mut unrated_c = score(&board, "c", 5.0, 2.0);
+        unrated_c.score = None;
+        board.items[1].gone = true;
+        let (priors, _, _, _) = desired_agent_set(&board,
+            &[override_a, score(&board, "b", 9.0, 3.0), unrated_c]);
+        assert_eq!(priors.len(), 1); // P1.8: gone and unrated get no prior.
+        assert_eq!(priors[0].per_mille, effort_prior_milli(1.0, Some(2500))); // F-RNK-4: person's override stays theirs.
+    }
+
+    #[test]
+    fn s660_f1_2_waiting_pass_runs_even_after_first_pass_fails() {
+        let attempts = std::cell::Cell::new(0);
+        let result = run_ready(run_board_passes("s660-error-rerun", || {
+            attempts.set(attempts.get() + 1);
+            if attempts.get() == 1 {
+                assert_eq!(run_ready(run_board_passes("s660-error-rerun", ||
+                    std::future::ready(Ok(())))), Ok(()));
+                std::future::ready(Err("conflict".into()))
+            } else {
+                std::future::ready(Ok(()))
+            }
+        }));
+        assert_eq!(result, Ok(()));
+        assert_eq!(attempts.get(), 2); // F1.2: a waiting change is not dropped by conflict.
     }
 }

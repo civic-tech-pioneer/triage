@@ -44,6 +44,47 @@ def host_counts(preview):
                 'event delivery limit reached')) for line in lines))
 
 
+def ranking_rows(preview, ranking):
+    result = call(preview, 'ranking', 'api.standings', {'ranking': ranking,
+        'lens': {'voices': [], 'basis': 'both', 'weights': []}, 'k': 40})
+    assert 'ok' in result, result
+    return {row['subject']: row for row in result['ok']}
+
+
+def score_rows(preview, scale):
+    result = call(preview, 'rating', 'api.scores', {'scale': scale,
+        'lens': {'population': 'people-first', 'basis': 'both'}})
+    assert 'ok' in result, result
+    return {row['subject']: row for row in result['ok']}
+
+
+def reachable(start, links):
+    seen, pending = set(), [start]
+    while pending:
+        node = pending.pop()
+        for a, b in links:
+            if a == node and b != start and b not in seen:
+                seen.add(b)
+                pending.append(b)
+    return seen
+
+
+def oracle_prior(subject, scores, links, statuses):
+    row = scores[subject]
+    if row['score'] is None:
+        return None
+    active = [(a, b) for a, b in links if statuses.get(a) != 'done' and statuses.get(b) != 'done']
+    value = lambda target: int(scores[target]['value'] * 1000 + .5)
+    own = value(subject)
+    unlocked = 0 if statuses.get(subject) == 'done' or row['override-value'] is not None else sum(
+        value(target) for target in reachable(subject, active)
+        if scores[target]['score'] is not None and statuses.get(target) != 'done')
+    factor = int((row['factor'] or 1) * 1000 + .5)
+    cost = int((row['cost'] or 1) * 1000 + .5)
+    weighted = ((own + unlocked) * factor + 500) // 1000
+    return (weighted * 1000 + (weighted + cost) // 2) // (weighted + cost)
+
+
 def main():
     check_pins()
     rng = random.Random(660)
@@ -83,7 +124,7 @@ def main():
             for index, subject in enumerate(ids):
                 for name in ('importance', 'urgency', 'effort'):
                     milli = rng.randint(1 if name == 'effort' else 2, 9) * 1000
-                    if index == 4 and name == 'importance':
+                    if index == 39 and name == 'importance':
                         hot_milli = milli
                     ok(preview, 'api.rate', {'board': board, 'subject': subject, 'dimension': dims[name],
                                              'milli': milli})
@@ -109,21 +150,21 @@ def main():
                 assert equal_after == equal_before, (equal_before, equal_after)  # F-RNK-4: an equal set emits nothing.
             reads, done = [], threading.Event()
             rated, relation_seen = [], []
+            statuses = {}
+            live_edges = {(ids[a], ids[b]) for a, b in edges}
 
             def rate_hot():
                 started = time.perf_counter()
-                ok(preview, 'api.rate', {'board': board, 'subject': ids[4],
+                before = ranking_rows(preview, frame['ranking'])[ids[39]]['prior-milli']
+                ok(preview, 'api.rate', {'board': board, 'subject': ids[39],
                     'dimension': dims['importance'], 'milli': 9000 if hot_milli != 9000 else 2000})
-                rated.append(time.perf_counter() - started)
-
-            def watch_relation(started):
-                deadline = started + 10
-                while time.perf_counter() < deadline:
-                    rows = ok(preview, 'api.read-order', {'board': board})
-                    if ids[0] in next(row for row in rows if row['subject'] == ids[7])['blocked-by']:
-                        relation_seen.append(time.perf_counter() - started)
+                expected = oracle_prior(ids[39], score_rows(preview, frame['scale']), live_edges, statuses)
+                assert expected != before, (before, expected)
+                while time.perf_counter() - started < 5:
+                    if ranking_rows(preview, frame['ranking'])[ids[39]]['prior-milli'] == expected:
+                        rated.append(time.perf_counter() - started)
                         return
-                    time.sleep(.1)
+                    time.sleep(.05)
 
             def person():  # the person's page re-reads the board
                 while not done.is_set():
@@ -135,7 +176,6 @@ def main():
             reader = threading.Thread(target=person)
             reader.start()
             rate_thread = None
-            relation_thread = None
             duration = int(os.environ.get('S660_AGENT_SECONDS', '0'))
             writing_deadline = time.perf_counter() + duration
             index = 0
@@ -146,17 +186,30 @@ def main():
                         rate_thread = threading.Thread(target=rate_hot, daemon=True)
                         rate_thread.start()
                     if index == 20:
+                        pair = next(((ids[a], ids[b]) for a in range(5, 39) for b in range(a + 1, 40)
+                            if ids[b] not in reachable(ids[a], live_edges)
+                            and statuses.get(ids[a]) != 'done' and statuses.get(ids[b]) != 'done'), None)
+                        assert pair, 'a scored relation must add new reachable value'
+                        before = ranking_rows(preview, frame['ranking'])[pair[0]]['prior-milli']
                         started = time.perf_counter()
                         code, body = raw_tool(preview['mcp']['url'], preview['mcp']['token'], 'set-blocker',
-                            {'board': board, 'blocker': ids[0], 'blocked': ids[7], 'present': True})
+                            {'board': board, 'blocker': pair[0], 'blocked': pair[1], 'present': True})
                         assert code == 200 and body['result']['isError'] is False, (code, body)
-                        relation_thread = threading.Thread(target=watch_relation, args=(started,), daemon=True)
-                        relation_thread.start()
+                        live_edges.add(pair)
+                        expected = oracle_prior(pair[0], score_rows(preview, frame['scale']), live_edges, statuses)
+                        assert expected != before, (pair, before, expected)  # F1.6: relation changes the prior.
+                        while time.perf_counter() - started < 5:
+                            if ranking_rows(preview, frame['ranking'])[pair[0]]['prior-milli'] == expected:
+                                relation_seen.append(time.perf_counter() - started)
+                                break
+                            time.sleep(.05)
                     if index != 20:
+                        subject = ids[10 + index % 30]
+                        status = 'done' if index % 2 == 0 else 'none'
                         code, body = raw_tool(preview['mcp']['url'], preview['mcp']['token'], 'set-status',
-                            {'board': board, 'subject': ids[10 + index % 30],
-                             'status': 'done' if index % 2 == 0 else 'none'})
+                            {'board': board, 'subject': subject, 'status': status})
                         assert code == 200 and body['result']['isError'] is False, (index, code, body)
+                        statuses[subject] = status
                     time.sleep(.02)
                     index += 1
                 last_write = time.perf_counter()
@@ -166,8 +219,13 @@ def main():
                 reader.join()
             if rate_thread:
                 rate_thread.join(timeout=1)
-            if relation_thread:
-                relation_thread.join(timeout=1)
+            direct_scores = score_rows(preview, frame['scale'])
+            actual = call(preview, 'ranking', 'api.agent-set', {'ranking': frame['ranking']})
+            assert 'ok' in actual, actual
+            stated = {row['subject']: row['per-mille'] for row in actual['ok']['priors']}
+            expected = {subject: oracle_prior(subject, direct_scores, live_edges, statuses)
+                for subject in ids if direct_scores[subject]['score'] is not None}
+            assert stated == expected, (stated, expected)  # F1.6: direct Ranking read precedes any repairing Triage read.
             quiet_after = []
             for _ in range(3):
                 started = time.perf_counter()
@@ -193,6 +251,7 @@ def main():
             assert relation_seen and max(relation_seen) < 2, relation_seen
             if os.environ.get('S660_TRACE_DELIVERIES') == '1':
                 assert after_burst[0] > before_burst[0] > 0, (before_burst, after_burst)  # F-RNK-4: count actual host deliveries.
+            assert after_ratings[1] == after_relations[1] == after_reload[1] == after_import[1] == after_open[1]  # F1.6: setup never reaches the host limit.
             assert after_burst[1] == before_burst[1], (before_burst, after_burst)  # F-RNK-4: no delivery limit from the burst.
             print('regress_S660_agent_writes_starve_reads: ok', flush=True)
         finally:

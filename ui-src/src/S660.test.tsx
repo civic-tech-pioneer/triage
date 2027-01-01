@@ -168,6 +168,8 @@ it('s660_ac1_f_out_2_explains_both_parts_only_for_a_blocker', async () => {
   await vi.waitFor(() => expect(host.querySelector('.unlocked-parts')?.textContent).toBe('value 3.5 + unlocks 9.3')); // F-OUT-2: decimal parts
   data.dimensions = [{ id: 'value', name: 'importance' }];
   data.ratings[0]['unlocked-value'] = null;
+  emit({ type: 'event', function: 'board-changed' });
+  await vi.waitFor(() => expect(host.textContent).toContain('Unlocked value needs effort scores')); // F-OUT-2: older board hint.
   dispose();
 });
 
@@ -221,6 +223,22 @@ it('s660_ac5_f_rnk_1_open_page_recovers_without_the_last_event', async () => {
   const dispose = render(() => <App />, host);
   await vi.waitFor(() => expect(host.querySelector('.order li')?.getAttribute('data-subject')).toBe('a'));
   shown.order = [...shown.order].reverse(); shown['order-version'] = '2'; mark = '2';
-  await vi.waitFor(() => expect(host.querySelector('.order li')?.getAttribute('data-subject')).toBe('b'), { timeout: 2500 }); // F-RNK-1: no event arrived.
+  await vi.waitFor(() => expect(host.querySelector('.order li')?.getAttribute('data-subject')).toBe('b'), { timeout: 6500 }); // F-RNK-1: no event arrived.
+  dispose();
+});
+
+it('s660_r1_deputy8_quiet_page_waits_five_seconds_before_polling', async () => {
+  const { host, call, dispose } = mount();
+  await vi.waitFor(() => expect(host.querySelector('.order li')).not.toBeNull());
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  expect(call.mock.calls.filter(([name]) => name === 'api.order-version')).toHaveLength(0);
+  dispose();
+});
+
+it('s660_r1_deputy8_action_reads_order_version_at_once', async () => {
+  const { host, call, dispose } = mount();
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="Pin Alpha"]')).not.toBeNull());
+  (host.querySelector('[aria-label="Pin Alpha"]') as HTMLElement).click();
+  await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.order-version')).toBe(true), { timeout: 750 });
   dispose();
 });

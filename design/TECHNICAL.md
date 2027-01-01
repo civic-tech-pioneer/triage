@@ -143,7 +143,9 @@ person's own stated value on the same item wins under people-first:
   gives its host-provided mod identity only the "holds up" dimension to judge. A changed answer
   replaces its prior statement. It reads the answer and section 3's cruxes
   under deliberation's full lens. The dimension is added when the first answer
-  arrives; no ordinary rater role is configured for it.
+  arrives; no ordinary rater role is configured for it. An in-instance guard
+  prevents a Rating event from restating the same answer while its first
+  `rate-as` call is still awaiting a reply.
 
 **Opening.** After an import, on ranking's `order-changed`, and on
 `test-top`, triage takes the first three items of the order under the

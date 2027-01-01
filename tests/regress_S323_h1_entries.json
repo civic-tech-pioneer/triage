@@ -78,6 +78,22 @@
       },
       "standings": {
         "ok": []
+      },
+      "replace-agent-set": {
+        "ok": {
+          "stated": 0,
+          "retracted": 0,
+          "unchanged": 0
+        }
+      },
+      "agent-set": {
+        "ok": {
+          "priors": [],
+          "preferences": []
+        }
+      },
+      "order-version": {
+        "ok": 0
       }
     }
   },
@@ -149,7 +165,9 @@
           "legacy-updating": false,
           "legacy-issue": null,
           "triage-voice": "agent:local/triage",
-          "blockers": []
+          "blockers": [],
+          "agent-set-omitted": 0,
+          "order-version": "0"
         }
       }
     }

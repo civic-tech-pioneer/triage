@@ -131,11 +131,24 @@
       "standings": {
         "ok": []
       },
-      "prior-as": {
-        "ok": "draft:1"
-      },
       "retract-as": {
         "ok": null
+      },
+      "replace-agent-set": {
+        "ok": {
+          "stated": 1,
+          "retracted": 0,
+          "unchanged": 0
+        }
+      },
+      "agent-set": {
+        "ok": {
+          "priors": [],
+          "preferences": []
+        }
+      },
+      "order-version": {
+        "ok": 0
       }
     },
     "mods:deliberation/api": {
@@ -266,7 +279,9 @@
           "legacy-updating": false,
           "legacy-issue": null,
           "triage-voice": "agent:local/triage",
-          "blockers": []
+          "blockers": [],
+          "agent-set-omitted": 0,
+          "order-version": "0"
         }
       }
     },

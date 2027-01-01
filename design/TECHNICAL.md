@@ -57,7 +57,7 @@ starts the top test in a detached async task after the status commit; a slow or
 refused deliberation cannot delay or fail `set-status`. The task emits a later
 board event when it finishes.
 
-**Board blockers (F-ITM-9).** `set-blocker(board, blocker, blocked, present)` stores or removes one directed relation. The key `board-blockers:<board-id>` holds at most 1024 relations, independent of whole-board saves. The host supplies caller and wall-clock milliseconds. A read after provider awaits reloads that key, so late status and blocker changes survive a stale board response. The writer refuses unknown, foreign, gone or done items when stating a new relation, self-blocking and any relation that closes a path back to its blocker. It checks the full saved graph, including relations hidden while an endpoint is done or gone, so a restored endpoint cannot reveal a circle. The refusal identifies a hidden relation and why it is hidden. The conflict-checked state commit prevents two simultaneous writes from both making a cycle. Errors carry item ids; the page renders titles. Removing an absent relation or one with a gone endpoint succeeds; restating an existing relation with an inactive endpoint leaves it as is. An active restatement updates its caller and time. Done and gone endpoints make a stored relation inactive until they return. The board view lists active relations with caller and time; `read-order` lists active blocker ids. No relation changes a rating, order, top test or source.
+**Board blockers (F-ITM-9).** `set-blocker(board, blocker, blocked, present)` stores or removes one directed relation. The key `board-blockers:<board-id>` holds at most 1024 relations, independent of whole-board saves. The host supplies caller and wall-clock milliseconds. A read after provider awaits reloads that key, so late status and blocker changes survive a stale board response. The writer refuses unknown, foreign, gone or done items when stating a new relation, self-blocking and any relation that closes a path back to its blocker. It checks the full saved graph, including relations hidden while an endpoint is done or gone, so a restored endpoint cannot reveal a circle. The refusal identifies a hidden relation and why it is hidden. The conflict-checked state commit prevents two simultaneous writes from both making a cycle. Errors carry item ids; the page renders titles. Removing an absent relation or one with a gone endpoint succeeds; restating an existing relation with an inactive endpoint leaves it as is. An active restatement updates its caller and time. Done and gone endpoints make a stored relation inactive until they return. The board view lists active relations with caller and time; `read-order` lists active blocker ids. On effort boards an active relation changes triage's agent preference and a blocker's derived prior in Ranking. It never changes the source.
 
 ## 2. The flow
 
@@ -95,27 +95,44 @@ stored answer source is `caller:<triage identity>; deliberation answer@1
 before linking it.
 
 The capabilities never read each other. Triage states carried values through
-ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers
+ranking's `replace-agent-set` and rating's `rate-as` with voice `agent`; the providers
 name the immediate caller from the host's `caller.self-identity`. A failed read refuses the dependent call. The score source is
 `rating scores@1 <scale>` and the answer source is `deliberation answer@1
 <question>`. These values count at once and stay outside people-only. A
 person's own stated value on the same item wins under people-first:
 
-- **Score to prior.** On rating's `scores-changed`, triage reads the
-  scale's scores under the board's lens and states, through ranking's
-  interface, `prior-as` for each item. A missing score retracts triage's prior. New boards use
-  `round(1000 · score / (1 + score))`, so value equal to effort sits at 500
-  and reciprocal scores sit equally far above and below it. An override
-  is treated as a ratio in milli units. Boards saved before this change keep
-  `1000 · score / 9`, or their former override mapping. The board stores a
-  flag when first made; old records default to the former mapping. An item without a score gets no
-  prior.
-  A kept board recognises a person-confirmed old score prior only when its source is exactly
-  `<triage host identity>: rating scores@1 <this board's scale>`. The scan, later refresh and
-  reclaim check share this rule. It checks the person under a population-both, basis-both lens.
-  A bridge cache records a score or answer only after its provider accepts the statement;
-  a refused replay remains retryable on the next open. The board remains readable and reports
-  the refusing provider, with an Attitudes access link for permission failures.
+- **Score and blockers to Ranking.** On Rating's `scores-changed`, a committed
+  status or blocker change, import completion, and the next board `get`, triage
+  recomputes the complete set from the stored board and Rating's scores under
+  its saved lens. It calls Ranking's `agent-set` and only calls
+  `replace-agent-set` when priors or preferences differ. Ranking derives the
+  caller's own agent voice; triage supplies no person voice. Existing boards
+  keep their saved score mapping; an unscored item has no prior. A person's
+  override is a ratio and receives no unlocked addition. Under people first,
+  their own prior, comparisons and pins win; people only excludes the agent set.
+  Active blocker relations state one opinion preference for the blocker.
+  Before removal from Ranking, an import replaces the set without entries
+  touching removed items. A single pass per board runs at once within the mod
+  instance. A concurrent trigger requests another pass. A pass reads the board
+  anew after Rating's reply, then reads both again after Ranking accepts the
+  set. When inputs changed it repeats. `order-version` before and after the
+  accepted pass catches a missed final event and sends a board refresh when
+  the mark differs. Page polling compares the exact mark text for equality.
+  A restarted board reconciles on its next `get`; no unfinished-work marker
+  or Ranking-answer cache is saved. An equal set writes and emits nothing.
+  A set has at most 1024 entries. Priors go first, then canonical blocker
+  pairs in id order; the overview names the number of omitted preferences.
+  A new effort board maps score ratio r to `round(1000·r/(1+r))`.
+  For each scored blocker, each distinct reachable active rated item adds
+  its rated value once, even through two paths, and its own score override
+  does not alter what blockers inherit. Done, gone and unrated descendants
+  add zero. Value, factor and cost are rounded to thousandths once. With
+  `weighted = round((own + unlocked)·factor)`, the prior is
+  `round(1000·weighted/(weighted + cost))`; absent factor or cost is one.
+  The overview returns own and unlocked parts with the resulting ratio.
+  A kept board recognises a person-confirmed old score prior only when its
+  source is exactly `<triage host identity>: rating scores@1 <scale>`;
+  it stays the person's until reclaimed through the board's control.
 - **Answer to rating.** On deliberation's `changed`, triage reads the
   question's answer and rates the item on "holds up" (VALUE, weight 1;
   the board's scale names the bridge voice judge of that dimension),
@@ -327,7 +344,7 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8, F-ITM-9
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-RNK-4, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8, F-ITM-9
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table; the host-derived triage voice identifies its carried answer rows. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -335,8 +352,9 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the shared kit's lens switch and the proposals list.
   Its overview table lists every active item under the board's lens, with place,
-  sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A board without effort
-  keeps the columns it has. The table uses the kit's row rules within one
+  sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A scored blocker shows
+  its own and unlocked value below the ratio. A board without effort keeps the columns it has
+  and says once why unlocked value is unavailable. The table uses the kit's row rules within one
   panel, with quadrant, effort and score pills. Older-board value notices appear
   just below the board toolbar, before the add-item and overview panels. At 375 px it scrolls sideways
   while the title cell wraps.
@@ -503,7 +521,7 @@ Realises: –  the questions the human answers.
 
 ## 9. Security boundaries
 
-Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3, F-ITM-6, F-ITM-8
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-RNK-4, F-OUT-3, F-ITM-6, F-ITM-8
 
 The section `factory/config.toml` `boundaries` names. It restates what the code already does and
 must keep doing; it adds no promise beyond sections 2 and 5.
@@ -624,7 +642,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
 
-7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. It never writes a provider or source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
+7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board its active relation changes triage's own agent set in Ranking, so an allowed toolset agent can move the order. The page shows the relation and arithmetic; the person can remove it. Their own values win under people first, and people only excludes triage's agent voice. It never changes the source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
 
 ## Decisions
 

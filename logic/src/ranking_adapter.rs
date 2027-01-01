@@ -78,8 +78,27 @@ where
         .map_err(|error| format!("ranking_role_voice_unavailable: {error}"))
 }
 
+pub async fn agent_set(id: &str) -> Result<ranking::AgentSetSnapshot, String> {
+    ranking::agent_set(id.to_owned()).await
+}
+
+pub async fn replace_agent_set(
+    id: &str,
+    priors: Vec<ranking::AgentPrior>,
+    preferences: Vec<ranking::AgentPreference>,
+) -> Result<ranking::AgentSetResult, String> {
+    ranking::replace_agent_set(id.to_owned(), priors, preferences).await
+}
+
+pub async fn order_version(id: &str) -> Result<String, String> {
+    ranking::order_version(id.to_owned())
+        .await
+        .map(|version| version.to_string())
+}
+
 pub const BRIDGE_VOICE: &str = "agent";
 
+#[cfg(test)]
 fn prior_args(scale: &str) -> (String, String, String) {
     (
         "rating score".into(),
@@ -88,21 +107,7 @@ fn prior_args(scale: &str) -> (String, String, String) {
     )
 }
 
-pub async fn state_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
-    send_prior(ranking::prior_as, id, subject, milli, scale).await
-}
-
-pub async fn retract_prior(id: &str, subject: &str) -> Result<(), String> {
-    ranking::retract_as(
-        id.into(),
-        subject.into(),
-        None,
-        "prior".into(),
-        BRIDGE_VOICE.into(),
-    )
-    .await
-}
-
+#[cfg(test)]
 async fn send_prior<Prior, PF>(
     prior: Prior,
     id: &str,

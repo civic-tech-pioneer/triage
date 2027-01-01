@@ -129,6 +129,13 @@ def snapshot(ready, board):
     # New optional status fields are interface additions; compare what the old item held.
     saved_view['items'] = [{key: value for key, value in item.items()
                             if key not in ('status', 'set-back')} for item in view['items']]
+    # S660 adds explanatory rating fields. These homes have no blockers, so
+    # unlocked value is zero; compare the published rating fields unchanged.
+    if any('unlocked-value' in rating for rating in view['ratings']):
+        assert all(rating['unlocked-value'] == 0 for rating in view['ratings']), view['ratings']
+    saved_view['ratings'] = [{key: value for key, value in rating.items()
+                              if key not in ('own-value', 'unlocked-value')}
+                             for rating in view['ratings']]
     return {
         'view': saved_view,
         'access': {entry['identity']: {

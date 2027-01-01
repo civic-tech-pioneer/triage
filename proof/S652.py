@@ -439,7 +439,12 @@ def kept_local_board():
             after = view(restarted, updated, board)
             assert after['items'] == before['items'], (before, after)
             assert after['order'] == before['order'], (before, after)
-            assert after['ratings'] == before['ratings'], (before, after)
+            # S660 adds explanatory values to a rating row; the kept rating
+            # fields still describe the person's original board unchanged.
+            assert [{key: value for key, value in row.items()
+                     if key not in ('own-value', 'unlocked-value')}
+                    for row in after['ratings']] == before['ratings'], (before, after)
+            assert all(row['unlocked-value'] == 0 for row in after['ratings']), after['ratings']
             assert after['carried'] == before['carried'], (before, after)
             print(f'local kept board: {board}, order and carried values retained')
         finally:

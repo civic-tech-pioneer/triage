@@ -15,7 +15,7 @@ import release_upgrade as upgrade  # noqa: E402
 SPACE = 'page-defaults'
 ARGS = {'space': SPACE, 'source': 'plan.md', 'markdown': upgrade.SOURCE,
         'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': ['proposer', 'judge']}
-NAMED_ROUNDS = [{'rating', 'ranking', 'triage'}, {'rating', 'ranking'}]
+NAMED_ROUNDS = [{'rating', 'ranking', 'triage'}, {'rating', 'ranking'}, {'deliberation'}]
 
 
 def pending(ready):
@@ -55,15 +55,24 @@ def main():
                 approve(ready, names)
             while served.ok(ready, triage, 'api.continue-import', {'board': board}) is not True:
                 pass
+            assert len(rounds) == 1, ('the first two approval rounds were not checked', rounds)
             view = served.ok(ready, triage, 'api.get', {'board': board, 'lens': upgrade.LENS})
             subject = view['items'][0]['subject']
+            assert all(row['subject'] != subject for row in view['order']), ('item was placed before scoring', view['order'])
             for dimension in view['dimensions']:
                 served.ok(ready, triage, 'api.rate', {'board': board, 'subject': subject,
                     'dimension': dimension['id'], 'milli': 7000})
             view = served.ok(ready, triage, 'api.get', {'board': board, 'lens': upgrade.LENS})
             assert any(row['subject'] == subject for row in view['order']), view['order']
-            assert view['test-issue'] is None, ('the board asks for an approval the release text does not name',
-                                                view['test-issue'], sorted(pending(ready)))
+            assert view['test-issue'] == 'not_granted', ('first score did not ask for Deliberation', view['test-issue'])
+            names = rounds.pop(0)
+            assert set(pending(ready)) == names, ('third approval round', set(pending(ready)), names)
+            approve(ready, names)
+            served.ok(ready, triage, 'api.test-top', {'board': board})
+            view = served.ok(ready, triage, 'api.get', {'board': board, 'lens': upgrade.LENS})
+            assert view['test-issue'] is None, ('test did not resume after Deliberation approval', view['test-issue'])
+            assert view['tested'], 'top was not tested after approval'
+            assert not rounds, ('named approval round unused', rounds)
             assert not pending(ready), ('unnamed approval pending', sorted(pending(ready)))
         finally:
             served.stop(process)

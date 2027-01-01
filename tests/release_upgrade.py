@@ -189,7 +189,7 @@ def prove_first_open(ready, before, after, triage_voice, scored):
     return priors
 
 
-def prove_order(ready, before, after):
+def prove_order(ready, before, after, exact=True):
     """The new agent rows alone explain every score and place change."""
     ranking = row(ready, 'ranking')
     ranking_id = after['view']['ranking']
@@ -199,6 +199,17 @@ def prove_order(ready, before, after):
         'ranking': ranking_id, 'lens': {**RANK_LENS, 'voices': ['people']}})
     compact = lambda rows: [(entry['subject'], entry['score-milli'], entry['comparisons'])
                             for entry in rows]
+    subjects = [entry['subject'] for entry in before['view']['items']]
+    expected_old = [(subjects[0], 704, 1), (subjects[2], 701, 0),
+                    (subjects[4], 686, 1), (subjects[1], 591, 1),
+                    (subjects[5], 573, 1)]
+    expected_new = expected_old[:2] + [(subjects[3], 694, 0)] + expected_old[2:]
+    if exact:
+        assert compact(old) == expected_old, ('published six-item order changed', old)
+        assert compact(current) == expected_new, ('triage six-item order changed', current)
+        unchanged = {entry[0]: entry[1:] for entry in expected_old}
+        assert {entry[0]: entry[1:] for entry in compact(current) if entry[0] != subjects[3]} == unchanged, (
+            'score or comparison count outside Fourth changed', current, unchanged)
     assert compact(without_new_agent_rows) == compact(old), (
         'without triage agent rows, old scores and order differ', old, without_new_agent_rows)
     assert compact(served.ok(ready, ranking, 'api.order', {
@@ -206,7 +217,10 @@ def prove_order(ready, before, after):
     people_first = served.ok(ready, ranking, 'api.standings', {
         'ranking': ranking_id, 'lens': {**RANK_LENS, 'voices': ['people-first']}, 'k': len(TITLES)})
     places = {entry['subject']: i for i, entry in enumerate(people_first)}
-    subjects = [entry['subject'] for entry in before['view']['items']]
+    if exact:
+        assert [entry['subject'] for entry in people_first] == [
+            subjects[index] for index in (2, 0, 1, 3, 4, 5)], (
+            'people-first six-item order changed', people_first)
     assert places[subjects[2]] == 0, ('person pin lost', people_first)
     assert places[subjects[0]] < places[subjects[1]], ('person comparison lost', people_first)
     assert places[subjects[4]] < places[subjects[5]], ('second person comparison lost', people_first)
@@ -252,7 +266,7 @@ def prove_681(ready, before, after):
                       'after': current[subject], 'without-triage-priors': without_new[subject]}}), flush=True)
 
 
-def preserved(before, after, name):
+def preserved(before, after, name, edited_prior=False):
     expected = before['view'].copy()
     actual = after['view'].copy()
     if name.endswith('after-triage'):
@@ -262,9 +276,10 @@ def preserved(before, after, name):
         actual.pop('order')
         old_work = expected.pop('work')
         new_work = actual.pop('work')
-        assert sorted(json.dumps(entry, sort_keys=True) for entry in old_work) == sorted(
-            json.dumps(entry, sort_keys=True) for entry in new_work), (
-            name, 'work item changed', old_work, new_work)
+        if not edited_prior:
+            assert sorted(json.dumps(entry, sort_keys=True) for entry in old_work) == sorted(
+                json.dumps(entry, sort_keys=True) for entry in new_work), (
+                name, 'work item changed', old_work, new_work)
     assert actual == expected, (name, 'board view changed', expected, actual)
     for identity, approved in before['access'].items():
         assert identity in after['access'], (name, 'approval identity lost', identity)
@@ -288,7 +303,7 @@ def preserved(before, after, name):
             name, 'unexpected statement', added)
 
 
-def run_stage(paths, home, use_old, name, before=None, titles=TITLES):
+def run_stage(paths, home, use_old, name, before=None, titles=TITLES, edited_prior=False):
     folders = [paths['agent'], *[paths[('old-' if item in use_old else '') + item]
                 for item in STACK[1:]]]
     process, ready, mods = served.start('local', home, folders)
@@ -339,8 +354,23 @@ def run_stage(paths, home, use_old, name, before=None, titles=TITLES):
                 if served.ok(ready, attitudes, 'api.get', {'id': entry['subject']})['refs'][-1]
                 == subjects[3]), None) if len(titles) >= 6 else next(iter(prior_drafts), None)
             assert pending_prior, ('old scored board has no unconfirmed prior', drafts)
+            edited_id = None
+            edited_value = None
+            if edited_prior:
+                edited_draft = next(entry for entry in prior_drafts
+                    if served.ok(ready, attitudes, 'api.get', {'id': entry['subject']})['refs'][-1]
+                    == subjects[0])
+                edited_id = edited_draft['id']
+                history = served.ok(ready, attitudes, 'api.history', {
+                    'space': SPACE, 'kinds': list(RANK_KINDS), 'subjects': None})
+                original = next(entry['attitude'] for entry in history
+                    if entry['attitude']['id'] == edited_id)
+                value = json.loads(bytes(original['value']).decode())
+                value['per_mille'] = 900
+                edited_value = list(json.dumps(value, separators=(',', ':')).encode())
             decisions = [
-                {'id': entry['id'], 'action': 'confirm', 'value': None} for entry in drafts
+                {'id': entry['id'], 'action': 'confirm',
+                 'value': edited_value if entry['id'] == edited_id else None} for entry in drafts
                 if entry['id'] != pending_prior['id']]
             if decisions:
                 action(ready, attitudes, 'owner.confirm', {'space': SPACE, 'decisions': decisions})
@@ -367,14 +397,14 @@ def run_stage(paths, home, use_old, name, before=None, titles=TITLES):
         current = snapshot(ready, board)
         assert [item['title'] for item in current['view']['items']] == list(titles)
         if before is not None:
-            preserved(before, current, name)
+            preserved(before, current, name, edited_prior=edited_prior)
         if before_open is not None:
             after_open = ranking_evidence(ready, current['view'])
             scored = [entry['subject'] for entry in current['view']['ratings'] if entry['score'] is not None]
             prove_first_open(ready, before_open, after_open,
                 f"agent:{row(ready, 'ranking')['identity']}/for:{triage['identity']}", scored)
             if len(titles) >= 6:
-                prove_order(ready, before, current)
+                prove_order(ready, before, current, exact=not edited_prior)
             else:
                 prove_681(ready, before, current)
             for opening in ('second', 'third'):
@@ -391,12 +421,112 @@ def run_stage(paths, home, use_old, name, before=None, titles=TITLES):
         served.stop(process)
 
 
+def post_upgrade_actions(paths, home):
+    """Find old-home consent, stale-draft precedence and the one-button reclaim."""
+    folders = [paths['agent'], *[paths[item] for item in STACK[1:]]]
+    process, ready, _ = served.start('local', home, folders)
+    try:
+        triage = row(ready, 'triage')
+        attitudes = row(ready, 'attitudes')
+        board = served.ok(ready, triage, 'api.list-boards', {})[0]['id']
+        before = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
+        subject = before['items'][3]['subject']
+        ranking = row(ready, 'ranking')
+        first = before['items'][0]['subject']
+        people_first = served.ok(ready, ranking, 'api.standings', {
+            'ranking': before['ranking'], 'lens': {**RANK_LENS, 'voices': ['people-first']},
+            'k': len(TITLES)})
+        assert next(entry for entry in people_first if entry['subject'] == first)['prior-milli'] == 900, (
+            'confirmed old edited prior did not win', people_first)
+        assert before['legacy-confirmed'] == 5, ('earlier confirmed values changed', before)
+        dimension = next(row['id'] for row in before['dimensions'] if row['name'] == 'importance')
+        newer = {'board': board, 'subject': subject, 'dimension': dimension, 'milli': 2000}
+        denied = served.call(ready, triage, 'api.rate', newer)
+        assert denied == {'err': 'self_state_not_granted'}, ('old-home consent was not needed', denied)
+        assert served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})['ratings'] == before['ratings'], (
+            'refused action changed a rating', denied)
+        access = {entry['identity']: entry for entry in served.ok(
+            ready, attitudes, 'owner.access', {'space': SPACE})}
+        assert all(row(ready, provider)['identity'] not in served.ok(
+            ready, attitudes, 'owner.self-state-access', {'space': SPACE})
+            for provider in ('rating', 'ranking')), 'old home already allowed state as you'
+        for provider in ('rating', 'ranking', 'deliberation'):
+            identity = row(ready, provider)['identity']
+            if not access[identity]['approved-writes']:
+                served.ok(ready, attitudes, 'owner.approve', {
+                    'space': SPACE, 'identity': identity,
+                    'reads': access[identity]['declared-reads'],
+                    'writes': access[identity]['declared-writes']})
+            served.ok(ready, attitudes, 'owner.allow-self-state', {
+                'space': SPACE, 'identity': identity})
+        allowed = served.ok(ready, attitudes, 'owner.self-state-access', {'space': SPACE})
+        assert all(row(ready, provider)['identity'] in allowed
+                   for provider in ('rating', 'ranking', 'deliberation')), allowed
+        served.ok(ready, triage, 'api.rate', newer)
+        updated = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
+        assert updated['ratings'] != before['ratings'], 'newer score did not count after consent'
+
+        # Confirm a published, still-pending order draft *after* the newer score.
+        # Edit its value to distinguish the person's choice from triage's value.
+        pending = [entry for entry in served.ok(ready, attitudes, 'api.drafts', {'space': SPACE})
+                   if entry['kind'].endswith('ranking.prior')
+                   and served.ok(ready, attitudes, 'api.get', {'id': entry['subject']})['refs'][-1]
+                   == subject]
+        assert len(pending) == 1, ('old prior draft missing after new score', pending)
+        history = served.ok(ready, attitudes, 'api.history', {
+            'space': SPACE, 'kinds': list(RANK_KINDS), 'subjects': None})
+        old = next(entry['attitude'] for entry in history
+                   if entry['attitude']['id'] == pending[0]['id'])
+        edited = json.loads(bytes(old['value']).decode())
+        edited['per_mille'] = 850
+        served.ok(ready, attitudes, 'owner.confirm', {'space': SPACE, 'decisions': [
+            {'id': old['id'], 'action': 'confirm',
+             'value': list(json.dumps(edited, separators=(',', ':')).encode())}]})
+        standings = served.ok(ready, ranking, 'api.standings', {
+            'ranking': before['ranking'], 'lens': {**RANK_LENS, 'voices': ['people-first']},
+            'k': len(TITLES)})
+        person = next(entry for entry in standings if entry['subject'] == subject)
+        assert person['prior-milli'] == 850, ('stale confirmed draft did not replace newer value', person)
+        triage_rows = [entry for entry in ranking_evidence(ready, updated)
+                       if entry['voice'].startswith('agent:') and subject in
+                       served.ok(ready, attitudes, 'api.get', {'id': entry['subject']})['refs']]
+        assert any(json.loads(bytes(entry['value']).decode())['per_mille'] != 850
+                   for entry in triage_rows if entry['kind'].endswith('ranking.prior')), (
+            'edited value was not distinct from triage', triage_rows)
+
+        rating_kinds = sorted({kind for grant in served.ok(ready, attitudes, 'owner.access',
+            {'space': SPACE}) for kind in grant['declared-writes']
+            if '#rating.' in kind})
+        def person_scores():
+            return {entry['attitude']['id']: entry for entry in served.ok(
+                ready, attitudes, 'api.history', {'space': SPACE,
+                    'kinds': rating_kinds, 'subjects': None})
+                if entry['attitude']['voice'] == 'self'}
+        scores = person_scores()
+        served.ok(ready, triage, 'api.use-triage-values', {'board': board})
+        after = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
+        assert person_scores() == scores, ('reclaim changed the person’s Rating scores', scores,
+                                           person_scores())
+        assert after['legacy-confirmed'] == 0, ('reclaim left an earlier value', after['legacy-confirmed'])
+        rows = ranking_evidence(ready, after)
+        remaining = {served.ok(ready, attitudes, 'api.get', {'id': entry['subject']})['refs'][-1]
+                     for entry in rows if entry['voice'] == 'self' and entry['state'] == 'stated'
+                     and entry['kind'].endswith('ranking.prior')}
+        assert not remaining, ('reclaim left an earlier confirmed prior', remaining)
+        print(json.dumps({'old-home-consent': ['rating', 'ranking', 'deliberation'],
+                          'edited-pre-update-prior': 900, 'stale-draft-edit': 850,
+                          'reclaimed-earlier-priors': True}), flush=True)
+    finally:
+        served.stop(process)
+
+
 def publisher(paths, home):
     old_folders = [paths['agent'], *[paths[('old-' if item in OLD else '') + item]
                                    for item in STACK[1:]]]
     new_folders = [paths['agent'], *[paths[item] for item in STACK[1:]]]
     args = {'space': SPACE, 'source': 'plan.md', 'markdown': SOURCE,
-            'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []}
+            'rater-profile': None, 'comparer-profile': None,
+            'deliberation-roles': ['proposer', 'judge']}
     process, ready, _ = served.start('per-mod', home, old_folders)
     try:
         triage = row(ready, 'triage')
@@ -421,6 +551,7 @@ def publisher(paths, home):
     try:
         triage = row(ready, 'triage')
         approvals = []
+        open_rounds = [{'rating', 'ranking', 'triage'}, {'rating', 'ranking'}]
         for _ in range(8):
             result = served.call(ready, triage, 'api.open-board', args)
             if 'ok' in result:
@@ -428,20 +559,20 @@ def publisher(paths, home):
                 break
             assert result.get('err') == 'not_granted', result
             pending = served.ok(ready, row(ready, 'attitudes'), 'owner.access', {'space': SPACE})
-            approvals.append([entry['identity'] for entry in pending
-                              if (set(entry['declared-reads']) - set(entry['approved-reads'])
-                                  or set(entry['declared-writes']) - set(entry['approved-writes']))])
+            names = {entry['identity'].rsplit('/', 1)[1] for entry in pending
+                     if (set(entry['declared-reads']) - set(entry['approved-reads'])
+                         or set(entry['declared-writes']) - set(entry['approved-writes']))}
+            assert len(approvals) < len(open_rounds) and names == open_rounds[len(approvals)], (
+                'publisher open approval round changed', approvals, names)
+            approvals.append(sorted(names))
             approve(ready)
         else:
             raise AssertionError('published board still refused after approvals')
-        approve(ready)
+        assert len(approvals) == len(open_rounds), ('publisher open approvals missing', approvals)
         attitudes = row(ready, 'attitudes')
         self_state = served.ok(ready, attitudes, 'owner.self-state-access', {'space': SPACE})
         for identity in (row(ready, 'rating')['identity'], row(ready, 'ranking')['identity']):
-            if identity not in self_state:
-                served.ok(ready, attitudes, 'owner.allow-self-state', {
-                    'space': SPACE, 'identity': identity})
-                approvals.append([f'allow {identity} to state as you'])
+            assert identity in self_state, ('fresh publisher approval omitted self-state', identity)
         for _ in range(10):
             done = served.call(ready, triage, 'api.continue-import', {'board': board})
             assert 'ok' in done, done
@@ -449,13 +580,31 @@ def publisher(paths, home):
                 break
         before = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
         assert len(before['items']) == len(TITLES), before
+        subject = before['items'][0]['subject']
+        assert all(entry['subject'] != subject for entry in before['order']), (
+            'first publisher item was placed before scoring', before['order'])
         page = ROOT / 'tests/publisher_score.js'
         command('node', str(page), triage['url'], board)
         after = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
-        subject = before['items'][0]['subject']
         assert any(row['subject'] == subject and row['score'] is not None
                    for row in after['ratings']), after['ratings']
         assert any(row['subject'] == subject for row in after['order']), after['order']
+        assert after['test-issue'] == 'not_granted', (
+            'first score did not request Deliberation access', after['test-issue'])
+        pending = served.ok(ready, attitudes, 'owner.access', {'space': SPACE})
+        names = {entry['identity'].rsplit('/', 1)[1] for entry in pending
+                 if (set(entry['declared-reads']) - set(entry['approved-reads'])
+                     or set(entry['declared-writes']) - set(entry['approved-writes']))}
+        assert names == {'deliberation'}, ('publisher third approval round changed', names)
+        approvals.append(sorted(names))
+        approve(ready)
+        self_state = served.ok(ready, attitudes, 'owner.self-state-access', {'space': SPACE})
+        assert row(ready, 'deliberation')['identity'] in self_state, (
+            'fresh Deliberation approval omitted self-state', self_state)
+        served.ok(ready, triage, 'api.test-top', {'board': board})
+        after = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
+        assert after['test-issue'] is None and after['tested'], (
+            'Test the top again did not resume after approval', after)
         print(json.dumps({'publisher-approvals': approvals, 'publisher-board': board,
                           'page-scored': subject}), flush=True)
     finally:
@@ -515,15 +664,20 @@ def main():
         for name in ('home', 'publisher-home'):
             if cache:
                 shutil.rmtree(folder / name, ignore_errors=True)
-        for label, titles in (('six', TITLES), ('two', TITLES[:2])):
+        for label, titles in (('six', TITLES), ('two', TITLES[:2]), ('edited', TITLES)):
             home = folder / f'{label}-home'
             if cache:
                 shutil.rmtree(home, ignore_errors=True)
             old = set(OLD)
-            baseline = run_stage(paths, home, old, f'{label}-initial', titles=titles)
+            edited = label == 'edited'
+            baseline = run_stage(paths, home, old, f'{label}-initial', titles=titles,
+                                 edited_prior=edited)
             for name in ('attitudes', 'rating', 'ranking', 'deliberation', 'triage'):
                 old.remove(name)
-                run_stage(paths, home, old, f'{label}-after-{name}', baseline, titles=titles)
+                run_stage(paths, home, old, f'{label}-after-{name}', baseline, titles=titles,
+                          edited_prior=edited)
+            if edited:
+                post_upgrade_actions(paths, home)
         publisher(paths, folder / 'publisher-home')
     print('release upgrade: local home survives', flush=True)
 

@@ -628,3 +628,21 @@ Outcomes:
 - Leaves out: S640 (on hold on its own branch; it merges this later), changes in other mods (a fault found there goes into the PR with a failing test), publishing, a version bump.
 - Done 2026-12-30 (PR #223, squash 5ee42df7; builder Codex, reviewer Claude; 3 rounds: r1 2/10, r2 1/4, r3 0/2; about 8 hours in flight).
 Digest: a board works when everything is installed from a publisher: make it, rate, compare, test the top, restart. A board made as `local/triage` opens as before.
+
+### S658: triage 0.3.0, ready to publish (for dogfood-triage / T13)
+Main line: the last of the five releases that bring the fix for installs from a publisher to people. What people have installed is triage 0.2.0 as published on 2026-12-26 at 08:44 UTC, from commit 21c140c, with attitudes 16a2c0d, rating a8c3ecf, ranking e07e261 and deliberation 49a13ac; everything merged since comes with this version. Sketched 2026-12-31 by Deputy Scissors. Builder Codex, reviewer Claude. No adversary: no boundary changes. Goes before S640, which edits the same `wit/world.wit`.
+
+Outcomes:
+1. triage's own package is `mods:triage@0.3.0` everywhere it names itself. Not 0.2.1: `item`, `order-entry` and `board-view` gained fields since 21c140c, which a mod built on 0.2.0 cannot read. No mod imports triage today; the PR lists every difference and says for each whether it is an addition.
+2. Its provider copies in `wit/deps/` are the exact current versions (attitudes 0.2.1, rating 0.3.1, ranking 0.2.1, deliberation 0.2.1, the others as they are), so that `watane-dev publish` accepts it; the pins in `provider-wit.yml` name the commits they come from.
+3. A local home written by 21c140c with the providers of that day opens after all five are updated, in the order attitudes, rating, ranking, deliberation, triage: a board made from a file keeps its items, scores, comparisons, order, drafts, approvals, enabled roles and saved view. What the person must do once (allow each mod to state as them, bring over old values) is found by this check and named, not guessed. After each single update in that order the board still opens, or says in plain words what to update.
+4. Installed from a publisher, 21c140c answers exactly the refusal it gives today and holds no board; after the five updates a person makes their first board from a file, scores an item on the page and sees the order change. The approvals they meet on the way are listed in the PR in their order.
+5. The page's words for `role_conflict` are true: the board that uses another agent profile can be in any space, not only this one, and the message says what the person can do (rating#181, triage#225).
+6. Nothing else changes: no call, no stored format, nothing else on the page.
+7. The release text: starts with what did not work and now does; then "update Attitudes first, then Rating, Ranking and Deliberation, then Triage"; then what is new since 21c140c and what to do once, for a person who has it installed, in plain words and at most twelve lines; two more lines for makers of mods. In the PR body and `design/LOG.md`.
+
+- Constraints: name test files after what they check, not after the slice; no test asserts a version number that the next release changes. The check with published builds runs in its own CI job; read old commits from local history where they are there. Follow rating#183 and ranking#202 (`tests/release_upgrade.py`).
+- Touches: `wit/`, `logic/` where the version is named, `ui-src/` for outcome 5 only, `tests/`, `design/`, `.github/workflows/`.
+- Leaves out: publishing (the human's), S640, one profile per role in the whole home (rating#181), any other fix.
+- Done 2027-01-01 (PR #227, rebase 74d45898; builder Codex, reviewer Claude; 3 rounds after a stop on a changed score: r1 3/8, r2 1/4, r3 0/1; #228). The stop: S629 states the order values of an older board once, so 681 became 704; kept, proven and named in the release text.
+Digest: triage 0.3.0 is ready to publish; a board of the published 0.2.0 keeps everything over the five updates, its order can shift once, and a first board works when installed from a publisher.

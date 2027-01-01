@@ -214,6 +214,13 @@ def prove_order(ready, before, after, exact=True):
         'without triage agent rows, old scores and order differ', old, without_new_agent_rows)
     assert compact(served.ok(ready, ranking, 'api.order', {
         'ranking': ranking_id, 'lens': RANK_LENS})) == compact(current)
+    if not exact:
+        # With one person 900 and one triage 714, Ranking's both-lens mean is 807.
+        # A doubled weight for triage's sole row would change this value.
+        both = served.ok(ready, ranking, 'api.standings', {
+            'ranking': ranking_id, 'lens': RANK_LENS, 'k': len(TITLES)})
+        first = next(entry for entry in both if entry['subject'] == subjects[0])
+        assert first['prior-milli'] == 807, ('triage prior counted with wrong weight', first)
     people_first = served.ok(ready, ranking, 'api.standings', {
         'ranking': ranking_id, 'lens': {**RANK_LENS, 'voices': ['people-first']}, 'k': len(TITLES)})
     places = {entry['subject']: i for i, entry in enumerate(people_first)}
@@ -447,24 +454,27 @@ def post_upgrade_actions(paths, home):
             'refused action changed a rating', denied)
         access = {entry['identity']: entry for entry in served.ok(
             ready, attitudes, 'owner.access', {'space': SPACE})}
-        # regress: the older-home line names "Let it state as you" for Deliberation;
-        # Attitudes offers that only to an approved writer.
         deliberation = access[row(ready, 'deliberation')['identity']]
-        assert deliberation['approved-writes'], (
-            'older home: Deliberation needs its access approved, not "Let it state as you"',
-            deliberation)
+        assert not deliberation['approved-writes'] and deliberation['declared-writes'], (
+            'older home: Deliberation access should still need approval', deliberation)
+        pending_names = {identity.rsplit('/', 1)[1] for identity, grant in access.items()
+                         if (set(grant['declared-reads']) - set(grant['approved-reads'])
+                             or set(grant['declared-writes']) - set(grant['approved-writes']))}
+        assert pending_names == {'deliberation'}, ('older-home approval changed', pending_names)
+        assert before['test-issue'] == 'not_granted', (
+            'older board did not ask for Deliberation access', before['test-issue'])
         assert all(row(ready, provider)['identity'] not in served.ok(
             ready, attitudes, 'owner.self-state-access', {'space': SPACE})
             for provider in ('rating', 'ranking')), 'old home already allowed state as you'
-        for provider in ('rating', 'ranking', 'deliberation'):
+        for provider in ('rating', 'ranking'):
             identity = row(ready, provider)['identity']
-            if not access[identity]['approved-writes']:
-                served.ok(ready, attitudes, 'owner.approve', {
-                    'space': SPACE, 'identity': identity,
-                    'reads': access[identity]['declared-reads'],
-                    'writes': access[identity]['declared-writes']})
+            assert access[identity]['approved-writes'], ('older-home writer lost access', provider)
             served.ok(ready, attitudes, 'owner.allow-self-state', {
                 'space': SPACE, 'identity': identity})
+        served.ok(ready, attitudes, 'owner.approve', {
+            'space': SPACE, 'identity': deliberation['identity'],
+            'reads': deliberation['declared-reads'],
+            'writes': deliberation['declared-writes']})
         allowed = served.ok(ready, attitudes, 'owner.self-state-access', {'space': SPACE})
         assert all(row(ready, provider)['identity'] in allowed
                    for provider in ('rating', 'ranking', 'deliberation')), allowed
@@ -519,7 +529,8 @@ def post_upgrade_actions(paths, home):
                      for entry in rows if entry['voice'] == 'self' and entry['state'] == 'stated'
                      and entry['kind'].endswith('ranking.prior')}
         assert not remaining, ('reclaim left an earlier confirmed prior', remaining)
-        print(json.dumps({'old-home-consent': ['rating', 'ranking', 'deliberation'],
+        print(json.dumps({'old-home-consent': ['rating', 'ranking'],
+                          'old-home-approval': 'deliberation',
                           'edited-pre-update-prior': 900, 'stale-draft-edit': 850,
                           'reclaimed-earlier-priors': True}), flush=True)
     finally:
@@ -611,6 +622,11 @@ def publisher(paths, home):
         after = served.ok(ready, triage, 'api.get', {'board': board, 'lens': LENS})
         assert after['test-issue'] is None and after['tested'], (
             'Test the top again did not resume after approval', after)
+        remaining = [entry['identity'] for entry in served.ok(
+            ready, attitudes, 'owner.access', {'space': SPACE})
+            if (set(entry['declared-reads']) - set(entry['approved-reads'])
+                or set(entry['declared-writes']) - set(entry['approved-writes']))]
+        assert not remaining, ('publisher left an unnamed approval pending', remaining)
         print(json.dumps({'publisher-approvals': approvals, 'publisher-board': board,
                           'page-scored': subject}), flush=True)
     finally:

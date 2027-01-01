@@ -13,7 +13,7 @@ Older drafts still wait in Attitudes; a score draft does not count until confirm
 Opening the board again writes nothing; it now records status and blockers, leaves done items out of the order, and counts your comparisons, pins and scores immediately.
 On a publisher install, first approve Rating, Ranking and Triage access together; then approve Rating and Ranking's added access.
 After the first score, approve Deliberation in “Top, tested”, then press “Test the top again”.
-For an older local home, give Rating, Ranking and Deliberation “Let it state as you” in Attitudes for that space once before new actions.
+For an older local home, give Rating and Ranking “Let it state as you” in Attitudes for that space, and approve Deliberation when “Top, tested” asks.
 
 For mod makers: Triage is `mods:triage@0.3.0`; its `item`, `order-entry` and `board-view` records gained fields, and it has new status, blocker and carried-value types and calls.
 For mod makers: update imports to Attitudes 0.2.1, Rating 0.3.1, Ranking 0.2.1 and Deliberation 0.2.1; a consumer built for Triage 0.2.0 cannot read the enlarged 0.3.0 records.

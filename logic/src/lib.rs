@@ -1051,9 +1051,6 @@ async fn bridge_scores_pass(
             .iter()
             .map(|p| (p.a.clone(), p.b.clone(), p.choice.clone(), p.basis.clone()))
             .collect();
-        let before = ranking_adapter::order_version(&current.ranking)
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
         let actual = ranking_adapter::agent_set(&current.ranking)
             .await
             .map_err(|error| provider_issue("Ranking", error, name_provider))?;
@@ -1076,15 +1073,18 @@ async fn bridge_scores_pass(
                 .map(|p| (&p.a, &p.b, &p.choice, &p.basis))
                 .collect::<Vec<_>>();
         if !same_priors || !same_preferences {
+            let before = ranking_adapter::order_version(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
             ranking_adapter::replace_agent_set(&current.ranking, priors, preferences)
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        }
-        let after = ranking_adapter::order_version(&current.ranking)
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        if before != after {
-            let _ = triage_changes::board_changed(id.to_owned()).await;
+            let after = ranking_adapter::order_version(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            if before != after {
+                let _ = triage_changes::board_changed(id.to_owned()).await;
+            }
         }
         let mut latest = self::board(id)?;
         if latest.bridged != bridged {

@@ -290,6 +290,15 @@
       }
     },
     {
+      "call": "api.order-version",
+      "args": {
+        "board": "board:7785a7ea461677a6"
+      },
+      "returns": {
+        "ok": "0"
+      }
+    },
+    {
       "call": "api.inspect-ratings",
       "args": {
         "board": "board:7785a7ea461677a6",

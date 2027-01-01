@@ -32,6 +32,7 @@ it('regress_S658_use_values_asks_to_state_as_you', async () => {
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.use-triage-values', { board: 'b' }));
   await vi.waitFor(() => expect(host.textContent).toContain("Ranking can't state as you yet"));
   expect(host.textContent).not.toContain('Access not granted yet');
+  expect(Array.from(host.querySelectorAll('[role="status"]')).find(p => p.textContent?.includes("Ranking can't state as you yet"))?.querySelector('a')?.textContent).toBe('Open Attitudes for this space');
   dispose();
 });
 
@@ -51,6 +52,6 @@ it('regress_S658_test_top_asks_deliberation_to_state_as_you', async () => {
   (Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Test the top') as HTMLButtonElement).click();
   await vi.waitFor(() => expect(call).toHaveBeenCalledWith('api.test-top', { board: 'b' }));
   await vi.waitFor(() => expect(host.textContent).toContain("Deliberation can't state as you yet"));
-  expect(host.querySelector('a[href*="attitudes"]')).not.toBeNull();
+  expect(Array.from(host.querySelectorAll('p')).find(p => p.textContent?.includes('Open Attitudes for this space'))?.querySelector('a')).not.toBeNull();
   dispose();
 });

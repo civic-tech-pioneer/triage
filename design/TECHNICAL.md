@@ -544,6 +544,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Any caller of `get`, including another mod, may start a kept-board replay, which writes only in triage's agent voice and configures only triage's judge.
    Not protected: the 'holds up' count may include a person's own agent-assisted value on a bridged item. It feeds only the count and the Attitudes link, never a retract.
    Not protected: a person may edit the per-mille when confirming an old triage draft; the source remains triage's, so the reclaim button takes it back.
+   Under the board's default people-first lens, that confirmed edit wins over triage's newer value until reclaimed. Under People and agents, Ranking mixes both values by design; an edited old prior can therefore lose score or place even while it remains the person's statement (S658 R1.1, beside S629 R3.2).
    Files: `logic/src/lib.rs`, `logic/src/ranking_adapter.rs`, `ui-src/src/App.tsx`.
    Not protected: a page from another origin can set triage's drag type;
    the person must drop it, and triage checks that the subject is on the board.

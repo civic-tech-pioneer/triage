@@ -1,5 +1,22 @@
 # Design change log
 
+## 2026-12-31: triage 0.3.0 release
+
+The published 0.2.0 install refused its first board with `kind_not_owned`; after this update, a board from a file can be scored and ordered.
+Update Attitudes first, then Rating, Ranking and Deliberation, then Triage.
+An older local board keeps its items, ratings, comparisons, drafts, roles, approvals, pin and saved lens through those updates.
+Scores you gave but never confirmed in Attitudes now count as triage's values, so the order can shift once when you first open the updated board.
+What you compared, pinned or confirmed yourself still goes first, including your own value on the same item under people first.
+Open a carried value's “from triage” link on the board to see whether it came from a rating score or deliberation; Attitudes shows the statement's voice and source.
+If an old confirmed score is shown, it stays yours. Press “Use triage's current values” only if you want to take that score back; the board links to Attitudes for an old “holds up” value.
+Pending old drafts stay on Attitudes for you to confirm or decline; opening the board again writes nothing.
+The board now records item status and blockers, leaves done items out of the order, and counts your comparisons, pins and scores immediately.
+On a publisher install, first approve Rating, Ranking and Triage access together; then approve Rating and Ranking's added access.
+For an older local home, allow Rating and Ranking to state as you on Attitudes once before new board actions.
+
+For mod makers: Triage is `mods:triage@0.3.0`; its `item`, `order-entry` and `board-view` records gained fields, and it has new status, blocker and carried-value types and calls.
+For mod makers: update imports to Attitudes 0.2.1, Rating 0.3.1, Ranking 0.2.1 and Deliberation 0.2.1; a consumer built for Triage 0.2.0 cannot read the enlarged 0.3.0 records.
+
 ## 2026-12-30: S652 kept-board provenance label
 
 An old `local/triage` board keeps its items, order, ratings and carried values when this build opens it on the same home. Its "holds up" provenance now appears as the link "from triage: deliberation" where main displayed the raw source. Main's equality check never matched a real carried row; the new label makes the source readable without changing its value.

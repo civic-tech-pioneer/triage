@@ -20,7 +20,7 @@ window.board = {
   {subject:'e',title:'Repair steps',body:'Make access safe.',link:'https://example.org/plan#L10',gone:false,status:null}
  ],blockers:[{blocker:'a',blocked:'b',by:'agent:builder',at:1735272000000},{blocker:'d',blocked:'b',by:'page',at:1735272000001},{blocker:'e',blocked:'b',by:'page',at:1735272000002},{blocker:'b',blocked:'c',by:'page',at:1735272000003}],proposals:[],dimensions:[{id:'importance',name:'importance'},{id:'effort',name:'effort'}],
  ratings:[{subject:'a',score:4.0,quadrant:'do',cost:3,missing:[],'own-value':3,'unlocked-value':9},{subject:'b',score:3.0,quadrant:'schedule',cost:3,missing:[],'own-value':9,'unlocked-value':0}],
- order:[{subject:'a',title:'Repair bridge','score-milli':820,certainty:'likely',comparisons:2},{subject:'b',title:'Restore lights','score-milli':680,certainty:'likely',comparisons:1},{subject:'c',title:'Paint signs','score-milli':500,certainty:'likely',comparisons:1},{subject:'d',title:'Clear drains','score-milli':470,certainty:'likely',comparisons:1},{subject:'e',title:'Repair steps','score-milli':450,certainty:'likely',comparisons:1}],
+ order:[{subject:'a',title:'Repair bridge','score-milli':820,certainty:'likely',comparisons:0},{subject:'b',title:'Restore lights','score-milli':680,certainty:'likely',comparisons:0},{subject:'c',title:'Paint signs','score-milli':500,certainty:'likely',comparisons:0},{subject:'d',title:'Clear drains','score-milli':470,certainty:'likely',comparisons:0},{subject:'e',title:'Repair steps','score-milli':450,certainty:'likely',comparisons:0}],
  work:[], 'rater-profile':null,'comparer-profile':null,population:'people-first',basis:'both',
  'import-pending':0,'test-issue':null,'deliberation-roles':[],tested:[],carried:[],
  'agent-set-omitted':0,'order-version':'1','legacy-confirmed':0,'legacy-holds':0,'legacy-pending':false,'legacy-updating':false,'legacy-issue':null,'triage-voice':'agent:local/triage'
@@ -77,7 +77,7 @@ def main():
                 page.locator('.overview').screenshot(path=str(OUT/f'older-board-{width}.png'), animations='disabled')
                 page.evaluate("localStorage.removeItem('s660-old'); localStorage.setItem('s660-overflow','1')")
                 page.reload()
-                page.get_by_text('2 blocker relations exceed', exact=False).wait_for()
+                page.get_by_text('2 score priors exceed', exact=False).wait_for()
                 page.locator('.overview').screenshot(path=str(OUT/f'overflow-{width}.png'), animations='disabled')
                 context.close()
             browser.close()

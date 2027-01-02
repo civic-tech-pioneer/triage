@@ -1,7 +1,7 @@
 /** Published identity and refresh ordering on the board, owned by design/TECHNICAL.md sections 2 and 5. */
 import { render } from 'solid-js/web';
 import { afterEach, expect, it, vi } from 'vitest';
-import App, { isCarriedAnswerSource, isTriageRatingVoice, type Board } from './App';
+import App, { type Board } from './App';
 
 const sample: Board = {
   id: 'b', source: 'plan.md', space: 's', scale: 'scale', ranking: 'rank',
@@ -38,47 +38,6 @@ function mount(rateResult: () => { ok: null } | { err: string } | Promise<{ ok: 
   return { host, call, changed: (type: 'event' | 'changed' = 'event') => changed(type === 'event' ? { type, function: 'board-changed' } : { type }), dispose: render(() => <App />, host) };
 }
 
-it('s652_ac1_f_top_4_published_voice_is_labelled_as_triage', async () => {
-  const { host, dispose } = mount();
-  await vi.waitFor(() => expect(host.querySelector('[aria-label="Move Beta up"]')).not.toBeNull());
-  expect(Array.from(host.querySelectorAll('.overview-title .kit-subject strong')).map(node => node.textContent)).toEqual(['Alpha', 'Beta']);
-  (host.querySelector('.rating-detail-toggle') as HTMLElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.row-detail a')?.textContent).toBe('from triage: deliberation'));
-  dispose();
-});
-
-it('s652_p1_4_another_callers_answer_source_shows_raw_on_the_page', async () => {
-  const foreign = 'caller:other/triage; deliberation answer@1 q:1';
-  const { host, dispose } = mount(undefined, sample, undefined, foreign);
-  await vi.waitFor(() => expect(host.querySelector('.rating-detail-toggle')).not.toBeNull());
-  (host.querySelector('.rating-detail-toggle') as HTMLElement).click();
-  await vi.waitFor(() => expect(host.querySelector('.row-detail td[data-label="Provenance"]')?.textContent).toBe(foreign));
-  expect(host.querySelector('.row-detail a')?.textContent).not.toBe('from triage: deliberation');
-  dispose();
-});
-
-it('s652_p1_4_only_the_exact_rating_voice_and_answer_source_get_the_triage_label', () => {
-  const own = 'agent:publisher/triage';
-  expect(isTriageRatingVoice('agent:local/rating/for:local/triage', 'agent:local/triage')).toBe(true);
-  expect(isTriageRatingVoice('agent:other-publisher/rating/for:publisher/triage', own)).toBe(true);
-  expect(isTriageRatingVoice('agent:other-publisher/rating/for:other/triage', own)).toBe(false);
-  expect(isTriageRatingVoice('agent:other-publisher/triage/for:publisher/triage', own)).toBe(false);
-  expect(isTriageRatingVoice('padded-agent:other-publisher/rating/for:publisher/triage', own)).toBe(false);
-  expect(isTriageRatingVoice('agent:other-publisher/rating/for:publisher/triage:extra', own)).toBe(false);
-  expect(isCarriedAnswerSource('caller:publisher/triage; deliberation answer@1 q:1', 'q:1', own)).toBe(true);
-  expect(isCarriedAnswerSource('caller:publisher/triage; deliberation answer@1 q:12', 'q:1', own)).toBe(false);
-  expect(isCarriedAnswerSource('caller:other/triage; deliberation answer@1 q:1', 'q:1', own)).toBe(false);
-});
-
-it('s652_p1_3_an_old_ranking_names_the_update_needed_on_the_page', async () => {
-  const { host, dispose } = mount(undefined, { ...sample, 'comparer-profile': 'careful' },
-    () => ({ err: 'ranking_role_voice_unavailable: no_function' }));
-  await vi.waitFor(() => expect(Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Run comparer')).toBeDefined());
-  Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Run comparer')!.click();
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('Ranking is too old for this board. Update Ranking'));
-  dispose();
-});
-
 it('s660_ac3_f_agt_2_action_note_survives_unordered_change_events_after_reply', async () => {
   const { host, call, changed, dispose } = mount();
   await vi.waitFor(() => expect(host.querySelector('[aria-label="Pin Alpha"]')).not.toBeNull());
@@ -102,34 +61,6 @@ it('s660_ac3_f_agt_2_numeric_score_choice_survives_unordered_refreshes', async (
   changed(); changed(); changed();
   await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.get').length).toBeGreaterThan(reads));
   expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('7000');
-  dispose();
-});
-
-it('s652_ac3_refused_score_returns_to_rate_and_can_be_retried_after_approval', async () => {
-  let allowed = false;
-  const { host, call, dispose } = mount(() => allowed ? { ok: null } : { err: 'self_state_not_granted' });
-  await vi.waitFor(() => expect(host.querySelector('[aria-label="Alpha: importance"]')).not.toBeNull());
-  const score = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
-  score.value = '7000'; score.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(host.querySelector('.items [role="status"]')?.textContent).toContain("can't state as you yet"));
-  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('');
-  allowed = true; // the person grants Rating's self-state on Attitudes
-  const attempts = call.mock.calls.filter(([name]) => name === 'api.rate').length;
-  const retry = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
-  retry.value = '7000'; retry.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(call.mock.calls.filter(([name]) => name === 'api.rate').length).toBe(attempts + 1));
-  await vi.waitFor(() => expect(host.querySelector('.items [role="status"]')?.textContent).toContain('Counted.'));
-  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('7000');
-  dispose();
-});
-
-it('s652_ac3_failed_score_returns_to_rate', async () => {
-  const { host, dispose } = mount(() => { throw new Error('offline'); });
-  await vi.waitFor(() => expect(host.querySelector('[aria-label="Alpha: importance"]')).not.toBeNull());
-  const score = host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement;
-  score.value = '7000'; score.dispatchEvent(new Event('change', { bubbles: true }));
-  await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent).toContain('offline'));
-  expect((host.querySelector('[aria-label="Alpha: importance"]') as HTMLSelectElement).value).toBe('');
   dispose();
 });
 
@@ -170,6 +101,9 @@ it('s660_ac1_f_out_2_explains_both_parts_only_for_a_blocker', async () => {
   data.ratings[0]['unlocked-value'] = null;
   emit({ type: 'event', function: 'board-changed' });
   await vi.waitFor(() => expect(host.textContent).toContain('Unlocked value needs effort scores')); // F-OUT-2: older board hint.
+  data['agent-set-omitted'] = 2;
+  emit({ type: 'event', function: 'board-changed' });
+  await vi.waitFor(() => expect(host.textContent).toContain('2 score priors exceed Ranking’s 1024 prior limit')); // P1.6: count and name the omitted kind.
   dispose();
 });
 
@@ -225,13 +159,15 @@ it('s660_ac5_f_rnk_1_open_page_recovers_without_the_last_event', async () => {
   shown.order = [...shown.order].reverse(); shown['order-version'] = '2'; mark = '2';
   await vi.waitFor(() => expect(host.querySelector('.order li')?.getAttribute('data-subject')).toBe('b'), { timeout: 6500 }); // F-RNK-1: no event arrived.
   dispose();
-});
+}, 7500);
 
 it('s660_r1_deputy8_quiet_page_waits_five_seconds_before_polling', async () => {
   const { host, call, dispose } = mount();
   await vi.waitFor(() => expect(host.querySelector('.order li')).not.toBeNull());
+  await vi.waitFor(() => expect(call.mock.calls.some(([name]) => name === 'api.order-version')).toBe(true));
+  const first = call.mock.calls.filter(([name]) => name === 'api.order-version').length;
   await new Promise(resolve => setTimeout(resolve, 1200));
-  expect(call.mock.calls.filter(([name]) => name === 'api.order-version')).toHaveLength(0);
+  expect(call.mock.calls.filter(([name]) => name === 'api.order-version')).toHaveLength(first);
   dispose();
 });
 

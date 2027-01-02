@@ -231,7 +231,19 @@ export default function App() {
     return errorMessage(reason);
   };
   const mayReuseProposalTurn = (code: string) => code === 'not_granted' || code === 'conflict';
-  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setOrderNotice(null); setRatingNotice(null); setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
+  const checkVersion = async () => {
+    const id = boardId();
+    if (!id || versionReadRunning || document.hidden) return;
+    versionReadRunning = true;
+    try {
+      const mark = await call<string>('order-version', { board: id });
+      if (id !== boardId()) return;
+      if (lastOrderVersion && mark !== lastOrderVersion) scheduleEventRefresh();
+      lastOrderVersion = mark;
+    } catch { /* the next read retries */ }
+    finally { versionReadRunning = false; }
+  };
+  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setOrderNotice(null); setRatingNotice(null); setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); await checkVersion(); } };
   const importBatches = async (id: string, active: () => boolean): Promise<boolean> => {
     for (let attempts = 0; attempts < 1024; attempts++) {
       if (!active()) return false;
@@ -427,14 +439,7 @@ export default function App() {
     window.addEventListener('blur', leftPage);
     document.addEventListener('visibilitychange', comeBack);
     window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) scheduleEventRefresh(); });
-    versionPoll = setInterval(() => {
-      if (!boardId() || versionReadRunning || document.hidden) return;
-      versionReadRunning = true;
-      void call<string>('order-version', { board: boardId() }).then(mark => {
-        if (lastOrderVersion && mark !== lastOrderVersion) scheduleEventRefresh();
-        lastOrderVersion = mark;
-      }).catch(() => undefined).finally(() => { versionReadRunning = false; });
-    }, 1000);
+    versionPoll = setInterval(() => { void checkVersion(); }, 5000);
     // A reload is the person coming back: a kept Create board is tried again once the old board is shown.
     // Mod windows keep no storage once closed, so the page asks the logic which boards it holds:
     // a kept board stays shown, else the newest; the Board choice switches between them.
@@ -663,7 +668,7 @@ export default function App() {
       </section>
       <section class="panel overview" aria-label="Item overview">
         <h2>Item overview</h2>
-        <Show when={(current()['agent-set-omitted'] ?? 0) > 0}><p class="hint">{current()['agent-set-omitted']} blocker relations exceed the Ranking set limit and are left out of the order.</p></Show>
+        <Show when={(current()['agent-set-omitted'] ?? 0) > 0}><p class="hint">{current()['agent-set-omitted']} score priors exceed Ranking’s 1024 prior limit and are left out of the order.</p></Show>
         <Show when={!current().dimensions.some(dimension => dimension.name === 'effort') && (current().blockers?.length ?? 0) > 0}><p class="hint">Unlocked value needs effort scores. This older board keeps its current order.</p></Show>
         <div class="kit-table-scroll overview-scroll">
           <table><thead><tr><th>Item</th><th>Status</th><th>Place</th><th>Sureness</th><th>Quadrant</th><Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><th>Effort</th></Show><th>{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'}</th></tr></thead>

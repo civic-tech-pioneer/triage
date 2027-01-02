@@ -45,8 +45,9 @@ interface api {
   run-comparer: async func(board: string, lens: lens, skip: list<string>) -> result<string, string>;
   test-top: async func(board: string) -> result<_, string>;
   copy-order: async func(board: string, lens: lens) -> result<string, string>;
-  /// Active board rows under the saved lens: item id, status (null for no status, including set back), title, link, numbered place and sureness. Gone and done items are left out; get distinguishes them. An unplaced item has no place. A refused provider read returns not_granted; grant the provider access in the board's space to retry.
+  /// Plain Ranking version read. Compare the exact text for equality only; it does not reconcile triage's derived priors.
   order-version: async func(board: string) -> result<string, string>;
+  /// Active board rows under the saved lens: item id, status (null for no status, including set back), title, link, numbered place and sureness. Gone and done items are left out; get distinguishes them. An unplaced item has no place. A refused provider read returns not_granted; grant the provider access in the board's space to retry. Triage may first reconcile its own derived priors.
   read-order: async func(board: string) -> result<list<order-entry>, string>;
 }
 interface changes {

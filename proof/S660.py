@@ -91,8 +91,9 @@ def restart_after_saved_relation(tmp, env, preview, board, ranking, blocker, blo
     result = call(preview, 'attitudes', 'owner.approve', {'space': SPACE,
         'identity': row['identity'], 'reads': row['approved-reads'], 'writes': revised})
     assert 'ok' in result, result
-    assert 'ok' in call(preview, 'triage', 'api.set-blocker', {'board': board,
-        'blocker': blocker, 'blocked': blocked, 'present': True})  # own save succeeds
+    result = call(preview, 'triage', 'api.set-blocker', {'board': board,
+        'blocker': blocker, 'blocked': blocked, 'present': True})
+    assert result.get('err') == 'not_granted', result  # own save succeeds; refused pass is reported.
     before = prior(preview, ranking, blocker)
     assert before['prior-milli'] == prior_before, before  # Ranking pass was refused.
     home = Path(preview['home'])
@@ -108,9 +109,12 @@ def restart_after_saved_relation(tmp, env, preview, board, ranking, blocker, blo
         env=env, capture_output=True, text=True, timeout=600, check=True)
     preview = json.loads(restarted.stdout.splitlines()[-1])['result']
     approve(preview, SPACE)
+    read = call(preview, 'triage', 'api.read-order', {'board': board})
+    assert 'ok' in read, read
+    assert prior(preview, ranking, blocker)['prior-milli'] != prior_before  # F-OUT-3: an agent read repairs derived priors first.
     repaired, part, row = settled(preview, board, ranking, blocker,
         lambda frame, value: value['unlocked-value'] > 0)
-    assert row['prior-milli'] == expected_prior(part) and row['comparisons'] >= 1, row
+    assert row['prior-milli'] == expected_prior(part) and row['comparisons'] == 0, row
     print('restarted after saved relation; next get repaired the agent set', flush=True)
     return preview
 
@@ -158,10 +162,40 @@ def check_change_cost(preview):
     after = triage_prior_sequences(preview, frame['ranking'], ids)
     changed = [subject for subject in ids if before[subject] != after[subject]]
     assert changed == [ids[38]], changed  # F-RNK-4: one prior write, not forty.
-    assert row['comparisons'] == 0  # F-RNK-4: one preference retract.
+    assert row['comparisons'] == 0  # F-RNK-4: no relation preference.
     assert replied < 2.0, replied  # F-RNK-4: the first change answers within two seconds.
     assert settled_time < 6.0, settled_time  # F-RNK-4: background bridge finishes promptly.
-    print(f'S660 40 scored items, 100 relations: reply {replied:.2f}s; settled {settled_time:.2f}s; 1 prior and 1 preference changed', flush=True)
+    print(f'S660 40 scored items, 100 relations: reply {replied:.2f}s; settled {settled_time:.2f}s; one prior changed, no preferences', flush=True)
+
+
+def check_best_blocked(preview):
+    board = retry(preview, 'api.open-board', {'space': SPACE, 'source': 'best.md',
+        'markdown': '## Small repair\n\n## Critical water\n\n## Other work\n',
+        'rater-profile': None, 'comparer-profile': None, 'deliberation-roles': []})
+    approve(preview, SPACE)
+    for _ in range(12):
+        if retry(preview, 'api.continue-import', {'board': board}):
+            break
+    frame = view(preview, board)
+    a, b, c = [row['subject'] for row in frame['items']]
+    dims = {row['name']: row['id'] for row in frame['dimensions']}
+    for subject, value, effort in ((a, 1000, 9000), (b, 9000, 1000), (c, 3000, 3000)):
+        for name, milli in (('importance', value), ('urgency', value), ('effort', effort)):
+            retry(preview, 'api.rate', {'board': board, 'subject': subject,
+                'dimension': dims[name], 'milli': milli})
+    retry(preview, 'api.bridge', {'board': board, 'lens': LENS})
+    without = view(preview, board)
+    assert without['order'][0]['subject'] == b, without['order']
+    retry(preview, 'api.set-blocker', {'board': board, 'blocker': a, 'blocked': b, 'present': True})
+    with_relation, _, blocker = settled(preview, board, frame['ranking'], a,
+        lambda current, part: part['unlocked-value'] > 0)
+    assert with_relation['order'][0]['subject'] == b, with_relation['order']
+    assert blocker['comparisons'] == 0
+    assert [row['subject'] for row in without['order'] if row['subject'] != a] == [
+        row['subject'] for row in with_relation['order'] if row['subject'] != a]
+    listed = retry(preview, 'api.read-order', {'board': board})
+    assert listed[0]['subject'] == b and a in listed[0]['blocked-by'], listed
+    print('best item remains first while blocked; all nonblockers keep relative order', flush=True)
 
 
 def main():
@@ -203,7 +237,7 @@ def main():
                 lambda frame, value: value['unlocked-value'] > 0)
             assert part['unlocked-value'] > 0 and abs(part['score'] - (part['own-value'] + part['unlocked-value']) / part['cost']) < .002, part  # F-OUT-2: accepted parts explain the score.
             assert row['prior-milli'] == expected_prior(part), row  # F-RNK-4: atomic prior matches the shown arithmetic
-            assert row['comparisons'] >= 1, row  # F-RNK-4: relation is also an agent preference.
+            assert row['comparisons'] == 0, row  # F-RNK-4: relation states no preference.
             assert raised['order'][0]['subject'] == a, raised['order']  # F-RNK-4: agent signal moves the order
             people = retry(preview, 'api.get', {'board': board, 'lens': {'population': 'people'}})
             plain = next(row for row in people['ratings'] if row['subject'] == a)
@@ -222,9 +256,10 @@ def main():
                 lambda frame, part: part['unlocked-value'] == 0)
             assert removed_part['unlocked-value'] == 0, removed_part
             assert removed_prior['prior-milli'] == expected_prior(removed_part)  # F-RNK-4: removal retracts
-            assert removed_prior['comparisons'] == 0  # F-RNK-4: preference retracts
+            assert removed_prior['comparisons'] == 0  # F-RNK-4: no preference remains
             preview = restart_after_saved_relation(tmp, env, preview, board,
                 before['ranking'], a, b)
+            check_best_blocked(preview)
             check_change_cost(preview)
             print('S660 pinned provider proof: ok')
         finally:

@@ -139,10 +139,27 @@ def main():
             time.sleep(5)
             before_burst = host_counts(preview)
             quiet_before = []
+            quiet_versions = []
             for _ in range(3):
                 started = time.perf_counter()
-                ok(preview, 'api.get', {'board': board, 'lens': LENS})
+                quiet_versions.append(ok(preview, 'api.get', {'board': board, 'lens': LENS})['order-version'])
                 quiet_before.append(round(time.perf_counter() - started, 2))
+            if os.environ.get('S660_BASELINE') == '1':
+                print('quiet get', quiet_before, 'versions', quiet_versions, flush=True)
+                version_costs = []
+                for _ in range(3):
+                    started = time.perf_counter()
+                    result = call(preview, 'ranking', 'api.order-version', {'ranking': frame['ranking']})
+                    assert 'ok' in result, result
+                    version_costs.append(round(time.perf_counter() - started, 2))
+                print('Ranking order-version', version_costs, flush=True)
+                print('provider call trace', [line for line in host_log(preview)
+                    if 's660 trace: call' in line and 'mod=attitudes' not in line][-80:], flush=True)
+                print('instance trace', [line for line in host_log(preview)
+                    if 's660 trace: instance identity=' in line][-12:], flush=True)
+                print('guest trace', [line for line in host_log(preview)
+                    if 's660 trace: guest s660 read:' in line][-8:], flush=True)
+                return
             equal_before = host_counts(preview)
             ok(preview, 'api.bridge', {'board': board, 'lens': LENS})
             equal_after = host_counts(preview)
@@ -220,9 +237,8 @@ def main():
             if rate_thread:
                 rate_thread.join(timeout=1)
             direct_scores = score_rows(preview, frame['scale'])
-            actual = call(preview, 'ranking', 'api.agent-set', {'ranking': frame['ranking']})
-            assert 'ok' in actual, actual
-            stated = {row['subject']: row['per-mille'] for row in actual['ok']['priors']}
+            stated = {subject: row['prior-milli'] for subject, row in
+                ranking_rows(preview, frame['ranking']).items()}
             expected = {subject: oracle_prior(subject, direct_scores, live_edges, statuses)
                 for subject in ids if direct_scores[subject]['score'] is not None}
             assert stated == expected, (stated, expected)  # F1.6: direct Ranking read precedes any repairing Triage read.

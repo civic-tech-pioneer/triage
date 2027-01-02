@@ -44,6 +44,16 @@ def host_counts(preview):
                 'event delivery limit reached')) for line in lines))
 
 
+def slow_host_calls(lines):
+    calls = []
+    for line in lines:
+        if 's660 trace: duration mod=' not in line:
+            continue
+        fields = dict(part.split('=', 1) for part in line.split('s660 trace: duration ', 1)[1].split())
+        calls.append((round(float(fields['ms']), 2), fields['mod'], fields['function']))
+    return sorted(calls, reverse=True)[:20]
+
+
 def ranking_rows(preview, ranking):
     result = call(preview, 'ranking', 'api.standings', {'ranking': ranking,
         'lens': {'voices': [], 'basis': 'both', 'weights': []}, 'k': 40})
@@ -138,6 +148,7 @@ def main():
             ok(preview, 'api.test-top', {'board': board})
             time.sleep(5)
             before_burst = host_counts(preview)
+            burst_log_start = len(host_log(preview))
             quiet_before = []
             for _ in range(3):
                 started = time.perf_counter()
@@ -238,6 +249,8 @@ def main():
             during = [duration for started, duration in reads if started < last_write]
             recovered = [duration for started, duration in reads if last_write <= started <= last_write + 10]
             after_burst = host_counts(preview)
+            if os.environ.get('S660_TRACE_DELIVERIES') == '1':
+                print('slow host calls during burst', slow_host_calls(host_log(preview)[burst_log_start:]), flush=True)
             print('read median/max', statistics.median(during), max(during),
                 'recovery', recovered, 'rate', rated, 'relation', relation_seen,
                 'host deliveries/limits open/import/reload/relations/ratings/burst start/end',

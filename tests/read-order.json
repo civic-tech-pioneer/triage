@@ -209,12 +209,6 @@
           "unchanged": 0
         }
       },
-      "agent-set": {
-        "ok": {
-          "priors": [],
-          "preferences": []
-        }
-      },
       "order-version": {
         "ok": 0
       }

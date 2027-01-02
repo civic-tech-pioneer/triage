@@ -855,16 +855,15 @@ fn provider_issue(provider: &str, error: String, name_provider: bool) -> String 
         error
     }
 }
-fn desired_agent_set(
-    board: &Board,
-    scores: &[rating::ScoreRow],
-) -> (
+type DesiredAgentSet = (
     Vec<ranking::AgentPrior>,
     Vec<ranking::AgentPreference>,
     BTreeMap<String, u32>,
     u32,
     BTreeMap<String, u64>,
-) {
+);
+
+fn desired_agent_set(board: &Board, scores: &[rating::ScoreRow]) -> DesiredAgentSet {
     let active = if board.effort_scale {
         active_blockers(board)
     } else {
@@ -935,7 +934,8 @@ fn desired_agent_set(
 }
 
 static BRIDGE_PASSES: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
-static ACCEPTED_SETS: Mutex<BTreeMap<String, (Vec<(String, u32)>, String)>> = Mutex::new(BTreeMap::new());
+type AcceptedSet = (Vec<(String, u32)>, String);
+static ACCEPTED_SETS: Mutex<BTreeMap<String, AcceptedSet>> = Mutex::new(BTreeMap::new());
 
 struct ReadCheck {
     ran: bool,
@@ -945,29 +945,57 @@ struct ReadCheck {
 }
 
 fn set_signature(board: &Board, scores: &[rating::ScoreRow]) -> Vec<(String, u32)> {
-    desired_agent_set(board, scores).0.into_iter().map(|row| (row.subject, row.per_mille)).collect()
+    desired_agent_set(board, scores)
+        .0
+        .into_iter()
+        .map(|row| (row.subject, row.per_mille))
+        .collect()
 }
 
-async fn reconcile_read(board: &Board, scores: &[rating::ScoreRow], version: &str) -> Result<ReadCheck, String> {
+async fn reconcile_read(
+    board: &Board,
+    scores: &[rating::ScoreRow],
+    version: &str,
+) -> Result<ReadCheck, String> {
     let (priors, _, carried, omitted, unlocked) = desired_agent_set(board, scores);
-    let wanted: Vec<_> = priors.into_iter().map(|row| (row.subject, row.per_mille)).collect();
-    let accepted = ACCEPTED_SETS.lock().map_err(|_| "accepted_set_lock")?.get(&board.id).cloned();
+    let wanted: Vec<_> = priors
+        .into_iter()
+        .map(|row| (row.subject, row.per_mille))
+        .collect();
+    let accepted = ACCEPTED_SETS
+        .lock()
+        .map_err(|_| "accepted_set_lock")?
+        .get(&board.id)
+        .cloned();
     if accepted.as_ref() == Some(&(wanted, version.to_owned())) {
-        return Ok(ReadCheck { ran: false, carried, omitted, unlocked });
+        return Ok(ReadCheck {
+            ran: false,
+            carried,
+            omitted,
+            unlocked,
+        });
     }
     let mut first = true;
     run_board_passes(&board.id, || {
         let input = if first { Some((scores, version)) } else { None };
         first = false;
         bridge_scores_pass(&board.id, input, false)
-    }).await?;
-    Ok(ReadCheck { ran: true, carried, omitted, unlocked })
+    })
+    .await?;
+    Ok(ReadCheck {
+        ran: true,
+        carried,
+        omitted,
+        unlocked,
+    })
 }
 
 struct BridgePassGuard(String);
 impl Drop for BridgePassGuard {
     fn drop(&mut self) {
-        if let Ok(mut passes) = BRIDGE_PASSES.lock() { passes.remove(&self.0); }
+        if let Ok(mut passes) = BRIDGE_PASSES.lock() {
+            passes.remove(&self.0);
+        }
     }
 }
 
@@ -1032,7 +1060,10 @@ async fn bridge_scores_pass(
         };
         let current = self::board(id)?;
         let (priors, preferences, _, _, _) = desired_agent_set(&current, scores);
-        let accepted_signature = priors.iter().map(|p| (p.subject.clone(), p.per_mille)).collect();
+        let accepted_signature = priors
+            .iter()
+            .map(|p| (p.subject.clone(), p.per_mille))
+            .collect();
         let actual = ranking_adapter::agent_set(&current.ranking)
             .await
             .map_err(|error| provider_issue("Ranking", error, name_provider))?;
@@ -1076,7 +1107,10 @@ async fn bridge_scores_pass(
             before
         };
         if set_signature(&self::board(id)?, scores) == accepted_signature {
-            ACCEPTED_SETS.lock().map_err(|_| "accepted_set_lock")?.insert(id.to_owned(), (accepted_signature, after));
+            ACCEPTED_SETS
+                .lock()
+                .map_err(|_| "accepted_set_lock")?
+                .insert(id.to_owned(), (accepted_signature, after));
             return Ok(());
         }
     }
@@ -2272,7 +2306,7 @@ fn unlocked_value<'a>(
         if let Some(next) = graph.get(current) {
             for &to in next {
                 if to != subject && seen.insert(to) {
-                pending.push(to);
+                    pending.push(to);
                 }
             }
         }
@@ -2559,7 +2593,7 @@ impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
-                let Ok(current) = self::board(&board.id) else {
+                let Ok(_) = self::board(&board.id) else {
                     continue;
                 };
                 let _ = bridge_scores(&board.id, false).await;
@@ -2975,13 +3009,20 @@ impl api::Guest for Mod {
         let score_rows = rating::scores(board.scale.to_owned(), rating_lens(&lens)).await?;
         let saved_lens = board_lens(&board);
         let bridge_rows = if lens.population == saved_lens.population
-            && lens.basis.as_deref().unwrap_or("both") == saved_lens.basis.as_deref().unwrap_or("both") {
+            && lens.basis.as_deref().unwrap_or("both")
+                == saved_lens.basis.as_deref().unwrap_or("both")
+        {
             None
         } else {
             Some(rating::scores(board.scale.clone(), rating_lens(&saved_lens)).await?)
         };
         let version = ranking_adapter::order_version(&board.ranking).await?;
-        let checked = reconcile_read(&board, bridge_rows.as_deref().unwrap_or(&score_rows), &version).await?;
+        let checked = reconcile_read(
+            &board,
+            bridge_rows.as_deref().unwrap_or(&score_rows),
+            &version,
+        )
+        .await?;
         let active = active_blockers(&board);
         let links: Vec<_> = active
             .iter()
@@ -3012,7 +3053,8 @@ impl api::Guest for Mod {
                 {
                     graph.as_ref().map_or_else(
                         || *checked.unlocked.get(&row.subject).unwrap_or(&0),
-                        |graph| unlocked_value(&row.subject, graph, &values))
+                        |graph| unlocked_value(&row.subject, graph, &values),
+                    )
                 } else {
                     0
                 };
@@ -3025,8 +3067,12 @@ impl api::Guest for Mod {
                     },
                     subject: row.subject.clone(),
                     score: if unlocked > 0 {
-                        Some(shown_ratio(row.value.map(score_milli).unwrap_or(0), unlocked,
-                            row.factor, row.cost.map(score_milli).unwrap_or(1000)))
+                        Some(shown_ratio(
+                            row.value.map(score_milli).unwrap_or(0),
+                            unlocked,
+                            row.factor,
+                            row.cost.map(score_milli).unwrap_or(1000),
+                        ))
                     } else {
                         row.score
                     },
@@ -3036,7 +3082,11 @@ impl api::Guest for Mod {
                 }
             })
             .collect();
-        let order_version = if checked.ran { ranking_adapter::order_version(&board.ranking).await? } else { version };
+        let order_version = if checked.ran {
+            ranking_adapter::order_version(&board.ranking).await?
+        } else {
+            version
+        };
         let order_rows: Vec<_> =
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
@@ -3112,7 +3162,8 @@ impl api::Guest for Mod {
             });
         }
         let agent_set_omitted = checked.omitted;
-        let carried = checked.carried
+        let carried = checked
+            .carried
             .keys()
             .map(|subject| api::CarriedValue {
                 subject: subject.clone(),
@@ -3235,7 +3286,7 @@ impl api::Guest for Mod {
         update(board.clone())?;
         bridge_scores(&board.id, false).await
     }
-    async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
+    async fn bridge(board: String, _lens: api::Lens) -> Result<(), String> {
         require_page()?;
         bridge_scores(&board, false).await
     }
@@ -5060,10 +5111,17 @@ mod s660_unlocked_tests {
         Board {
             effort_scale: true,
             scale: "scale:1".into(),
-            items: subjects.iter().map(|subject| Item {
-                key: (*subject).into(), subject: (*subject).into(), title: (*subject).into(),
-                body: String::new(), link: String::new(), gone: false,
-            }).collect(),
+            items: subjects
+                .iter()
+                .map(|subject| Item {
+                    key: (*subject).into(),
+                    subject: (*subject).into(),
+                    title: (*subject).into(),
+                    body: String::new(),
+                    link: String::new(),
+                    gone: false,
+                })
+                .collect(),
             ..Board::default()
         }
     }
@@ -5074,7 +5132,11 @@ mod s660_unlocked_tests {
         let values = BTreeMap::from([("a", 3000), ("b", 2000), ("c", 1000), ("d", 9000)]);
         assert_eq!(unlocked_value("a", &adjacency(&links), &values), 12000); // F-RNK-4
         assert_eq!(
-            unlocked_value("a", &adjacency(&links.into_iter().rev().collect::<Vec<_>>()), &values),
+            unlocked_value(
+                "a",
+                &adjacency(&links.into_iter().rev().collect::<Vec<_>>()),
+                &values
+            ),
             12000
         ); // F-RNK-4
         assert_eq!(unlocked_value("b", &adjacency(&links), &values), 9000); // F-RNK-4
@@ -5096,23 +5158,43 @@ mod s660_unlocked_tests {
         let values = BTreeMap::from([("a", 3000), ("b", 9000), ("c", 9000)]);
         let unlocked = unlocked_value("a", &adjacency(&links), &values);
         assert_eq!(shown_ratio(3000, unlocked, None, 3000), 7.0); // F1.1: no clamp at 9.
-        assert_eq!(unlocked_prior(weighted_value(3000, unlocked, None), 0, 3000), 875);
+        assert_eq!(
+            unlocked_prior(weighted_value(3000, unlocked, None), 0, 3000),
+            875
+        );
     }
 
     #[test]
     fn s660_f_rnk_4_relations_move_only_the_blockers_priors() {
         let mut board = board_with(&["a", "b", "c"]);
-        let scores = [score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0),
-            score(&board, "c", 5.0, 2.0)];
+        let scores = [
+            score(&board, "a", 3.0, 3.0),
+            score(&board, "b", 9.0, 3.0),
+            score(&board, "c", 5.0, 2.0),
+        ];
         let (before, _, _, _, _) = desired_agent_set(&board, &scores);
-        board.blockers.insert(("a".into(), "b".into()), Blocker {
-            blocker: "a".into(), blocked: "b".into(), by: "agent".into(), at: 1,
-        });
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "agent".into(),
+                at: 1,
+            },
+        );
         let (after, preferences, _, _, _) = desired_agent_set(&board, &scores);
         assert!(preferences.is_empty()); // F-RNK-4: no relation preference demotes b.
         assert_eq!(after[0].per_mille, 800);
-        assert_eq!(after[1..].iter().map(|row| (&row.subject, row.per_mille)).collect::<Vec<_>>(),
-            before[1..].iter().map(|row| (&row.subject, row.per_mille)).collect::<Vec<_>>()); // F-RNK-4: every nonblocker keeps its own prior.
+        assert_eq!(
+            after[1..]
+                .iter()
+                .map(|row| (&row.subject, row.per_mille))
+                .collect::<Vec<_>>(),
+            before[1..]
+                .iter()
+                .map(|row| (&row.subject, row.per_mille))
+                .collect::<Vec<_>>()
+        ); // F-RNK-4: every nonblocker keeps its own prior.
         assert_eq!(after[0].label, "rating score"); // F-TOP-4: exact provenance remains.
         assert_eq!(after[0].source, "rating scores@1 scale:1");
     }
@@ -5120,12 +5202,27 @@ mod s660_unlocked_tests {
     #[test]
     fn s660_p1_1_done_item_keeps_own_prior_but_adds_no_unlocked_value() {
         let mut board = board_with(&["a", "b"]);
-        board.blockers.insert(("a".into(), "b".into()), Blocker {
-            blocker: "a".into(), blocked: "b".into(), by: "page".into(), at: 1,
-        });
-        board.statuses.insert("b".into(), ItemStatus { value: "done".into(), by: "page".into(), at: 2 });
-        let (priors, _, _, _, _) = desired_agent_set(&board,
-            &[score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0)]);
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        board.statuses.insert(
+            "b".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 2,
+            },
+        );
+        let (priors, _, _, _, _) = desired_agent_set(
+            &board,
+            &[score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0)],
+        );
         assert_eq!(priors.len(), 2); // P1.1: b retains its own prior.
         assert_eq!(priors[0].per_mille, 500); // F-RNK-4: done b adds zero to a.
     }
@@ -5135,7 +5232,10 @@ mod s660_unlocked_tests {
         let names: Vec<_> = (0..1030).map(|n| format!("item:{n:04}")).collect();
         let refs: Vec<_> = names.iter().map(String::as_str).collect();
         let board = board_with(&refs);
-        let scores: Vec<_> = refs.iter().map(|name| score(&board, name, 3.0, 3.0)).collect();
+        let scores: Vec<_> = refs
+            .iter()
+            .map(|name| score(&board, name, 3.0, 3.0))
+            .collect();
         let (priors, preferences, carried, omitted, _) = desired_agent_set(&board, &scores);
         assert!(preferences.is_empty());
         assert_eq!(priors.len(), 1024);
@@ -5149,16 +5249,24 @@ mod s660_unlocked_tests {
     #[test]
     fn s660_p1_8_override_unrated_and_gone_do_not_gain_unlocked_value() {
         let mut board = board_with(&["a", "b", "c"]);
-        board.blockers.insert(("a".into(), "b".into()), Blocker {
-            blocker: "a".into(), blocked: "b".into(), by: "page".into(), at: 1,
-        });
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
         let mut override_a = score(&board, "a", 3.0, 3.0);
         override_a.override_value = Some(2500);
         let mut unrated_c = score(&board, "c", 5.0, 2.0);
         unrated_c.score = None;
         board.items[1].gone = true;
-        let (priors, _, _, _, _) = desired_agent_set(&board,
-            &[override_a, score(&board, "b", 9.0, 3.0), unrated_c]);
+        let (priors, _, _, _, _) = desired_agent_set(
+            &board,
+            &[override_a, score(&board, "b", 9.0, 3.0), unrated_c],
+        );
         assert_eq!(priors.len(), 1); // P1.8: gone and unrated get no prior.
         assert_eq!(priors[0].per_mille, effort_prior_milli(1.0, Some(2500))); // F-RNK-4: person's override stays theirs.
     }
@@ -5169,8 +5277,12 @@ mod s660_unlocked_tests {
         let result = run_ready(run_board_passes("s660-error-rerun", || {
             attempts.set(attempts.get() + 1);
             if attempts.get() == 1 {
-                assert_eq!(run_ready(run_board_passes("s660-error-rerun", ||
-                    std::future::ready(Ok(())))), Ok(()));
+                assert_eq!(
+                    run_ready(run_board_passes("s660-error-rerun", || std::future::ready(
+                        Ok(())
+                    ))),
+                    Ok(())
+                );
                 std::future::ready(Err("conflict".into()))
             } else {
                 std::future::ready(Ok(()))

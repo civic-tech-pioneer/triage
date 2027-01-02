@@ -82,22 +82,20 @@ def main():
             (tmp / "triage/.watane-dev.json").write_text(saved)
             output = stack.command("watane-dev", "serve", "--json", "--dir", str(tmp / "triage"), env=env)
             preview = json.loads(output.splitlines()[-1])["result"]
-            # A refused prior write leaves the old board readable and records the
-            # blocker. Restore the grant; the next open retries the missing value.
+            # The normal set pass skips an equal prior set even with Ranking writes
+            # withheld. Refuse the still-needed Rating replay to exercise kept-board
+            # recovery without requiring a redundant Ranking write (S660 P1.2).
             ranking_access = next(row for row in call(preview, "attitudes", "owner.access", {"space": SPACE})["ok"]
                                   if row["identity"] == "local/ranking")
             limited = call(preview, "attitudes", "owner.approve", {"space": SPACE,
                 "identity": "local/ranking", "reads": ranking_access["declared-reads"], "writes": []})
             assert "ok" in limited, limited
-            refused = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert refused["legacy-updating"] and refused["legacy-issue"].startswith("Ranking: not_granted"), refused
-            approve(preview, SPACE)
             rating_access = next(row for row in ok(preview, "attitudes", "owner.access", {"space": SPACE})
                                  if row["identity"] == "local/rating")
             ok(preview, "attitudes", "owner.approve", {"space": SPACE,
                 "identity": "local/rating", "reads": rating_access["declared-reads"], "writes": []})
             refused_rating = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert refused_rating["legacy-issue"].startswith("Rating:") and refused_rating["legacy-holds"] >= 1, refused_rating
+            assert refused_rating["legacy-updating"] and refused_rating["legacy-issue"].startswith("Rating:") and refused_rating["legacy-holds"] >= 1, refused_rating
             time.sleep(5)
             approve(preview, SPACE)
             after = retry(preview, "api.get", {"board": board, "lens": LENS})

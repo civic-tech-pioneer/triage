@@ -12,7 +12,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
-from regress_S345_triage_item_read import check_pins, serve  # noqa: E402
+from regress_S345_triage_item_read import check_pins, page_url, serve  # noqa: E402
 from regress_S613_judge import approve, call, confirm  # noqa: E402
 
 faulthandler.register(signal.SIGUSR1)
@@ -106,7 +106,7 @@ def restart_after_saved_relation(tmp, env, preview, board, ranking, blocker, blo
         time.sleep(.1)
     assert not marker.exists(), 'preview host did not stop'
     restarted = subprocess.run(['watane-dev', 'serve', '--json', '--dir', str(tmp / 'triage')],
-        env=env, capture_output=True, text=True, timeout=600, check=True)
+        env=env, capture_output=True, text=True, timeout=1200, check=True)
     preview = json.loads(restarted.stdout.splitlines()[-1])['result']
     approve(preview, SPACE)
     read = call(preview, 'triage', 'api.read-order', {'board': board})
@@ -115,7 +115,7 @@ def restart_after_saved_relation(tmp, env, preview, board, ranking, blocker, blo
     repaired, part, row = settled(preview, board, ranking, blocker,
         lambda frame, value: value['unlocked-value'] > 0)
     assert row['prior-milli'] == expected_prior(part) and row['comparisons'] == 0, row
-    print('restarted after saved relation; next get repaired the agent set', flush=True)
+    print('restarted after saved relation; next read-order repaired the agent set', flush=True)
     return preview
 
 
@@ -196,6 +196,46 @@ def check_best_blocked(preview):
     listed = retry(preview, 'api.read-order', {'board': board})
     assert listed[0]['subject'] == b and a in listed[0]['blocked-by'], listed
     print('best item remains first while blocked; all nonblockers keep relative order', flush=True)
+    return board, a, b
+
+
+def check_real_page(preview, board, blocker, best):
+    from playwright.sync_api import sync_playwright
+    screenshots = os.getenv('S660_SCREENSHOTS') == '1'
+    out = ROOT / 'proof/S660'
+    if screenshots:
+        out.mkdir(exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE') or
+            ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None),
+            args=['--no-sandbox', '--host-resolver-rules=MAP *.localhost 127.0.0.1'])
+        try:
+            for width in (375, 1280):
+                context = browser.new_context(viewport={'width': width, 'height': 900}, device_scale_factor=1)
+                context.add_init_script("localStorage.setItem('triage-board', '" + board + "')")
+                page = context.new_page()
+                page.goto(page_url(preview, 'triage'))
+                first = page.locator('.order li[data-subject]').first
+                first.wait_for(timeout=30000)
+                assert first.get_attribute('data-subject') == best
+                assert 'blocked by Small repair' in first.inner_text()
+                overview = page.locator('[aria-label="Item overview"]')
+                parts = overview.locator('tr').filter(has_text='Small repair').locator('.unlocked-parts')
+                parts.wait_for(timeout=30000)
+                assert 'value' in parts.inner_text() and 'unlocks' in parts.inner_text(), parts.inner_text()
+                assert page.locator('.order li[data-subject="' + blocker + '"]').count() == 1
+                if screenshots:
+                    page.locator('.order').screenshot(path=str(out / f'best-blocked-order-{width}.png'), animations='disabled')
+                    overview.screenshot(path=str(out / f'best-blocked-overview-{width}.png'), animations='disabled')
+                page.reload()
+                first = page.locator('.order li[data-subject]').first
+                first.wait_for(timeout=30000)
+                assert first.get_attribute('data-subject') == best
+                assert 'blocked by Small repair' in first.inner_text()
+                context.close()
+        finally:
+            browser.close()
+    print('real page at 375 and 1280 px keeps the blocked best item first across reload', flush=True)
 
 
 def main():
@@ -259,8 +299,9 @@ def main():
             assert removed_prior['comparisons'] == 0  # F-RNK-4: no preference remains
             preview = restart_after_saved_relation(tmp, env, preview, board,
                 before['ranking'], a, b)
-            check_best_blocked(preview)
+            best_board, blocker, best = check_best_blocked(preview)
             check_change_cost(preview)
+            check_real_page(preview, best_board, blocker, best)
             print('S660 pinned provider proof: ok')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

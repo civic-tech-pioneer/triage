@@ -464,6 +464,13 @@ S629 user-sim medians on the same providers (8 items, 6 scored, four runs): `rat
 0.248 s versus 0.166 s (1.5×); `add-item` 0.219 s versus 0.118 s (1.9×).
 Main's 0.166 s includes confirmation of a score draft, while its prior remains a draft.
 
+S660's quiet `get` on the same four-core machine takes 0.40–0.43 s, versus
+0.19–0.21 s on origin/main. The read still fetches Rating scores and Ranking
+standings, and now also calls Ranking `order-version` and computes the wanted
+agent set from those scores. A quiet read does not call `agent-set` or fetch
+Rating scores again. The deputy accepted this measured read cost for the
+reconciliation contract; profiling the remaining overhead is follow-up #233.
+
 ## 7. Known limits
 
 Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
@@ -655,7 +662,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
 
-7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board its active relation changes triage's own agent set in Ranking, so an allowed toolset agent can move the order. The page shows the relation and arithmetic; the person can remove it. Their own values win under people first, and people only excludes triage's agent voice. It never changes the source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
+7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board its active relation changes triage's own agent set in Ranking, so an allowed toolset agent can move the order. The page shows the relation and arithmetic; the person can remove it. Their own values win under people first, and people only excludes triage's agent voice. It never changes the source. If Ranking takes no stated priors, it refuses the nonempty set; triage reports that refusal and keeps the saved relation for a later pass. There are no relation preferences to send separately. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
 
 ## Decisions
 

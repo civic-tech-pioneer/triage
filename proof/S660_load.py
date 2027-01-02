@@ -1,4 +1,4 @@
-"""S660: an agent writing relations about once a second on a board of 40 items and 100 relations starves the person's reads (F-RNK-4, TECHNICAL 9)."""
+"""S660: forty close agent writes while a person reads a 40-item, 100-relation board (F-RNK-4, TECHNICAL 9)."""
 import json, os, random, statistics, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
@@ -139,27 +139,10 @@ def main():
             time.sleep(5)
             before_burst = host_counts(preview)
             quiet_before = []
-            quiet_versions = []
             for _ in range(3):
                 started = time.perf_counter()
-                quiet_versions.append(ok(preview, 'api.get', {'board': board, 'lens': LENS})['order-version'])
+                ok(preview, 'api.get', {'board': board, 'lens': LENS})
                 quiet_before.append(round(time.perf_counter() - started, 2))
-            if os.environ.get('S660_BASELINE') == '1':
-                print('quiet get', quiet_before, 'versions', quiet_versions, flush=True)
-                version_costs = []
-                for _ in range(3):
-                    started = time.perf_counter()
-                    result = call(preview, 'ranking', 'api.order-version', {'ranking': frame['ranking']})
-                    assert 'ok' in result, result
-                    version_costs.append(round(time.perf_counter() - started, 2))
-                print('Ranking order-version', version_costs, flush=True)
-                print('provider call trace', [line for line in host_log(preview)
-                    if 's660 trace: call' in line and 'mod=attitudes' not in line][-80:], flush=True)
-                print('instance trace', [line for line in host_log(preview)
-                    if 's660 trace: instance identity=' in line][-12:], flush=True)
-                print('guest trace', [line for line in host_log(preview)
-                    if 's660 trace: guest s660 read:' in line][-8:], flush=True)
-                return
             equal_before = host_counts(preview)
             ok(preview, 'api.bridge', {'board': board, 'lens': LENS})
             equal_after = host_counts(preview)

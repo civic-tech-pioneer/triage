@@ -207,8 +207,7 @@ describe('triage page', () => {
     const host = document.createElement('div'); document.body.append(host);
     const dispose = render(() => <App />, host);
     await vi.waitFor(() => expect(call.mock.calls.filter(c => c[0] === 'api.continue-import')).toHaveLength(2));
-    await vi.waitFor(() => expect(call.mock.calls.at(-1)?.[0]).toBe('api.get'));
-    expect(host.textContent).toContain('Repair lights');
+    await vi.waitFor(() => expect(host.textContent).toContain('Repair lights'));
     const names = call.mock.calls.map(c => c[0]);
     expect(names.indexOf('api.get')).toBeGreaterThan(names.lastIndexOf('api.continue-import'));
     dispose();

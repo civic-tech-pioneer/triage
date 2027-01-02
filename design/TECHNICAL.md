@@ -106,9 +106,11 @@ person's own stated value on the same item wins under people-first:
   status or blocker change, import completion, and the next board `get` or
   `read-order`, triage
   recomputes the complete set from the stored board and Rating's scores under
-  its saved lens. It calls Ranking's `agent-set` and only calls
-  `replace-agent-set` when priors differ or an old preference remains. The call
-  sends an empty preference list. Ranking derives the
+  its saved lens. A needed pass calls Ranking's `replace-agent-set` with the
+  complete priors and an empty preference list. Ranking's `agent-set` omits
+  removed entries, so its visible equality cannot prove that a removed entry
+  holds no old prior. The replacement call retracts those old statements and
+  is an idempotent no-op for an equal set. Ranking derives the
   caller's own agent voice; triage supplies no person voice. Existing boards
   keep their saved score mapping; an unscored item has no prior. A person's
   override is a ratio and receives no unlocked addition. Under people first,
@@ -121,7 +123,8 @@ person's own stated value on the same item wins under people-first:
   read computes the wanted set from the scores it already fetched and runs a
   pass only when that set or Ranking's `order-version` differs from the last
   accepted pass. That accepted mark lives only in memory and is never the
-  answer shown. After restart the first read checks Ranking's actual set.
+  answer shown. After restart the first read sends the complete set for a real
+  equality check at Ranking.
   `order-version` before and after the
   accepted pass catches a missed final event and sends a board refresh when
   the mark differs. The open page reads the version after an action and every

@@ -208,7 +208,9 @@ def check_page(mods, tested_subject, expected_voice, expected_question, expected
                 source = page.locator('.row-detail a').filter(has_text='from triage: deliberation').first
                 source.wait_for(timeout=30000)
                 assert parse_qs(urlparse(source.get_attribute('href')).query).get('question') == [expected_question]
-                assert expected_voice in page.locator('.row-detail').first.inner_text()
+                full_voice = page.locator('.row-detail .kit-voice-full').filter(has_text=expected_voice).first
+                full_voice.locator('summary').click()
+                assert expected_voice in full_voice.locator('code').inner_text()
                 if screenshots:
                     page.locator('.row-detail').first.screenshot(path=str(out / f'voice-detail-{width}.png'), animations='disabled')
                 before = page.locator('.order li[data-subject]:not(.unplaced)').evaluate_all('(rows) => rows.map(row => row.dataset.subject)')

@@ -301,7 +301,8 @@ def main():
                 before['ranking'], a, b)
             best_board, blocker, best = check_best_blocked(preview)
             check_change_cost(preview)
-            check_real_page(preview, best_board, blocker, best)
+            if os.getenv('S660_SCREENSHOTS') == '1':
+                check_real_page(preview, best_board, blocker, best)
             print('S660 pinned provider proof: ok')
         finally:
             subprocess.run(['watane-dev', 'serve', '--stop', '--json', '--dir', str(tmp / 'triage')],

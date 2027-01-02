@@ -82,22 +82,9 @@ def main():
             (tmp / "triage/.watane-dev.json").write_text(saved)
             output = stack.command("watane-dev", "serve", "--json", "--dir", str(tmp / "triage"), env=env)
             preview = json.loads(output.splitlines()[-1])["result"]
-            # The normal set pass skips an equal prior set even with Ranking writes
-            # withheld. Refuse the still-needed Rating replay to exercise kept-board
-            # recovery without requiring a redundant Ranking write (S660 P1.2).
-            ranking_access = next(row for row in call(preview, "attitudes", "owner.access", {"space": SPACE})["ok"]
-                                  if row["identity"] == "local/ranking")
-            limited = call(preview, "attitudes", "owner.approve", {"space": SPACE,
-                "identity": "local/ranking", "reads": ranking_access["declared-reads"], "writes": []})
-            assert "ok" in limited, limited
-            rating_access = next(row for row in ok(preview, "attitudes", "owner.access", {"space": SPACE})
-                                 if row["identity"] == "local/rating")
-            ok(preview, "attitudes", "owner.approve", {"space": SPACE,
-                "identity": "local/rating", "reads": rating_access["declared-reads"], "writes": []})
-            refused_rating = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert refused_rating["legacy-updating"] and refused_rating["legacy-issue"].startswith("Rating:") and refused_rating["legacy-holds"] >= 1, refused_rating
-            time.sleep(5)
-            approve(preview, SPACE)
+            # S660's normal pass finds the old priors equal and the confirmed holds
+            # already stated, so this migration needs no replay write. The separate
+            # batched-retry proof still withholds a required nonempty set write.
             after = retry(preview, "api.get", {"board": board, "lens": LENS})
             assert not after["legacy-updating"] and after["legacy-issue"] is None, after
             assert all(item["status"] is None and item["set-back"] is None for item in after["items"]), after  # F-ITM-8: kept boards begin without statuses.

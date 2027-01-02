@@ -54,11 +54,20 @@
       "add": {
         "ok": null
       },
-      "prior-as": {
-        "err": "not_granted"
-      },
       "retract-as": {
         "ok": null
+      },
+      "replace-agent-set": {
+        "err": "not_granted"
+      },
+      "agent-set": {
+        "ok": {
+          "priors": [],
+          "preferences": []
+        }
+      },
+      "order-version": {
+        "ok": 0
       }
     },
     "mods:deliberation/api": {}

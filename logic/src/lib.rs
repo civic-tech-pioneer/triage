@@ -18,6 +18,7 @@ use mods::rating::api as rating;
 use mods::triage::changes as triage_changes;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Mutex;
 use wasi::clocks::{monotonic_clock, system_clock};
 use watane::host::{caller, state};
 
@@ -656,7 +657,6 @@ async fn import_entries(board: &mut Board, markdown: &str) -> Result<(), String>
         if !next.added.is_empty() {
             add_to_providers(board, &next.added).await?;
         }
-        retract_removed_priors(board, &next.removed).await?;
         remove_from_providers(board, &next.removed).await?;
         board.items = next.items;
         board.pending.clear();
@@ -826,7 +826,6 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
             .filter(|item| !item.gone && removed_from_source(item, &board.active_keys))
             .map(|item| item.subject.clone())
             .collect();
-        retract_removed_priors(board, &removed).await?;
         remove_from_providers(board, &removed).await?;
         for item in &mut board.items {
             if removed_from_source(item, &board.active_keys) {
@@ -840,25 +839,11 @@ async fn advance_import(board: &mut Board) -> Result<(), String> {
     }
     after_import(&board.id).await
 }
-async fn retract_removed_priors(board: &mut Board, removed: &[String]) -> Result<(), String> {
-    // Ranking refuses a prior retract once the entry is removed. Only priors triage stated are
-    // retracted; the caller saves after the removal, so a refusal leaves the import retryable.
-    for subject in removed {
-        if !board.bridged.contains_key(subject) {
-            continue;
-        }
-        retract_unscored_prior(&mut board.bridged, subject, || {
-            ranking_adapter::retract_prior(&board.ranking, subject)
-        })
-        .await?;
-    }
-    Ok(())
-}
 /// Bridges the scores, then tests the top. A refused deliberation never fails the import: it is
 /// kept as the board's `test-issue`, and `test-top` retries it.
 async fn after_import(id: &str) -> Result<(), String> {
     let board = board(id)?;
-    bridge_scores(&board.id, &board_lens(&board), false).await?;
+    bridge_scores(&board.id, false).await?;
     let _ = test_top(id).await;
     Ok(())
 }
@@ -870,80 +855,274 @@ fn provider_issue(provider: &str, error: String, name_provider: bool) -> String 
         error
     }
 }
-async fn bridge_scores(id: &str, lens: &api::Lens, name_provider: bool) -> Result<(), String> {
-    let mut board = self::board(id)?;
-    let scores = rating::scores(board.scale.to_owned(), rating_lens(lens))
-        .await
-        .map_err(|error| provider_issue("Rating", error, name_provider))?;
-    let scored: BTreeSet<_> = scores
+type DesiredAgentSet = (
+    Vec<ranking::AgentPrior>,
+    Vec<ranking::AgentPreference>,
+    BTreeMap<String, u32>,
+    u32,
+    BTreeMap<String, u64>,
+);
+
+fn desired_agent_set(board: &Board, scores: &[rating::ScoreRow]) -> DesiredAgentSet {
+    let active = if board.effort_scale {
+        active_blockers(board)
+    } else {
+        Vec::new()
+    };
+    let links: Vec<_> = active
         .iter()
-        .filter(|row| row.score.is_some() && item_on_board(&board, &row.subject))
-        .map(|row| row.subject.clone())
+        .map(|row| (row.blocker.as_str(), row.blocked.as_str()))
         .collect();
+    let graph = adjacency(&links);
+    let values: BTreeMap<&str, u64> = scores
+        .iter()
+        .filter(|row| {
+            row.score.is_some() && item_on_board(board, &row.subject) && !done(board, &row.subject)
+        })
+        .filter_map(|row| {
+            row.value
+                .map(|value| (row.subject.as_str(), score_milli(value)))
+        })
+        .collect();
+    let mut priors = Vec::new();
+    let mut bridged = BTreeMap::new();
+    let mut unlocked_by = BTreeMap::new();
     for row in scores {
-        if !item_on_board(&board, &row.subject) {
+        if !item_on_board(board, &row.subject) {
             continue;
         }
-        if let Some(score) = row.score {
-            let milli = if board.effort_scale {
-                effort_prior_milli(score, row.override_value)
+        let Some(score) = row.score else {
+            continue;
+        };
+        let unlocked = if board.effort_scale && row.override_value.is_none() {
+            unlocked_value(&row.subject, &graph, &values)
+        } else {
+            0
+        };
+        unlocked_by.insert(row.subject.clone(), unlocked);
+        let milli = if board.effort_scale {
+            if unlocked > 0 {
+                unlocked_prior(
+                    weighted_value(
+                        row.value.map(score_milli).unwrap_or(0),
+                        unlocked,
+                        row.factor,
+                    ),
+                    0,
+                    row.cost.map(score_milli).unwrap_or(1000),
+                )
             } else {
-                prior_milli(score, row.override_value)
-            };
-            let key = row.subject.clone();
-            if board.bridged.get(&key) == Some(&milli) {
-                continue;
+                effort_prior_milli(score, row.override_value)
             }
-            state_scored_prior(&mut board.bridged, &key, milli, || {
-                ranking_adapter::state_prior(&board.ranking, &row.subject, milli, &board.scale)
-            })
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-            update(board.clone())?;
+        } else {
+            prior_milli(score, row.override_value)
+        };
+        priors.push(ranking::AgentPrior {
+            subject: row.subject.clone(),
+            per_mille: milli,
+            label: "rating score".into(),
+            source: format!("rating scores@1 {}", board.scale),
+        });
+        bridged.insert(row.subject.clone(), milli);
+    }
+    priors.sort_by(|a, b| a.subject.cmp(&b.subject));
+    let omitted = priors.len().saturating_sub(1024) as u32;
+    priors.truncate(1024);
+    let included: BTreeSet<_> = priors.iter().map(|prior| prior.subject.as_str()).collect();
+    bridged.retain(|subject, _| included.contains(subject.as_str()));
+    (priors, Vec::new(), bridged, omitted, unlocked_by)
+}
+
+static BRIDGE_PASSES: Mutex<BTreeMap<String, bool>> = Mutex::new(BTreeMap::new());
+type AcceptedSet = (Vec<(String, u32)>, String);
+static ACCEPTED_SETS: Mutex<BTreeMap<String, AcceptedSet>> = Mutex::new(BTreeMap::new());
+
+struct ReadCheck {
+    ran: bool,
+    carried: BTreeMap<String, u32>,
+    omitted: u32,
+    unlocked: BTreeMap<String, u64>,
+}
+
+fn set_signature(board: &Board, scores: &[rating::ScoreRow]) -> Vec<(String, u32)> {
+    desired_agent_set(board, scores)
+        .0
+        .into_iter()
+        .map(|row| (row.subject, row.per_mille))
+        .collect()
+}
+
+async fn reconcile_read(
+    board: &Board,
+    scores: &[rating::ScoreRow],
+    version: &str,
+) -> Result<ReadCheck, String> {
+    let (priors, _, carried, omitted, unlocked) = desired_agent_set(board, scores);
+    let wanted: Vec<_> = priors
+        .into_iter()
+        .map(|row| (row.subject, row.per_mille))
+        .collect();
+    let accepted = ACCEPTED_SETS
+        .lock()
+        .map_err(|_| "accepted_set_lock")?
+        .get(&board.id)
+        .cloned();
+    if accepted.as_ref() == Some(&(wanted, version.to_owned())) {
+        return Ok(ReadCheck {
+            ran: false,
+            carried,
+            omitted,
+            unlocked,
+        });
+    }
+    let mut first = true;
+    run_board_passes(&board.id, || {
+        let input = if first { Some((scores, version)) } else { None };
+        first = false;
+        bridge_scores_pass(&board.id, input, false)
+    })
+    .await?;
+    Ok(ReadCheck {
+        ran: true,
+        carried,
+        omitted,
+        unlocked,
+    })
+}
+
+struct BridgePassGuard(String);
+impl Drop for BridgePassGuard {
+    fn drop(&mut self) {
+        if let Ok(mut passes) = BRIDGE_PASSES.lock() {
+            passes.remove(&self.0);
         }
     }
-    for subject in board
-        .bridged
-        .keys()
-        .filter(|subject| !scored.contains(*subject))
-        .cloned()
-        .collect::<Vec<_>>()
-    {
-        retract_unscored_prior(&mut board.bridged, &subject, || {
-            ranking_adapter::retract_prior(&board.ranking, &subject)
-        })
-        .await
-        .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        update(board.clone())?;
+}
+
+async fn bridge_scores(id: &str, name_provider: bool) -> Result<(), String> {
+    run_board_passes(id, || bridge_scores_pass(id, None, name_provider)).await
+}
+
+async fn run_board_passes<F, Fut>(id: &str, mut pass: F) -> Result<(), String>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    let first = {
+        let mut passes = BRIDGE_PASSES.lock().map_err(|_| "bridge_pass_lock")?;
+        if let Some(pending) = passes.get_mut(id) {
+            *pending = true;
+            false
+        } else {
+            passes.insert(id.to_owned(), false);
+            true
+        }
+    };
+    if !first {
+        return Ok(());
     }
-    Ok(())
+    let _guard = BridgePassGuard(id.to_owned());
+    loop {
+        let result = pass().await;
+        let finished = {
+            let mut passes = BRIDGE_PASSES.lock().map_err(|_| "bridge_pass_lock")?;
+            if passes.get(id) == Some(&true) {
+                passes.insert(id.to_owned(), false);
+                false
+            } else {
+                passes.remove(id);
+                true
+            }
+        };
+        if finished {
+            return result;
+        }
+    }
 }
-async fn state_scored_prior<State, FutureResult>(
-    bridged: &mut BTreeMap<String, u32>,
-    subject: &str,
-    milli: u32,
-    state: State,
-) -> Result<(), String>
-where
-    State: FnOnce() -> FutureResult,
-    FutureResult: Future<Output = Result<(), String>>,
-{
-    state().await?;
-    bridged.insert(subject.to_string(), milli);
-    Ok(())
-}
-async fn retract_unscored_prior<Retract, FutureResult>(
-    bridged: &mut BTreeMap<String, u32>,
-    subject: &str,
-    retract: Retract,
-) -> Result<(), String>
-where
-    Retract: FnOnce() -> FutureResult,
-    FutureResult: Future<Output = Result<(), String>>,
-{
-    absent(retract().await)?;
-    bridged.remove(subject);
-    Ok(())
+
+async fn bridge_scores_pass(
+    id: &str,
+    input: Option<(&[rating::ScoreRow], &str)>,
+    name_provider: bool,
+) -> Result<(), String> {
+    let mut input = input;
+    for _ in 0..4 {
+        let board = self::board(id)?;
+        let supplied = input.take();
+        let fetched;
+        let scores = if let Some((rows, _)) = supplied {
+            rows
+        } else {
+            fetched = rating::scores(board.scale.to_owned(), rating_lens(&board_lens(&board)))
+                .await
+                .map_err(|error| provider_issue("Rating", error, name_provider))?;
+            &fetched
+        };
+        let current = self::board(id)?;
+        let (priors, preferences, _, _, _) = desired_agent_set(&current, scores);
+        let accepted_signature: Vec<_> = priors
+            .iter()
+            .map(|p| (p.subject.clone(), p.per_mille))
+            .collect();
+        // A changed wanted set (or no accepted set after restart) needs the full
+        // replacement. Ranking's visible agent-set hides old priors on removed
+        // entries, so its equality alone cannot prove that removal is complete.
+        let same_signature = ACCEPTED_SETS
+            .lock()
+            .map_err(|_| "accepted_set_lock")?
+            .get(id)
+            .is_some_and(|(accepted, _)| accepted == &accepted_signature);
+        let same_visible = if same_signature {
+            let actual = ranking_adapter::agent_set(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            actual
+                .priors
+                .iter()
+                .map(|p| (&p.subject, p.per_mille, &p.label, &p.source))
+                .eq(priors
+                    .iter()
+                    .map(|p| (&p.subject, p.per_mille, &p.label, &p.source)))
+                && actual
+                    .preferences
+                    .iter()
+                    .map(|p| (&p.a, &p.b, &p.choice, &p.basis))
+                    .eq(preferences
+                        .iter()
+                        .map(|p| (&p.a, &p.b, &p.choice, &p.basis)))
+        } else {
+            false
+        };
+        let before = if let Some((_, version)) = supplied {
+            version.to_owned()
+        } else {
+            ranking_adapter::order_version(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?
+        };
+        let after = if same_visible {
+            before
+        } else {
+            ranking_adapter::replace_agent_set(&current.ranking, priors, preferences)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            let after = ranking_adapter::order_version(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            if before != after {
+                let _ = triage_changes::board_changed(id.to_owned()).await;
+            }
+            after
+        };
+        if set_signature(&self::board(id)?, scores) == accepted_signature {
+            ACCEPTED_SETS
+                .lock()
+                .map_err(|_| "accepted_set_lock")?
+                .insert(id.to_owned(), (accepted_signature, after));
+            return Ok(());
+        }
+    }
+    Err("conflict".into())
 }
 /// Old boards stored cache entries for drafts. Replay each saved value once as triage.
 async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
@@ -1011,7 +1190,7 @@ async fn migrate_bridges(board: &mut Board) -> Result<(), String> {
         clear_legacy_cache(board);
         update(board.clone())?;
     }
-    bridge_scores(&board.id, &board_lens(board), true).await?;
+    bridge_scores(&board.id, true).await?;
     *board = self::board(&board.id)?;
     for (subject, answer) in board.answers.clone() {
         let milli = holds_up_milli(answer);
@@ -2115,6 +2294,60 @@ fn effort_prior_milli(score: f64, override_value: Option<u32>) -> u32 {
     (1000.0 * ratio / (1.0 + ratio)).round().clamp(0.0, 1000.0) as u32
 }
 
+fn adjacency<'a>(links: &[(&'a str, &'a str)]) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let mut graph: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for &(from, to) in links {
+        graph.entry(from).or_default().push(to);
+    }
+    graph
+}
+
+/// Sum distinct reachable rated values. Active edges and values are supplied by the caller.
+fn unlocked_value<'a>(
+    subject: &str,
+    graph: &BTreeMap<&'a str, Vec<&'a str>>,
+    values: &BTreeMap<&str, u64>,
+) -> u64 {
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![subject];
+    while let Some(current) = pending.pop() {
+        if let Some(next) = graph.get(current) {
+            for &to in next {
+                if to != subject && seen.insert(to) {
+                    pending.push(to);
+                }
+            }
+        }
+    }
+    seen.into_iter()
+        .filter_map(|item| values.get(item))
+        .fold(0_u64, |sum, value| sum.saturating_add(*value))
+}
+
+fn score_milli(value: f64) -> u64 {
+    (value * 1000.0).round().clamp(0.0, 9_000.0) as u64
+}
+
+fn weighted_value(own: u64, unlocked: u64, factor: Option<f64>) -> u64 {
+    own.saturating_add(unlocked)
+        .saturating_mul(factor.map(score_milli).unwrap_or(1000))
+        .saturating_add(500)
+        / 1000
+}
+
+fn shown_ratio(own: u64, unlocked: u64, factor: Option<f64>, cost: u64) -> f64 {
+    weighted_value(own, unlocked, factor) as f64 / cost.max(1) as f64
+}
+
+fn unlocked_prior(own: u64, unlocked: u64, cost: u64) -> u32 {
+    let total = own.saturating_add(unlocked);
+    let denominator = total.saturating_add(cost);
+    if denominator == 0 {
+        return 0;
+    }
+    ((total.saturating_mul(1000).saturating_add(denominator / 2)) / denominator).min(1000) as u32
+}
+
 fn own_identity() -> Result<String, String> {
     caller::self_identity().map_err(|_| "caller_unavailable".to_string())
 }
@@ -2368,10 +2601,10 @@ impl changes::Guest for Mod {
     async fn scores_changed(scale: String) -> Result<(), changes::Code> {
         if let Ok(boards) = board_headers() {
             for board in boards.into_iter().filter(|board| board.scale == scale) {
-                let Ok(current) = self::board(&board.id) else {
+                let Ok(_) = self::board(&board.id) else {
                     continue;
                 };
-                let _ = bridge_scores(&board.id, &board_lens(&current), false).await;
+                let _ = bridge_scores(&board.id, false).await;
                 if let Ok(mut current) = self::board(&board.id) {
                     let _ = refresh_legacy(&mut current).await;
                 }
@@ -2606,6 +2839,8 @@ impl api::Guest for Mod {
         let mut board = self::board(&board)?;
         if !board.pending.is_empty() {
             advance_import(&mut board).await?;
+        } else {
+            after_import(&board.id).await?;
         }
         register_board_items(&mut board).await?;
         Ok(board.pending.is_empty())
@@ -2700,6 +2935,7 @@ impl api::Guest for Mod {
             },
         )?;
         if done_changed {
+            let bridge_result = bridge_scores(&board, false).await;
             let id = board.clone();
             // Status is committed before the top test. A slow or refused question cannot
             // hold or fail this status call; its later event refreshes the page.
@@ -2709,6 +2945,8 @@ impl api::Guest for Mod {
                         .await;
                 let _ = triage_changes::board_changed(id).await;
             }));
+            let _ = triage_changes::board_changed(board).await;
+            return bridge_result;
         }
         let _ = triage_changes::board_changed(board).await;
         Ok(())
@@ -2733,8 +2971,9 @@ impl api::Guest for Mod {
             &who,
             at,
         )?;
+        let bridge_result = bridge_scores(&board, false).await;
         let _ = triage_changes::board_changed(board).await;
-        Ok(())
+        bridge_result
     }
     async fn get(board: String, lens: api::Lens) -> Result<api::BoardView, String> {
         let mut loaded = self::board(&board)?;
@@ -2775,18 +3014,87 @@ impl api::Guest for Mod {
             .iter()
             .map(|dim| (dim.id.clone(), dim.name.clone()))
             .collect();
-        let ratings = rating::scores(board.scale.to_owned(), rating_lens(&lens))
-            .await?
-            .into_iter()
-            .filter(|row| !pending_board.contains(&row.subject))
-            .map(|row| api::Rating {
-                subject: row.subject,
-                score: row.score,
-                quadrant: row.quadrant,
-                cost: row.cost,
-                missing: row.missing,
+        let score_rows = rating::scores(board.scale.to_owned(), rating_lens(&lens)).await?;
+        let saved_lens = board_lens(&board);
+        let bridge_rows = if lens.population == saved_lens.population
+            && lens.basis.as_deref().unwrap_or("both")
+                == saved_lens.basis.as_deref().unwrap_or("both")
+        {
+            None
+        } else {
+            Some(rating::scores(board.scale.clone(), rating_lens(&saved_lens)).await?)
+        };
+        let version = ranking_adapter::order_version(&board.ranking).await?;
+        let checked = reconcile_read(
+            &board,
+            bridge_rows.as_deref().unwrap_or(&score_rows),
+            &version,
+        )
+        .await?;
+        let active = active_blockers(&board);
+        let links: Vec<_> = active
+            .iter()
+            .map(|row| (row.blocker.as_str(), row.blocked.as_str()))
+            .collect();
+        let graph = bridge_rows.as_ref().map(|_| adjacency(&links));
+        let values: BTreeMap<&str, u64> = score_rows
+            .iter()
+            .filter(|row| {
+                row.score.is_some()
+                    && item_on_board(&board, &row.subject)
+                    && !done(&board, &row.subject)
+            })
+            .filter_map(|row| {
+                row.value
+                    .map(|value| (row.subject.as_str(), score_milli(value)))
             })
             .collect();
+        let ratings = score_rows
+            .iter()
+            .filter(|row| !pending_board.contains(&row.subject))
+            .map(|row| {
+                let unlocked = if board.effort_scale
+                    && lens.population != api::Population::People
+                    && row.score.is_some()
+                    && row.override_value.is_none()
+                    && !done(&board, &row.subject)
+                {
+                    graph.as_ref().map_or_else(
+                        || *checked.unlocked.get(&row.subject).unwrap_or(&0),
+                        |graph| unlocked_value(&row.subject, graph, &values),
+                    )
+                } else {
+                    0
+                };
+                api::Rating {
+                    own_value: if board.effort_scale { row.value } else { None },
+                    unlocked_value: if board.effort_scale {
+                        Some(unlocked as f64 / 1000.0)
+                    } else {
+                        None
+                    },
+                    subject: row.subject.clone(),
+                    score: if unlocked > 0 {
+                        Some(shown_ratio(
+                            row.value.map(score_milli).unwrap_or(0),
+                            unlocked,
+                            row.factor,
+                            row.cost.map(score_milli).unwrap_or(1000),
+                        ))
+                    } else {
+                        row.score
+                    },
+                    quadrant: row.quadrant.clone(),
+                    cost: row.cost,
+                    missing: row.missing.clone(),
+                }
+            })
+            .collect();
+        let order_version = if checked.ran {
+            ranking_adapter::order_version(&board.ranking).await?
+        } else {
+            version
+        };
         let order_rows: Vec<_> =
             ranking::standings(board.ranking.to_owned(), ranking_lens(&lens).to_owned(), 0)
                 .await?
@@ -2861,8 +3169,9 @@ impl api::Guest for Mod {
                 judge_waiting,
             });
         }
-        let carried = board
-            .bridged
+        let agent_set_omitted = checked.omitted;
+        let carried = checked
+            .carried
             .keys()
             .map(|subject| api::CarriedValue {
                 subject: subject.clone(),
@@ -2898,6 +3207,8 @@ impl api::Guest for Mod {
                 .is_some_and(|status| status.value == "done")
         };
         Ok(api::BoardView {
+            agent_set_omitted,
+            order_version,
             id: board.id,
             source: board.source,
             space: board.space,
@@ -2981,11 +3292,11 @@ impl api::Guest for Mod {
         board.population = population_name(&lens.population).into();
         board.basis = lens.basis.clone().unwrap_or_else(default_basis);
         update(board.clone())?;
-        bridge_scores(&board.id, &lens, false).await
+        bridge_scores(&board.id, false).await
     }
-    async fn bridge(board: String, lens: api::Lens) -> Result<(), String> {
+    async fn bridge(board: String, _lens: api::Lens) -> Result<(), String> {
         require_page()?;
-        bridge_scores(&board, &lens, false).await
+        bridge_scores(&board, false).await
     }
     async fn rate(
         board: String,
@@ -3231,13 +3542,19 @@ impl api::Guest for Mod {
             .collect::<Vec<_>>()
             .join("\n"))
     }
+    /// A plain Ranking read. Unlike get and read-order, it does not reconcile derived priors.
+    async fn order_version(board: String) -> Result<String, String> {
+        let board = self::board(&board)?;
+        ranking_adapter::order_version(&board.ranking).await
+    }
     async fn read_order(board: String) -> Result<Vec<api::OrderEntry>, String> {
         let mut board = self::board(&board)?;
         let lens = board_lens(&board);
-        // Both provider reads enforce the caller's space grants. No item leaves this call
-        // until both succeed; this path performs no state or provider writes (F-OUT-3).
-        // This rating read is the grant check required by TECHNICAL 9.1.
-        rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
+        // Both provider reads enforce the caller's grants. Derived priors are brought current
+        // before standings; person and agent statements remain untouched (F-OUT-3).
+        let scores = rating::scores(board.scale.clone(), rating_lens(&lens)).await?;
+        let version = ranking_adapter::order_version(&board.ranking).await?;
+        reconcile_read(&board, &scores, &version).await?;
         let standings = ranking::standings(board.ranking.clone(), ranking_lens(&lens), 0).await?;
         board.statuses = statuses_in(&mut HostBoardStore, &board.id)?;
         board.blockers = blockers_in(&mut HostBoardStore, &board.id)?;
@@ -3319,26 +3636,6 @@ fn s629_f2_1_only_exact_self_source_and_scale_are_old_bridge_values() {
     assert!(!old_prior_source(other, "scale:7", "local/triage"));
     assert!(!old_prior_source(adjacent, "scale:7", "local/triage"));
     assert!(old_prior_source(own, "scale:7", "local/triage"));
-}
-
-#[cfg(test)]
-#[test]
-fn s629_r2_1_refused_prior_is_retried_on_later_bridge() {
-    let mut bridged = BTreeMap::new();
-    assert_eq!(
-        run_ready(state_scored_prior(&mut bridged, "a", 500, || {
-            std::future::ready(Err("not_granted".into()))
-        })),
-        Err("not_granted".into())
-    );
-    assert!(bridged.is_empty());
-    assert_eq!(
-        run_ready(state_scored_prior(&mut bridged, "a", 500, || {
-            std::future::ready(Ok(()))
-        })),
-        Ok(())
-    );
-    assert_eq!(bridged["a"], 500);
 }
 
 #[cfg(test)]
@@ -3444,17 +3741,6 @@ fn s629_p2_7_get_never_refreshes_completed_legacy_state() {
     assert!(get.contains(
         "if loaded.legacy_pending {\n            let _ = refresh_legacy_pending(&mut loaded).await;"
     ));
-}
-
-#[cfg(test)]
-#[test]
-fn s629_f1_2_removed_scored_item_does_not_block_retract() {
-    let mut bridged = BTreeMap::from([("gone".to_string(), 600)]);
-    let result = run_ready(retract_unscored_prior(&mut bridged, "gone", || {
-        std::future::ready(Err("entry_missing".into()))
-    }));
-    assert_eq!(result, Ok(()));
-    assert!(bridged.is_empty());
 }
 
 #[cfg(test)]
@@ -3687,6 +3973,46 @@ mod s597_storage_tests {
             ranking: format!("ranking:{id}"),
             ..Board::default()
         }
+    }
+
+    #[test]
+    fn s660_ac2_f_rnk_4_blocker_is_a_counted_opinion_in_canonical_order() {
+        let mut board = sample("first");
+        board.effort_scale = true;
+        for name in ["A", "Z"] {
+            board.items.push(Item {
+                key: name.into(),
+                subject: name.into(),
+                title: name.into(),
+                body: String::new(),
+                link: String::new(),
+                gone: false,
+            });
+        }
+        board.blockers.insert(
+            ("Z".into(), "A".into()),
+            Blocker {
+                blocker: "Z".into(),
+                blocked: "A".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        let (_, preferences, _, omitted, _) = desired_agent_set(&board, &[]);
+        assert!(preferences.is_empty()); // F-RNK-4: a relation never states a preference.
+        assert_eq!(omitted, 0);
+        board.effort_scale = false;
+        assert!(desired_agent_set(&board, &[]).1.is_empty()); // F-RNK-4: older board keeps its order.
+        board.effort_scale = true;
+        board.statuses.insert(
+            "A".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 2,
+            },
+        );
+        assert!(desired_agent_set(&board, &[]).1.is_empty()); // F-RNK-4: done retracts the relation.
     }
 
     #[test]
@@ -4764,5 +5090,213 @@ mod s294_worklist_tests {
                 "split:item:c"
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod s660_unlocked_tests {
+    use super::*;
+
+    fn score(board: &Board, subject: &str, value: f64, cost: f64) -> rating::ScoreRow {
+        rating::ScoreRow {
+            subject: subject.into(),
+            score: Some(value / cost),
+            override_value: None,
+            place: None,
+            value: Some(value),
+            factor: None,
+            cost: Some(cost),
+            parts: Vec::new(),
+            missing: Vec::new(),
+            splits: Vec::new(),
+            divergences: Vec::new(),
+            quadrant: None,
+            lens: rating_lens(&board_lens(board)),
+        }
+    }
+
+    fn board_with(subjects: &[&str]) -> Board {
+        Board {
+            effort_scale: true,
+            scale: "scale:1".into(),
+            items: subjects
+                .iter()
+                .map(|subject| Item {
+                    key: (*subject).into(),
+                    subject: (*subject).into(),
+                    title: (*subject).into(),
+                    body: String::new(),
+                    link: String::new(),
+                    gone: false,
+                })
+                .collect(),
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn ac1_f_rnk_4_diamond_is_order_independent_and_counts_once() {
+        let links = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")];
+        let values = BTreeMap::from([("a", 3000), ("b", 2000), ("c", 1000), ("d", 9000)]);
+        assert_eq!(unlocked_value("a", &adjacency(&links), &values), 12000); // F-RNK-4
+        assert_eq!(
+            unlocked_value(
+                "a",
+                &adjacency(&links.into_iter().rev().collect::<Vec<_>>()),
+                &values
+            ),
+            12000
+        ); // F-RNK-4
+        assert_eq!(unlocked_value("b", &adjacency(&links), &values), 9000); // F-RNK-4
+    }
+
+    #[test]
+    fn ac1_f_rnk_4_unrated_done_or_gone_add_nothing() {
+        let links = [("a", "b"), ("b", "c")];
+        let values = BTreeMap::from([("a", 3000), ("b", 9000)]);
+        assert_eq!(unlocked_value("a", &adjacency(&links), &values), 9000); // F-RNK-4
+        assert_eq!(unlocked_value("a", &adjacency(&links[..1]), &values), 9000); // F-RNK-4
+        assert_eq!(unlocked_prior(3000, 9000, 3000), 800); // F-RNK-4
+        assert_eq!(unlocked_prior(3000, 0, 3000), 500); // F-RNK-4
+    }
+
+    #[test]
+    fn s660_f_out_2_shown_ratio_keeps_unlocked_value_above_nine() {
+        let links = [("a", "b"), ("a", "c")];
+        let values = BTreeMap::from([("a", 3000), ("b", 9000), ("c", 9000)]);
+        let unlocked = unlocked_value("a", &adjacency(&links), &values);
+        assert_eq!(shown_ratio(3000, unlocked, None, 3000), 7.0); // F1.1: no clamp at 9.
+        assert_eq!(
+            unlocked_prior(weighted_value(3000, unlocked, None), 0, 3000),
+            875
+        );
+    }
+
+    #[test]
+    fn s660_f_rnk_4_relations_move_only_the_blockers_priors() {
+        let mut board = board_with(&["a", "b", "c"]);
+        let scores = [
+            score(&board, "a", 3.0, 3.0),
+            score(&board, "b", 9.0, 3.0),
+            score(&board, "c", 5.0, 2.0),
+        ];
+        let (before, _, _, _, _) = desired_agent_set(&board, &scores);
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "agent".into(),
+                at: 1,
+            },
+        );
+        let (after, preferences, _, _, _) = desired_agent_set(&board, &scores);
+        assert!(preferences.is_empty()); // F-RNK-4: no relation preference demotes b.
+        assert_eq!(after[0].per_mille, 800);
+        assert_eq!(
+            after[1..]
+                .iter()
+                .map(|row| (&row.subject, row.per_mille))
+                .collect::<Vec<_>>(),
+            before[1..]
+                .iter()
+                .map(|row| (&row.subject, row.per_mille))
+                .collect::<Vec<_>>()
+        ); // F-RNK-4: every nonblocker keeps its own prior.
+        assert_eq!(after[0].label, "rating score"); // F-TOP-4: exact provenance remains.
+        assert_eq!(after[0].source, "rating scores@1 scale:1");
+    }
+
+    #[test]
+    fn s660_p1_1_done_item_keeps_own_prior_but_adds_no_unlocked_value() {
+        let mut board = board_with(&["a", "b"]);
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        board.statuses.insert(
+            "b".into(),
+            ItemStatus {
+                value: "done".into(),
+                by: "page".into(),
+                at: 2,
+            },
+        );
+        let (priors, _, _, _, _) = desired_agent_set(
+            &board,
+            &[score(&board, "a", 3.0, 3.0), score(&board, "b", 9.0, 3.0)],
+        );
+        assert_eq!(priors.len(), 2); // P1.1: b retains its own prior.
+        assert_eq!(priors[0].per_mille, 500); // F-RNK-4: done b adds zero to a.
+    }
+
+    #[test]
+    fn s660_p1_6_prior_cap_names_every_omitted_subject_in_fixed_order() {
+        let names: Vec<_> = (0..1030).map(|n| format!("item:{n:04}")).collect();
+        let refs: Vec<_> = names.iter().map(String::as_str).collect();
+        let board = board_with(&refs);
+        let scores: Vec<_> = refs
+            .iter()
+            .map(|name| score(&board, name, 3.0, 3.0))
+            .collect();
+        let (priors, preferences, carried, omitted, _) = desired_agent_set(&board, &scores);
+        assert!(preferences.is_empty());
+        assert_eq!(priors.len(), 1024);
+        assert_eq!(priors[0].subject, "item:0000");
+        assert_eq!(priors[1023].subject, "item:1023");
+        assert_eq!(carried.len(), 1024);
+        assert!(!carried.contains_key("item:1024"));
+        assert_eq!(omitted, 6); // P1.6: the notice counts cut priors.
+    }
+
+    #[test]
+    fn s660_p1_8_override_unrated_and_gone_do_not_gain_unlocked_value() {
+        let mut board = board_with(&["a", "b", "c"]);
+        board.blockers.insert(
+            ("a".into(), "b".into()),
+            Blocker {
+                blocker: "a".into(),
+                blocked: "b".into(),
+                by: "page".into(),
+                at: 1,
+            },
+        );
+        let mut override_a = score(&board, "a", 3.0, 3.0);
+        override_a.override_value = Some(2500);
+        let mut unrated_c = score(&board, "c", 5.0, 2.0);
+        unrated_c.score = None;
+        board.items[1].gone = true;
+        let (priors, _, _, _, _) = desired_agent_set(
+            &board,
+            &[override_a, score(&board, "b", 9.0, 3.0), unrated_c],
+        );
+        assert_eq!(priors.len(), 1); // P1.8: gone and unrated get no prior.
+        assert_eq!(priors[0].per_mille, effort_prior_milli(1.0, Some(2500))); // F-RNK-4: person's override stays theirs.
+    }
+
+    #[test]
+    fn s660_f1_2_waiting_pass_runs_even_after_first_pass_fails() {
+        let attempts = std::cell::Cell::new(0);
+        let result = run_ready(run_board_passes("s660-error-rerun", || {
+            attempts.set(attempts.get() + 1);
+            if attempts.get() == 1 {
+                assert_eq!(
+                    run_ready(run_board_passes("s660-error-rerun", || std::future::ready(
+                        Ok(())
+                    ))),
+                    Ok(())
+                );
+                std::future::ready(Err("conflict".into()))
+            } else {
+                std::future::ready(Ok(()))
+            }
+        }));
+        assert_eq!(result, Ok(()));
+        assert_eq!(attempts.get(), 2); // F1.2: a waiting change is not dropped by conflict.
     }
 }

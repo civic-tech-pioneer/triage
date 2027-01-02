@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [scale, board, proposals, corrections, s629, s632, s636, s652]
+        group: [scale, board, proposals, corrections, s629, s632, s636, s652, s660]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,6 +176,21 @@ jobs:
       - name: S636 F-ITM-9 F-OUT-3 — blockers from page and tool
         if: matrix.group == 's636'
         run: python3 proof/S636.py
+        working-directory: triage
+      - name: S660 F-RNK-4 F-OUT-2 — atomic blocker scores and relation on pinned providers
+        if: matrix.group == 's660'
+        run: python3 -u proof/S660.py
+        working-directory: triage
+      - name: Build Watane 0.2.0 host with S660 delivery log
+        if: matrix.group == 's660'
+        run: |
+          host=$(python3 proof/S660_trace_host.py "$RUNNER_TEMP/s660-host")
+          echo "WATANE_BIN=$host" >> "$GITHUB_ENV"
+          echo "S660_TRACE_DELIVERIES=1" >> "$GITHUB_ENV"
+        working-directory: triage
+      - name: S660 F-RNK-4 F-ITM-2 — 40-item import and 40 agent writes
+        if: matrix.group == 's660'
+        run: python3 -u proof/S660_load.py
         working-directory: triage
       - name: S652 F-ITM-1 F-RNK-1 F-TOP-2/4 — signed publisher and mixed-publisher board
         if: matrix.group == 's652'

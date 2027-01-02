@@ -35,6 +35,7 @@ What triage does, without technology. The terms of
 - **F-RAT-2** The board shows each item's quadrant (do, schedule, delegate, drop) from importance and urgency, its effort, and its value ÷ effort score together. An incomplete score names the missing side. Earlier boards keep their saved score arithmetic.
 - **F-RNK-1** The person and the comparer role can compare two items. The board's ranking takes each item's rating score as its prior, so the order uses both.
 - **F-RNK-2** The order shows, per item, how sure it is of its place.
+- **F-RNK-4** On a board with effort, a scored blocker gets its own value plus the value of every distinct, open, rated item it unlocks directly or transitively, divided by its own effort. A factor dimension multiplies the combined value. A descendant counts once for this blocker even if two paths reach it, and fully for each of its blockers; its rated value counts even when the person has overridden that descendant's score ratio. Done, gone and unrated descendants add nothing. A done item keeps its own prior. A person's score override stays as set on that item. Triage carries these priors into Ranking with no relation preferences: only the blocker's prior moves because of a relation. A blocked item keeps the place its own value gives it. The person's comparisons, pins and scores take precedence under people first, and people only leaves triage's voice out. Changed scores, effort, status and relations restate the affected values; an unscored item has no prior. Older boards keep their existing order.
 
 ### 2.3 The top (serves V3, V4)
 
@@ -58,8 +59,8 @@ What triage does, without technology. The terms of
 ### 2.5 Output (serves V1)
 
 - **F-OUT-1** The person can copy the order as a list with links, to paste into a plan.
-- **F-OUT-2** One overview shows every active item under the board's lens, with its status, who set it and when, place, sureness, quadrant, effort and value ÷ effort score. It also names active blockers and how many items the item unlocks. Done items are grouped below active items, apart from items gone from the source. An older board without effort keeps its own columns.
-- **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's id, title, link, place, sureness, status and ids of items that block it, under the board's default lens. Reading changes nothing.
+- **F-OUT-2** One overview shows every active item under the board's lens, with its status, who set it and when, place, sureness, quadrant, effort and value ÷ effort score. For an item with unlocked value it explains both parts, such as “value 3 + unlocks 9”. It also names active blockers and how many items the item unlocks. Done items are grouped below active items, apart from items gone from the source. An older board without effort keeps its own columns and says once that unlocked value needs effort scores.
+- **F-OUT-3** A caller the person allowed, a toolset agent included, can read a board's current order in one call: each active item's id, title, link, place, sureness, status and ids of items that block it, under the board's default lens. Reading changes nothing a person or agent stated; triage may first update values it works out itself.
 
 ## 3. Journeys
 

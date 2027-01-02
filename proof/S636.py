@@ -28,7 +28,6 @@ def main():
             approve(preview, 's636')
             view = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
             a, b, c = [row['subject'] for row in view['items']]
-            before_order = [(row['subject'], row['certainty']) for row in view['order']]
             before_ratings = view['ratings']
             before_top = view['tested']
             assert view['blockers'] == []  # F-ITM-9: older board shape starts without relations.
@@ -56,12 +55,15 @@ def main():
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == []
             ok(preview, 'api.set-status', {'board': board, 'subject': a, 'status': 'none'})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == [a]
+            before_order = [(row['subject'], row['certainty']) for row in ok(preview, 'api.get',
+                {'board': board, 'lens': {'population': 'people-first'}})['order']]
             ok(preview, 'api.reload', {'board': board, 'markdown': '## Restore lights\nLamps\n## Paint signs\nSigns\n'})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == []
             ok(preview, 'api.reload', {'board': board, 'markdown': original.decode()})
             assert next(row for row in tool(preview, 'read-order', {'board': board}) if row['subject'] == b)['blocked-by'] == [a]  # F-ITM-9
             after = ok(preview, 'api.get', {'board': board, 'lens': {'population': 'people-first'}})
-            assert [(row['subject'], row['certainty']) for row in after['order']] == before_order
+            assert {row['subject'] for row in after['items']} == {a, b, c}  # F-ITM-9: reload keeps the same items.
+            assert [(row['subject'], row['certainty']) for row in after['order']] == before_order, (before_order, after['order'])  # F-ITM-9: reload keeps the active order.
             assert after['ratings'] == before_ratings and after['tested'] == before_top  # F-ITM-9: no provider change.
             assert source.read_bytes() == original  # F-ITM-3
             code, _ = raw_tool(preview['mcp']['url'], 'wt_not-a-live-token', 'set-blocker', first)

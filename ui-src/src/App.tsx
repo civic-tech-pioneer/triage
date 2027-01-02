@@ -8,6 +8,7 @@ type Result<T> = { ok: T } | { err: string };
 type Watane = { call: (name: string, args: unknown) => Promise<Result<unknown>>; on: (handler: (event: { type: string; function?: string; args?: { scale?: string } }) => void) => void };
 declare global { interface Window { watane: Watane } }
 const HOLDS_UP = 'holds up';
+const formatPart = (value: number): string => Number(value.toFixed(1)).toString();
 const formatScore = (score: number | null | undefined): string => score == null ? '—' : score.toFixed(1);
 type Population = 'people' | 'agents' | 'both' | 'people-first';
 type Basis = 'opinion' | 'assessment' | 'both';
@@ -15,7 +16,7 @@ type ItemStatus = { value: string; by: string; at: number };
 type Blocker = { blocker: string; blocked: string; by: string; at: number };
 type Item = { status?: ItemStatus | null; 'set-back'?: ItemStatus | null; subject: string; title: string; body: string; link: string; gone: boolean; proposed?: boolean; 'made-on-board'?: boolean };
 type Dimension = { id: string; name: string };
-type Rating = { subject: string; score: number | null; quadrant: string | null; cost?: number | null; missing?: string[] };
+type Rating = { subject: string; 'own-value'?: number | null; 'unlocked-value'?: number | null; score: number | null; quadrant: string | null; cost?: number | null; missing?: string[] };
 type RatingDetail = { subject: string; dimension: string; author: string; voice: string; basis: string; state: string; value: number | null; source: string };
 type Ordered = { subject: string; title: string; 'score-milli': number; certainty: string; comparisons: number };
 type Work = { subject: string; other: string | null; need: string; reason: string; priority: number; source: string };
@@ -23,7 +24,7 @@ type BoardRef = { id: string; space: string; source: string };
 type Tested = { subject: string; question: string; answer: number | null; 'holds-up': number | null; 'judge-waiting': boolean };
 type Proposal = { subject: string; title: string; body: string; status: string };
 type Carried = { subject: string; kind: string; source: string };
-export type Board = { id: string; source: string; space: string; scale: string; ranking: string; items: Item[]; blockers?: Blocker[]; proposals?: Proposal[]; dimensions: Dimension[]; ratings: Rating[]; order: Ordered[]; work: Work[]; 'rater-profile': string | null; 'comparer-profile': string | null; population: Population; basis?: Basis; 'import-pending': number; tested: Tested[]; 'test-issue': string | null; 'deliberation-roles': string[]; carried?: Carried[]; 'legacy-confirmed'?: number; 'legacy-holds'?: number; 'legacy-pending'?: boolean; 'legacy-updating'?: boolean; 'legacy-issue'?: string | null; 'triage-voice'?: string };
+export type Board = { id: string; source: string; space: string; scale: string; ranking: string; items: Item[]; blockers?: Blocker[]; proposals?: Proposal[]; dimensions: Dimension[]; ratings: Rating[]; order: Ordered[]; work: Work[]; 'rater-profile': string | null; 'comparer-profile': string | null; population: Population; basis?: Basis; 'import-pending': number; tested: Tested[]; 'test-issue': string | null; 'deliberation-roles': string[]; carried?: Carried[]; 'legacy-confirmed'?: number; 'legacy-holds'?: number; 'legacy-pending'?: boolean; 'legacy-updating'?: boolean; 'legacy-issue'?: string | null; 'triage-voice'?: string; 'agent-set-omitted'?: number; 'order-version'?: string };
 const call = async <T,>(name: string, args: unknown): Promise<T> => {
   const result = await window.watane.call(`api.${name}`, args);
   if ('err' in result) throw new Error(result.err);
@@ -127,6 +128,9 @@ export default function App() {
   let errorOrigin: 'action' | 'refresh' | null = null;
   const failedTestTop = { current: false as false | 'err' | 'host' };
   let eventRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let versionPoll: ReturnType<typeof setInterval> | undefined;
+  let lastOrderVersion = '';
+  let versionReadRunning = false;
   let returned = false;
   let disposed = false;
   const siblingUrl = (host: string) => { const url = new URL(window.location.href); url.hostname = url.hostname.replace(/^[^.]+/, host); url.pathname = '/'; url.search = ''; url.hash = ''; return url.toString(); };
@@ -197,7 +201,7 @@ export default function App() {
     if (ownAction === 'blocker') queueMicrotask(restore);
     else setTimeout(restore, 0);
   };
-  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focus = captureFocus(); const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if ((focus.subject && focus.subject !== ownStatusPending) || focus.field) focusAfterRefresh(focus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
+  const readAndShow = async (id: string) => { if (id) { const requestedPopulation = population(); let next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; if (!lensInFlight && requestedPopulation === population() && next.population && next.population !== population()) { setPopulation(next.population); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (!lensInFlight && next.basis && next.basis !== basis()) { setBasis(next.basis); next = await call<Board>('get', { board: id, lens: lens() }); if (boardId() !== id) return; } if (next.id !== shownBoard) { shownBoard = next.id; setSpace(next.space); setSourceLabel(next.source); } if (next.id !== board()?.id || shownTarget()) { setProposer(next['deliberation-roles'].includes('proposer')); setJudge(next['deliberation-roles'].includes('judge')); } const focus = captureFocus(); const oldPositions = new Map(Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]')).map(element => [element.dataset.subject ?? '', element.getBoundingClientRect().top])); const order = next.order.map(row => row.subject); if ((focus.subject && focus.subject !== ownStatusPending) || focus.field) focusAfterRefresh(focus); const movedSubjects = new Set<string>(); if (previousOrder.length) { const moved: Record<string, number> = {}; order.forEach((subject, index) => { const before = previousOrder.indexOf(subject); if (before >= 0 && before !== index) { moved[subject] = before - index; movedSubjects.add(subject); } }); if (Object.keys(moved).length) { setMovement(moved); clearTimeout(movementTimer); movementTimer = setTimeout(() => setMovement({}), 1500); } } previousOrder = order; const placed = new Set(order); setStableOrder(reconcile(next.order, { key: 'subject' })); setStableUnplaced(reconcile(next.items.filter(item => !item.gone && item.status?.value !== 'done' && !placed.has(item.subject)), { key: 'subject' })); setBoard(next); if (next['order-version']) lastOrderVersion = next['order-version']; if (openDetail()) { const subject = openDetail(); if (next.items.some(item => item.subject === subject && !item.gone)) void loadDetail(subject); else { setOpenDetail(''); setDetailRows([]); setDetailLoading(false); detailRequest++; } } queueMicrotask(() => { if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return; for (const element of Array.from(document.querySelectorAll<HTMLElement>('.order li[data-subject]'))) { const subject = element.dataset.subject ?? ''; if (!movedSubjects.has(subject)) continue; const before = oldPositions.get(subject); if (before === undefined) continue; const delta = before - element.getBoundingClientRect().top; if (delta && element.animate) element.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], { duration: 1500, easing: 'ease-out' }); } }); } };
   // Host 0.2.0 rejects overlapping reads when a provider updates its index during a read.
   const refreshQueue = makeRefreshQueue(readAndShow);
   const refresh = (id = boardId()): Promise<void> => refreshQueue.refresh(id).then(() => {
@@ -227,7 +231,19 @@ export default function App() {
     return errorMessage(reason);
   };
   const mayReuseProposalTurn = (code: string) => code === 'not_granted' || code === 'conflict';
-  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setOrderNotice(null); setRatingNotice(null); setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); } };
+  const checkVersion = async () => {
+    const id = boardId();
+    if (!id || versionReadRunning || document.hidden) return;
+    versionReadRunning = true;
+    try {
+      const mark = await call<string>('order-version', { board: id });
+      if (id !== boardId()) return;
+      if (lastOrderVersion && mark !== lastOrderVersion) scheduleEventRefresh();
+      lastOrderVersion = mark;
+    } catch { /* the next read retries */ }
+    finally { versionReadRunning = false; }
+  };
+  const run = async (action: () => Promise<void>, source: 'test-top' | 'other' = 'other', isBatch = false) => { setOrderNotice(null); setRatingNotice(null); setBusy(true); if (source === 'test-top') failedTestTop.current = false; try { await action(); errorOrigin = null; failedTestTop.current = false; setError(''); setRetryRead(false); } catch (reason) { errorOrigin = 'action'; if (source !== 'test-top') failedTestTop.current = false; if (!isBatch) setProgress(''); setRetryRead(isConflict(reason) && !!boardId()); setError(errorMessage(reason, source === 'test-top', isBatch)); } finally { setBusy(false); await checkVersion(); } };
   const importBatches = async (id: string, active: () => boolean): Promise<boolean> => {
     for (let attempts = 0; attempts < 1024; attempts++) {
       if (!active()) return false;
@@ -423,12 +439,13 @@ export default function App() {
     window.addEventListener('blur', leftPage);
     document.addEventListener('visibilitychange', comeBack);
     window.watane.on(event => { if (!importing() && ((event.type === 'event' && event.function === 'board-changed') || event.type === 'changed')) scheduleEventRefresh(); });
+    versionPoll = setInterval(() => { void checkVersion(); }, 5000);
     // A reload is the person coming back: a kept Create board is tried again once the old board is shown.
     // Mod windows keep no storage once closed, so the page asks the logic which boards it holds:
     // a kept board stays shown, else the newest; the Board choice switches between them.
     void run(async () => { await findBoards(); if (boardId()) await finishImport(); await refresh(); const kept = pendingOpen; if (kept && grantWait() !== null) { setGrantWait(null); await openRequested(kept, true); } });
   });
-  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); document.removeEventListener('focusin', countFocus, true); document.removeEventListener('pointerdown', countFocus, true); clearTimeout(eventRefreshTimer); });
+  onCleanup(() => { disposed = true; refreshQueue.dispose(); window.removeEventListener('focus', comeBack); window.removeEventListener('blur', leftPage); document.removeEventListener('visibilitychange', comeBack); document.removeEventListener('focusin', countFocus, true); document.removeEventListener('pointerdown', countFocus, true); clearTimeout(eventRefreshTimer); clearInterval(versionPoll); });
   const activeItems = () => board()?.items.filter(item => !item.gone && item.status?.value !== 'done') ?? [];
   const doneItems = () => board()?.items.filter(item => !item.gone && item.status?.value === 'done') ?? [];
   const overviewItems = () => {
@@ -651,6 +668,8 @@ export default function App() {
       </section>
       <section class="panel overview" aria-label="Item overview">
         <h2>Item overview</h2>
+        <Show when={(current()['agent-set-omitted'] ?? 0) > 0}><p class="hint">{current()['agent-set-omitted']} score priors exceed Ranking’s 1024 prior limit and are left out of the order.</p></Show>
+        <Show when={!current().dimensions.some(dimension => dimension.name === 'effort') && (current().blockers?.length ?? 0) > 0}><p class="hint">Unlocked value needs effort scores. This older board keeps its current order.</p></Show>
         <div class="kit-table-scroll overview-scroll">
           <table><thead><tr><th>Item</th><th>Status</th><th>Place</th><th>Sureness</th><th>Quadrant</th><Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><th>Effort</th></Show><th>{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'}</th></tr></thead>
             <tbody><For each={overviewItems()}>{entry => {
@@ -664,7 +683,7 @@ export default function App() {
                 <td>{standing()?.certainty ?? <span class="tag">not placed yet</span>}</td>
                 <td><span class="tag">{score()?.quadrant ?? 'Unrated'}</span></td>
                 <Show when={current().dimensions.some(dimension => dimension.name === 'effort')}><td><span class="tag">Effort {formatScore(score()?.cost)}</span></td></Show>
-                <td><span class="tag">{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'} {formatScore(score()?.score)}</span><Show when={missingScore(score())}>{missing => <small>Missing {missing()}</small>}</Show></td>
+                <td><span class="tag">{current().dimensions.some(dimension => dimension.name === 'effort') ? 'Value ÷ effort' : 'Score'} {formatScore(score()?.score)}</span><Show when={(score()?.['unlocked-value'] ?? 0) > 0}><small class="unlocked-parts">value {formatPart(score()?.['own-value'] ?? 0)} + unlocks {formatPart(score()?.['unlocked-value'] ?? 0)}</small></Show><Show when={missingScore(score())}>{missing => <small>Missing {missing()}</small>}</Show></td>
               </tr>;
             }}</For></tbody>
           </table>

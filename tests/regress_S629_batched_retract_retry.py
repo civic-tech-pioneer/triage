@@ -1,4 +1,4 @@
-"""S629 R3.1: a refused prior retract at the end of a batched reload stays retryable."""
+"""S629 R3.1: a refused agent-set replacement at the end of a batched reload stays retryable."""
 import os
 import subprocess
 import sys
@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests"))
 import regress_S345_triage_item_read as stack  # noqa: E402
 from regress_S613_judge import approve, call, ok  # noqa: E402
+from regress_S629_gone_item_prior import triage_priors  # noqa: E402
 
 SPACE = "s629-batched-retract"
 LENS = {"population": "people-first"}
@@ -40,32 +41,38 @@ def main():
                 if retry(preview, "api.continue-import", {"board": board}):
                     break
             view = retry(preview, "api.get", {"board": board, "lens": LENS})
+            kept = next(row["subject"] for row in view["items"] if row["title"] == "Keep")
             plain = next(row["subject"] for row in view["items"] if row["title"] == "Remove plain")
             removed = next(row["subject"] for row in view["items"] if row["title"] == "Remove scored")
-            for dimension in view["dimensions"]:
-                if dimension["name"] in ("importance", "urgency", "effort"):
-                    retry(preview, "api.rate", {"board": board, "subject": removed,
-                          "dimension": dimension["id"], "milli": 6000})
+            for subject in (kept, removed):
+                for dimension in view["dimensions"]:
+                    if dimension["name"] in ("importance", "urgency", "effort"):
+                        retry(preview, "api.rate", {"board": board, "subject": subject,
+                              "dimension": dimension["id"], "milli": 6000})
             # The first removed item has no triage prior and is already absent in Ranking.
-            # The old retract path accepts entry_missing, saves drained pending, then the
-            # scored item's retract is refused with no continuation left to finish it.
+            # The kept scored item makes a prior grant necessary for the new set.
+            # The final batch commits before its atomic set prune is refused. A read
+            # cannot claim the derived set is current until that prune is approved.
             ok(preview, "ranking", "api.remove", {"ranking": view["ranking"], "subjects": [plain]})
             # The first reload call imports 30 rows, and continue-import handles the rest.
             markdown = "- Keep\n" + "".join(f"- New {n}\n" for n in range(31))
-            retry(preview, "api.reload", {"board": board, "markdown": markdown})
             access = next(row for row in ok(preview, "attitudes", "owner.access", {"space": SPACE})
-                          if row["identity"] == "local/ranking")
-            writes = [kind for kind in access["declared-writes"] if not kind.endswith("#ranking.prior")]
-            assert len(writes) + 1 == len(access["declared-writes"]), access
+                          if any(kind.endswith("#ranking.prior") for kind in row["approved-writes"]))
+            writes = [kind for kind in access["approved-writes"] if not kind.endswith("#ranking.prior")]
+            assert len(writes) + 1 == len(access["approved-writes"]), access
             ok(preview, "attitudes", "owner.approve", {"space": SPACE,
-               "identity": "local/ranking", "reads": access["declared-reads"], "writes": writes})
+               "identity": access["identity"], "reads": access["approved-reads"], "writes": writes})
+            reload = call(preview, "triage", "api.reload", {"board": board, "markdown": markdown})
+            assert "ok" in reload, reload
             refused = call(preview, "triage", "api.continue-import", {"board": board})
             assert refused.get("err") == "not_granted", refused
-            unfinished = retry(preview, "api.get", {"board": board, "lens": LENS})
-            assert any(row["subject"] == removed and not row["gone"] for row in unfinished["items"]), unfinished
+            assert triage_priors(preview, view["ranking"], removed), "refused set changed the old prior"
+            read = call(preview, "triage", "api.get", {"board": board, "lens": LENS})
+            assert read.get("err") == "not_granted", read
             approve(preview, SPACE)
             assert retry(preview, "api.continue-import", {"board": board}) is True
             after = retry(preview, "api.get", {"board": board, "lens": LENS})
+            assert not triage_priors(preview, view["ranking"], removed), "retry left the old prior"
             assert all(any(row["subject"] == subject and row["gone"] for row in after["items"])
                        for subject in (plain, removed)), (after["import-pending"],
                                                       [(row["title"], row["gone"]) for row in after["items"][:3]])

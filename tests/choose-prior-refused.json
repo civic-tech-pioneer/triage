@@ -22,6 +22,22 @@
       },
       "choose-prior": {
         "err": "not_granted"
+      },
+      "replace-agent-set": {
+        "ok": {
+          "stated": 0,
+          "retracted": 0,
+          "unchanged": 0
+        }
+      },
+      "agent-set": {
+        "ok": {
+          "priors": [],
+          "preferences": []
+        }
+      },
+      "order-version": {
+        "ok": 0
       }
     },
     "mods:deliberation/api": {}

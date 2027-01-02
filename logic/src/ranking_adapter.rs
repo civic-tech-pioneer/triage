@@ -78,87 +78,30 @@ where
         .map_err(|error| format!("ranking_role_voice_unavailable: {error}"))
 }
 
-pub const BRIDGE_VOICE: &str = "agent";
-
-fn prior_args(scale: &str) -> (String, String, String) {
-    (
-        "rating score".into(),
-        format!("rating scores@1 {scale}"),
-        BRIDGE_VOICE.into(),
-    )
+pub async fn agent_set(id: &str) -> Result<ranking::AgentSetSnapshot, String> {
+    ranking::agent_set(id.to_owned()).await
 }
 
-pub async fn state_prior(id: &str, subject: &str, milli: u32, scale: &str) -> Result<(), String> {
-    send_prior(ranking::prior_as, id, subject, milli, scale).await
-}
-
-pub async fn retract_prior(id: &str, subject: &str) -> Result<(), String> {
-    ranking::retract_as(
-        id.into(),
-        subject.into(),
-        None,
-        "prior".into(),
-        BRIDGE_VOICE.into(),
-    )
-    .await
-}
-
-async fn send_prior<Prior, PF>(
-    prior: Prior,
+pub async fn replace_agent_set(
     id: &str,
-    subject: &str,
-    milli: u32,
-    scale: &str,
-) -> Result<(), String>
-where
-    Prior: FnOnce(String, String, u32, String, String, String) -> PF,
-    PF: Future<Output = Result<String, String>>,
-{
-    let (label, source, voice) = prior_args(scale);
-    prior(
-        id.to_owned(),
-        subject.to_owned(),
-        milli,
-        label,
-        source,
-        voice,
-    )
-    .await?;
-    Ok(())
+    priors: Vec<ranking::AgentPrior>,
+    preferences: Vec<ranking::AgentPreference>,
+) -> Result<ranking::AgentSetResult, String> {
+    ranking::replace_agent_set(id.to_owned(), priors, preferences).await
 }
+
+pub async fn order_version(id: &str) -> Result<String, String> {
+    ranking::order_version(id.to_owned())
+        .await
+        .map(|version| version.to_string())
+}
+
+pub const BRIDGE_VOICE: &str = "agent";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::run_ready;
-
-    // F-TOP-4: a carried prior uses triage's own voice and names its rating source.
-    #[test]
-    fn ac1_score_to_prior_provenance_f_top_4() {
-        let mut calls = Vec::new();
-        run_ready(send_prior(
-            |id, subject, milli, label, source, mode| {
-                calls.push((id, subject, milli, label, source, mode));
-                std::future::ready(Ok("draft:1".into()))
-            },
-            "ranking:7",
-            "item:1",
-            600,
-            "scale:7",
-        ))
-        .expect("prior");
-        assert_eq!(
-            calls,
-            [(
-                "ranking:7".into(),
-                "item:1".into(),
-                600,
-                "rating score".into(),
-                "rating scores@1 scale:7".into(),
-                BRIDGE_VOICE.into()
-            )]
-        );
-    }
 
     // F-RNK-1: the provider, including a different publisher, supplies its voice.
     #[test]
@@ -191,19 +134,6 @@ mod tests {
             result,
             Err("ranking_role_voice_unavailable: no_function".into())
         );
-    }
-
-    #[test]
-    fn ac3_send_prior_accepts_one_use_sender() {
-        let owned = String::from("draft:1");
-        let sent = run_ready(send_prior(
-            move |_, _, _, _, _, _| std::future::ready(Ok(owned)),
-            "ranking:1",
-            "item:1",
-            600,
-            "scale:7",
-        ));
-        assert_eq!(sent, Ok(()));
     }
 
     // F-TOP-4 (part): checks open asks ranking for stated prior mode; not ranking's counting.

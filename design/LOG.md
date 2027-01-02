@@ -1,5 +1,9 @@
 # Design change log
 
+## 2027-01-01: S660 unlocked value and atomic Ranking set
+
+A blocker receives the distinct open rated value it unlocks. Triage replaces its own agent prior set in one Ranking call with an empty preference list. A relation never lowers the blocked item's prior or changes the relative order of nonblockers; S660's second outcome was dropped in review round 1. A done item keeps its own prior. Triage reconciles derived priors after input changes and on a board read, and checks `order-version` for a missed event. The overview names own and unlocked value and counts priors omitted above Ranking's limit. The page keeps action notes and score input through reordered change events. This takes over S640's integer calculation, overview and relevant tests; its per-statement scheduling and pending markers are not used.
+
 ## 2026-12-31: triage 0.3.0 release
 
 Installed from a publisher, 0.2.0 refused its first board with `kind_not_owned`; after this update, a board from a file can be scored and ordered.

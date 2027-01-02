@@ -28,7 +28,8 @@ population, reads rating scores and ranking standings for that board, and return
 items in standings order followed by active unplaced items in board order. Each row has item id,
 title, link, status, a one-based place (none for an unplaced item), and sureness ("not placed yet" for an
 unplaced item). It returns no bodies. Both provider reads must succeed before any rows are
-returned. The call writes no state or provider data (F-OUT-3).
+returned. It first brings triage's derived Ranking priors up to date by the same check as
+`get`. It changes nothing a person or agent stated (F-OUT-3); `order-version` remains a plain read.
 Each row also lists the ids of its currently active blockers, so a caller can find work free to start in one read.
 Under the people-first lens, a ranking row is placed when it has a fused score,
 ranking marks it `sure`, or its `places` include the person's current place
@@ -57,7 +58,7 @@ starts the top test in a detached async task after the status commit; a slow or
 refused deliberation cannot delay or fail `set-status`. The task emits a later
 board event when it finishes.
 
-**Board blockers (F-ITM-9).** `set-blocker(board, blocker, blocked, present)` stores or removes one directed relation. The key `board-blockers:<board-id>` holds at most 1024 relations, independent of whole-board saves. The host supplies caller and wall-clock milliseconds. A read after provider awaits reloads that key, so late status and blocker changes survive a stale board response. The writer refuses unknown, foreign, gone or done items when stating a new relation, self-blocking and any relation that closes a path back to its blocker. It checks the full saved graph, including relations hidden while an endpoint is done or gone, so a restored endpoint cannot reveal a circle. The refusal identifies a hidden relation and why it is hidden. The conflict-checked state commit prevents two simultaneous writes from both making a cycle. Errors carry item ids; the page renders titles. Removing an absent relation or one with a gone endpoint succeeds; restating an existing relation with an inactive endpoint leaves it as is. An active restatement updates its caller and time. Done and gone endpoints make a stored relation inactive until they return. The board view lists active relations with caller and time; `read-order` lists active blocker ids. No relation changes a rating, order, top test or source.
+**Board blockers (F-ITM-9).** `set-blocker(board, blocker, blocked, present)` stores or removes one directed relation. The key `board-blockers:<board-id>` holds at most 1024 relations, independent of whole-board saves. The host supplies caller and wall-clock milliseconds. A read after provider awaits reloads that key, so late status and blocker changes survive a stale board response. The writer refuses unknown, foreign, gone or done items when stating a new relation, self-blocking and any relation that closes a path back to its blocker. It checks the full saved graph, including relations hidden while an endpoint is done or gone, so a restored endpoint cannot reveal a circle. The refusal identifies a hidden relation and why it is hidden. The conflict-checked state commit prevents two simultaneous writes from both making a cycle. Errors carry item ids; the page renders titles. Removing an absent relation or one with a gone endpoint succeeds; restating an existing relation with an inactive endpoint leaves it as is. An active restatement updates its caller and time. Done and gone endpoints make a stored relation inactive until they return. The board view lists active relations with caller and time; `read-order` lists active blocker ids. On effort boards an active relation changes only a blocker's derived prior in Ranking. It never lowers the blocked item's value or changes the source.
 
 ## 2. The flow
 
@@ -95,27 +96,56 @@ stored answer source is `caller:<triage identity>; deliberation answer@1
 before linking it.
 
 The capabilities never read each other. Triage states carried values through
-ranking's `prior-as` and rating's `rate-as` with voice `agent`; the providers
+ranking's `replace-agent-set` and rating's `rate-as` with voice `agent`; the providers
 name the immediate caller from the host's `caller.self-identity`. A failed read refuses the dependent call. The score source is
 `rating scores@1 <scale>` and the answer source is `deliberation answer@1
 <question>`. These values count at once and stay outside people-only. A
 person's own stated value on the same item wins under people-first:
 
-- **Score to prior.** On rating's `scores-changed`, triage reads the
-  scale's scores under the board's lens and states, through ranking's
-  interface, `prior-as` for each item. A missing score retracts triage's prior. New boards use
-  `round(1000 · score / (1 + score))`, so value equal to effort sits at 500
-  and reciprocal scores sit equally far above and below it. An override
-  is treated as a ratio in milli units. Boards saved before this change keep
-  `1000 · score / 9`, or their former override mapping. The board stores a
-  flag when first made; old records default to the former mapping. An item without a score gets no
-  prior.
-  A kept board recognises a person-confirmed old score prior only when its source is exactly
-  `<triage host identity>: rating scores@1 <this board's scale>`. The scan, later refresh and
-  reclaim check share this rule. It checks the person under a population-both, basis-both lens.
-  A bridge cache records a score or answer only after its provider accepts the statement;
-  a refused replay remains retryable on the next open. The board remains readable and reports
-  the refusing provider, with an Attitudes access link for permission failures.
+- **Score and blockers to Ranking.** On Rating's `scores-changed`, a committed
+  status or blocker change, import completion, and the next board `get` or
+  `read-order`, triage
+  recomputes the complete set from the stored board and Rating's scores under
+  its saved lens. A changed wanted set goes directly to Ranking's
+  `replace-agent-set` with the complete priors and an empty preference list.
+  When only the order version changed, the pass compares Ranking's visible
+  `agent-set` first. That read omits removed entries, so a changed set or the
+  first pass after restart never relies on visible equality. Replacement
+  retracts hidden old priors and is an idempotent no-op for an equal set.
+  Ranking derives the caller's own agent voice; triage supplies no person
+  voice. Existing boards keep their saved score mapping; an unscored item has
+  no prior. A person's
+  override is a ratio and receives no unlocked addition. Under people first,
+  their own prior, comparisons and pins win; people only excludes the agent set.
+  A relation changes only the blocker's unlocked-value prior. Done items keep
+  their own priors and add no value to a blocker. An import's removal goes
+  through the same set pass as every other change. A single pass per board runs at once within the mod
+  instance. A concurrent trigger requests another pass. A pass reads the board
+  anew after Rating's reply and repeats if a concurrent trigger arrived. A
+  read computes the wanted set from the scores it already fetched and runs a
+  pass only when that set or Ranking's `order-version` differs from the last
+  accepted pass. That accepted mark lives only in memory and is never the
+  answer shown. After restart the first read sends the complete set for a real
+  equality check at Ranking.
+  `order-version` before and after the
+  accepted pass catches a missed final event and sends a board refresh when
+  the mark differs. The open page reads the version after an action and every
+  five seconds while visible; it compares the exact mark text for equality.
+  A restarted board reconciles on its next `get`; no unfinished-work marker
+  or Ranking-answer cache is saved. An equal set writes and emits nothing.
+  A set has at most 1024 priors, sorted by subject id. The overview names the
+  number of score priors left out above that limit.
+  A new effort board maps score ratio r to `round(1000·r/(1+r))`.
+  For each scored blocker, each distinct reachable active rated item adds
+  its rated value once, even through two paths, and its own score override
+  does not alter what blockers inherit. Done, gone and unrated descendants
+  add zero. Value, factor and cost are rounded to thousandths once. With
+  `weighted = round((own + unlocked)·factor)`, the prior is
+  `round(1000·weighted/(weighted + cost))`; absent factor or cost is one.
+  The overview returns own and unlocked parts with the resulting ratio.
+  A kept board recognises a person-confirmed old score prior only when its
+  source is exactly `<triage host identity>: rating scores@1 <scale>`;
+  it stays the person's until reclaimed through the board's control.
 - **Answer to rating.** On deliberation's `changed`, triage reads the
   question's answer and rates the item on "holds up" (VALUE, weight 1;
   the board's scale names the bridge voice judge of that dimension),
@@ -126,7 +156,9 @@ person's own stated value on the same item wins under people-first:
   gives its host-provided mod identity only the "holds up" dimension to judge. A changed answer
   replaces its prior statement. It reads the answer and section 3's cruxes
   under deliberation's full lens. The dimension is added when the first answer
-  arrives; no ordinary rater role is configured for it.
+  arrives; no ordinary rater role is configured for it. An in-instance guard
+  prevents a Rating event from restating the same answer while its first
+  `rate-as` call is still awaiting a reply.
 
 **Opening.** After an import, on ranking's `order-changed`, and on
 `test-top`, triage takes the first three items of the order under the
@@ -327,7 +359,7 @@ their state, so an import in one space does not repeatedly read or rewrite other
 
 ## 5. Parts
 
-Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8, F-ITM-9
+Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-RNK-4, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2, F-ITM-6, F-ITM-7, F-ITM-8, F-ITM-9
 
 - Logic: sources, the board, `triage.worklist`, proposal subjects and the confirmation gate.
 - Board detail: `inspect-ratings(board, subject)` checks the subject is an active board item, then calls rating `inspect` for each dimension and returns the current stated ratings and pending drafts with dimension, author, voice, basis, state, value and source. The page shows these through the kit table; the host-derived triage voice identifies its carried answer rows. The order can compare any two active items, and marks changed positions for about 1.5 seconds; motion follows reduced-motion preferences.
@@ -335,8 +367,9 @@ Realises: F-RAT-*, F-RNK-1, F-RNK-2, F-AGT-1, F-AGT-2, F-AGT-4, F-OUT-1, F-OUT-2
   section 6): the board (quadrants, order with certainty, top with each answer),
   the merged worklist, the shared kit's lens switch and the proposals list.
   Its overview table lists every active item under the board's lens, with place,
-  sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A board without effort
-  keeps the columns it has. The table uses the kit's row rules within one
+  sureness, quadrant, effort and value ÷ effort score, plus status, caller and time. A scored blocker shows
+  its own and unlocked value below the ratio. A board without effort keeps the columns it has
+  and says once why unlocked value is unavailable. The table uses the kit's row rules within one
   panel, with quadrant, effort and score pills. Older-board value notices appear
   just below the board toolbar, before the add-item and overview panels. At 375 px it scrolls sideways
   while the title cell wraps.
@@ -436,6 +469,13 @@ S629 user-sim medians on the same providers (8 items, 6 scored, four runs): `rat
 0.248 s versus 0.166 s (1.5×); `add-item` 0.219 s versus 0.118 s (1.9×).
 Main's 0.166 s includes confirmation of a score draft, while its prior remains a draft.
 
+S660's quiet `get` on the same four-core machine takes 0.40–0.43 s, versus
+0.19–0.21 s on origin/main. The read still fetches Rating scores and Ranking
+standings, and now also calls Ranking `order-version` and computes the wanted
+agent set from those scores. A quiet read does not call `agent-set` or fetch
+Rating scores again. The deputy accepted this measured read cost for the
+reconciliation contract; profiling the remaining overhead is follow-up #233.
+
 ## 7. Known limits
 
 Realises: F-AGT-2, F-AGT-3, F-AGT-4, F-TOP-1, F-ITM-1
@@ -503,7 +543,7 @@ Realises: –  the questions the human answers.
 
 ## 9. Security boundaries
 
-Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-OUT-3, F-ITM-6, F-ITM-8
+Realises: F-TOP-4, F-AGT-1, F-AGT-4, F-RAT-*, F-RNK-1, F-RNK-4, F-OUT-3, F-ITM-6, F-ITM-8
 
 The section `factory/config.toml` `boundaries` names. It restates what the code already does and
 must keep doing; it adds no promise beyond sections 2 and 5.
@@ -542,6 +582,9 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    only stored prior subjects that the old bridge left stated as the person.
    This "only" covers triage's own paths; another mod with C3's grant and the person's self-state consent may state as `self` through Ranking or Rating directly.
    Any caller of `get`, including another mod, may start a kept-board replay, which writes only in triage's agent voice and configures only triage's judge.
+   A `get` or `read-order` may also reconcile triage's own derived priors. If Ranking
+   refuses the set, that read reports the refusal; no person's stated prior,
+   comparison or pin is replaced. A saved action can be retried by the next read.
    Not protected: the 'holds up' count may include a person's own agent-assisted value on a bridged item. It feeds only the count and the Attitudes link, never a retract.
    Not protected: a person may edit the per-mille when confirming an old triage draft; the source remains triage's, so the reclaim button takes it back.
    Under the board's default people-first lens, that confirmed edit wins over triage's newer value until reclaimed. Under People and agents, Ranking mixes both values by design; an edited old prior can therefore lose score or place even while it remains the person's statement (S658 R1.1, beside S629 R3.2).
@@ -624,7 +667,7 @@ must keep doing; it adds no promise beyond sections 2 and 5.
    Files: `logic/src/lib.rs` (`set_status`, `write_status_in`, `get`,
    `read_order`), `wit/world.wit`.
 
-7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. It never writes a provider or source. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
+7. **Board blocker writes.** `set-blocker` records only the host-named caller. It checks both endpoints and the full directed graph before one conflict-checked state commit. On an effort board its active relation changes triage's own agent set in Ranking, so an allowed toolset agent can move the order. The page shows the relation and arithmetic; the person can remove it. Their own values win under people first, and people only excludes triage's agent voice. It never changes the source. If Ranking takes no stated priors, it refuses the nonempty set; triage reports that refusal and keeps the saved relation for a later pass. There are no relation preferences to send separately. Not protected: a toolset agent with the host's token can state and remove what blocks what on every board triage holds. A toolset listing the whole `triage:api` interface gains `set-blocker` on upgrade without a new approval. Files: `logic/src/lib.rs` (`set_blocker`, `write_blocker_in`, `blockers_in`, `get`, `read_order`), `wit/world.wit`.
 
 ## Decisions
 

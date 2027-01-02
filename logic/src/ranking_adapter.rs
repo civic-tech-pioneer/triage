@@ -78,6 +78,10 @@ where
         .map_err(|error| format!("ranking_role_voice_unavailable: {error}"))
 }
 
+pub async fn agent_set(id: &str) -> Result<ranking::AgentSetSnapshot, String> {
+    ranking::agent_set(id.to_owned()).await
+}
+
 pub async fn replace_agent_set(
     id: &str,
     priors: Vec<ranking::AgentPrior>,

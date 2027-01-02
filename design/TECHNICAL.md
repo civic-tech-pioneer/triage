@@ -106,13 +106,15 @@ person's own stated value on the same item wins under people-first:
   status or blocker change, import completion, and the next board `get` or
   `read-order`, triage
   recomputes the complete set from the stored board and Rating's scores under
-  its saved lens. A needed pass calls Ranking's `replace-agent-set` with the
-  complete priors and an empty preference list. Ranking's `agent-set` omits
-  removed entries, so its visible equality cannot prove that a removed entry
-  holds no old prior. The replacement call retracts those old statements and
-  is an idempotent no-op for an equal set. Ranking derives the
-  caller's own agent voice; triage supplies no person voice. Existing boards
-  keep their saved score mapping; an unscored item has no prior. A person's
+  its saved lens. A changed wanted set goes directly to Ranking's
+  `replace-agent-set` with the complete priors and an empty preference list.
+  When only the order version changed, the pass compares Ranking's visible
+  `agent-set` first. That read omits removed entries, so a changed set or the
+  first pass after restart never relies on visible equality. Replacement
+  retracts hidden old priors and is an idempotent no-op for an equal set.
+  Ranking derives the caller's own agent voice; triage supplies no person
+  voice. Existing boards keep their saved score mapping; an unscored item has
+  no prior. A person's
   override is a ratio and receives no unlocked addition. Under people first,
   their own prior, comparisons and pins win; people only excludes the agent set.
   A relation changes only the blocker's unlocked-value prior. Done items keep

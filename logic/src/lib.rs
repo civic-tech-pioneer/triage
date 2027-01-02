@@ -1060,10 +1060,39 @@ async fn bridge_scores_pass(
         };
         let current = self::board(id)?;
         let (priors, preferences, _, _, _) = desired_agent_set(&current, scores);
-        let accepted_signature = priors
+        let accepted_signature: Vec<_> = priors
             .iter()
             .map(|p| (p.subject.clone(), p.per_mille))
             .collect();
+        // A changed wanted set (or no accepted set after restart) needs the full
+        // replacement. Ranking's visible agent-set hides old priors on removed
+        // entries, so its equality alone cannot prove that removal is complete.
+        let same_signature = ACCEPTED_SETS
+            .lock()
+            .map_err(|_| "accepted_set_lock")?
+            .get(id)
+            .is_some_and(|(accepted, _)| accepted == &accepted_signature);
+        let same_visible = if same_signature {
+            let actual = ranking_adapter::agent_set(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            actual
+                .priors
+                .iter()
+                .map(|p| (&p.subject, p.per_mille, &p.label, &p.source))
+                .eq(priors
+                    .iter()
+                    .map(|p| (&p.subject, p.per_mille, &p.label, &p.source)))
+                && actual
+                    .preferences
+                    .iter()
+                    .map(|p| (&p.a, &p.b, &p.choice, &p.basis))
+                    .eq(preferences
+                        .iter()
+                        .map(|p| (&p.a, &p.b, &p.choice, &p.basis)))
+        } else {
+            false
+        };
         let before = if let Some((_, version)) = supplied {
             version.to_owned()
         } else {
@@ -1071,19 +1100,20 @@ async fn bridge_scores_pass(
                 .await
                 .map_err(|error| provider_issue("Ranking", error, name_provider))?
         };
-        // Ranking's agent-set lists included entries only. A removed entry can still hold
-        // our old prior, so equality of that visible snapshot cannot prove this full set
-        // is already stated. The replacement call is itself an idempotent no-op for an
-        // equal set and retracts held priors for removed entries.
-        ranking_adapter::replace_agent_set(&current.ranking, priors, preferences)
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        let after = ranking_adapter::order_version(&current.ranking)
-            .await
-            .map_err(|error| provider_issue("Ranking", error, name_provider))?;
-        if before != after {
-            let _ = triage_changes::board_changed(id.to_owned()).await;
-        }
+        let after = if same_visible {
+            before
+        } else {
+            ranking_adapter::replace_agent_set(&current.ranking, priors, preferences)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            let after = ranking_adapter::order_version(&current.ranking)
+                .await
+                .map_err(|error| provider_issue("Ranking", error, name_provider))?;
+            if before != after {
+                let _ = triage_changes::board_changed(id.to_owned()).await;
+            }
+            after
+        };
         if set_signature(&self::board(id)?, scores) == accepted_signature {
             ACCEPTED_SETS
                 .lock()

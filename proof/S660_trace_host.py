@@ -13,12 +13,6 @@ COMMIT = '223e217d2cd0096746aff62866ce6735de2377c9'  # v0.2.0
 NEEDLE = '            job.deliveries.store(count + 1, Ordering::Relaxed);'
 TRACE = ('            eprintln!("s660 trace: delivery {} emitter={} subscriber={}", '
          'count + 1, emitter, m.local);')
-CALL_BEGIN = '            let result = host.async_instances.invoke(\n'
-CALL_END = '                commit_async_frame,\n            )?;'
-TIMED_CALL = ('            if s660_call_started.elapsed().as_millis() >= 80 {\n'
-              '                eprintln!("s660 trace: duration mod={} function={} ms={:.2}", '
-              'm.local, function.name, s660_call_started.elapsed().as_secs_f64() * 1000.0);\n'
-              '            }')
 
 
 def main(path):
@@ -29,11 +23,9 @@ def main(path):
         raise SystemExit(f'Watane source changed: {actual}')
     source = path / 'host/src/runtime/call.rs'
     code = source.read_text()
-    if any(code.count(needle) != 1 for needle in (NEEDLE, CALL_BEGIN, CALL_END)):
-        raise SystemExit('Watane trace points changed')
-    code = code.replace(NEEDLE, NEEDLE + '\n' + TRACE)
-    code = code.replace(CALL_BEGIN, '            let s660_call_started = std::time::Instant::now();\n' + CALL_BEGIN)
-    source.write_text(code.replace(CALL_END, CALL_END + '\n' + TIMED_CALL))
+    if code.count(NEEDLE) != 1:
+        raise SystemExit('Watane delivery point changed')
+    source.write_text(code.replace(NEEDLE, NEEDLE + '\n' + TRACE))
     subprocess.run(['cargo', 'build', '--locked', '--release', '--manifest-path',
                     str(path / 'Cargo.toml'), '-p', 'watane-host', '--bin', 'watane'], check=True)
     print(path / 'target/release/watane')
